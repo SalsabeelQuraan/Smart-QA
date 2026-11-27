@@ -1,6 +1,6 @@
 # Smart QA — Academic Governance Platform
 
-[![test](https://github.com/<your-username>/smart-qa/actions/workflows/test.yml/badge.svg)](https://github.com/<your-username>/smart-qa/actions/workflows/test.yml)
+[📌[test]](https://github.com/SalsabeelQuraan/smart-qa/actions/workflows/test.yml)
 
 Smart QA helps **professors** audit course quality (workload, learning outcomes, exams, lecture content, at-risk students) and helps **students** manage their workload, deadlines, exams and grades. It is bilingual (English / Arabic with full RTL support) and supports light and dark themes.
 
