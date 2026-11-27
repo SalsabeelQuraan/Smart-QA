@@ -1,0 +1,15 @@
+{
+    "tabWidth": 4,
+    "useTabs": false,
+    "singleQuote": true,
+    "printWidth": 140,
+    "endOfLine": "lf",
+    "overrides": [
+        {
+            "files": "public/**/*.js",
+            "options": {
+                "tabWidth": 2
+            }
+        }
+    ]
+}

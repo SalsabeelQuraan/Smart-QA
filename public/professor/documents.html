@@ -1,0 +1,268 @@
+<!-- Smart QA - public/professor/documents.html
+     Course documents: drag & drop upload, document library with filters, per-document analysis
+     (score, pages, CLOs, issues), delete, download, coverage by type. Script: pages/professor-documents.js -->
+<!doctype html>
+<html lang="en" dir="ltr">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Smart QA — Course Documents</title>
+
+    <link
+      href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@600;700&family=Inter:wght@400;500;600&family=Cairo:wght@400;600;700&display=swap"
+      rel="stylesheet"
+    />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=swap"
+      rel="stylesheet"
+    />
+
+    <link rel="stylesheet" href="../css/app.css" />
+
+    <script src="../js/theme-init.js"></script>
+
+    <link rel="stylesheet" href="../css/tailwind.css" />
+  </head>
+
+  <body class="bg-surface text-on" data-role="professor" data-page="documents">
+    <aside
+      id="sidebar"
+      class="fixed start-0 top-0 h-full w-72 bg-card border-e border-high z-50 flex flex-col justify-between overflow-y-auto"
+    ></aside>
+
+    <div class="ps-72">
+      <header
+        id="topbar"
+        class="fixed top-0 start-72 end-0 h-16 bg-surface/85 backdrop-blur-xl border-b border-high z-40 px-6 flex items-center justify-between gap-3"
+      ></header>
+
+      <main class="dash pt-16 min-h-screen bg-low px-6 pb-6">
+        <div class="flex flex-col gap-6 pt-6">
+          <section
+            class="flex flex-col lg:flex-row lg:items-center justify-between gap-4 bg-card p-6 rounded-xl"
+          >
+            <div>
+              <h1 class="text-3xl font-bold text-pri" data-i18n="docsTitle">
+                Course Documents
+              </h1>
+              <p id="meta" class="text-sm text-onv mt-1" data-i18n="docsSub">
+                Upload syllabi, lectures, exams and assignments for automated
+                quality analysis.
+              </p>
+            </div>
+            <div class="flex gap-2">
+              <button
+                id="analyzeAll"
+                class="inline-flex items-center gap-1 px-4 py-2 rounded-lg bg-high text-pri text-sm font-semibold hover:opacity-80"
+              >
+                <span class="material-symbols-outlined">auto_awesome</span
+                ><span data-i18n="analyzeAll">Analyze Pending</span>
+              </button>
+              <button
+                id="uploadBtn"
+                class="inline-flex items-center gap-1 px-4 py-2 rounded-lg bg-pri text-onpri text-sm font-semibold hover:opacity-90"
+              >
+                <span class="material-symbols-outlined">upload_file</span
+                ><span data-i18n="upload">Upload Document</span>
+              </button>
+            </div>
+          </section>
+
+          <section
+            id="docStats"
+            class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3"
+          ></section>
+
+          <div class="grid grid-cols-1 xl:grid-cols-12 gap-6">
+            <div class="xl:col-span-8 flex flex-col gap-6">
+              <div class="bg-card p-6 rounded-xl flex flex-col gap-4">
+                <h2
+                  class="text-xl font-semibold text-pri flex items-center gap-1"
+                >
+                  <span class="material-symbols-outlined text-sec"
+                    >cloud_upload</span
+                  >
+                  <span data-i18n="dropTitle">Upload Center</span>
+                </h2>
+                <label
+                  id="dropzone"
+                  for="fileInput"
+                  class="flex flex-col items-center justify-center gap-2 p-8 rounded-xl border-2 border-dashed border-out/50 bg-low text-center cursor-pointer hover:border-sec transition-colors"
+                >
+                  <span
+                    class="material-symbols-outlined text-sec"
+                    style="font-size: 40px"
+                    >upload_file</span
+                  >
+                  <span class="font-semibold text-pri" data-i18n="dropMain"
+                    >Drag &amp; drop files here, or click to browse</span
+                  >
+                  <span class="text-xs text-onv" data-i18n="dropHint"
+                    >PDF, DOCX, PPTX — up to 20 MB each</span
+                  >
+                  <input
+                    id="fileInput"
+                    type="file"
+                    class="hidden"
+                    multiple
+                    accept=".pdf,.doc,.docx,.ppt,.pptx"
+                  />
+                </label>
+                <div class="grid grid-cols-1 md:grid-cols-3 gap-3">
+                  <select
+                    id="uploadType"
+                    aria-label="Document type"
+                    class="bg-low rounded-lg px-3 py-2 text-sm font-semibold focus:outline-none"
+                  >
+                    <option value="syllabus">Syllabus</option>
+                    <option value="lecture">Lecture Slides</option>
+                    <option value="exam">Exam / Quiz</option>
+                    <option value="assignment">Assignment</option>
+                  </select>
+                  <select
+                    id="uploadCourse"
+                    aria-label="Course for document"
+                    class="bg-low rounded-lg px-3 py-2 text-sm font-semibold focus:outline-none"
+                  ></select>
+                  <select
+                    id="uploadWeek"
+                    aria-label="Week for document"
+                    class="bg-low rounded-lg px-3 py-2 text-sm font-semibold focus:outline-none hidden"
+                  >
+                    <option value="">Week (auto-detect)</option>
+                    <option value="1">Week 1</option>
+                    <option value="2">Week 2</option>
+                    <option value="3">Week 3</option>
+                    <option value="4">Week 4</option>
+                    <option value="5">Week 5</option>
+                    <option value="6">Week 6</option>
+                    <option value="7">Week 7</option>
+                    <option value="8">Week 8</option>
+                    <option value="9">Week 9</option>
+                    <option value="10">Week 10</option>
+                    <option value="11">Week 11</option>
+                    <option value="12">Week 12</option>
+                    <option value="13">Week 13</option>
+                    <option value="14">Week 14</option>
+                    <option value="15">Week 15</option>
+                    <option value="16">Week 16</option>
+                  </select>
+                </div>
+                <div id="uploadQueue" class="flex flex-col gap-2"></div>
+              </div>
+
+              <section class="bg-card p-6 rounded-xl flex flex-col gap-4">
+                <div class="flex flex-wrap justify-between gap-3">
+                  <h2
+                    class="text-xl font-semibold text-pri flex items-center gap-1"
+                  >
+                    <span class="material-symbols-outlined text-sec"
+                      >folder_open</span
+                    >
+                    <span data-i18n="library">Document Library</span>
+                  </h2>
+                  <div class="flex flex-wrap gap-2">
+                    <input
+                      id="docFilter"
+                      aria-label="Search documents"
+                      placeholder="Search documents..."
+                      class="px-3 py-1.5 bg-low rounded-lg text-sm focus:outline-none focus:ring-1 focus:ring-sec w-48"
+                    />
+                    <select
+                      id="typeFilter"
+                      aria-label="Filter by type"
+                      class="bg-low rounded-lg px-3 py-1.5 text-sm font-semibold focus:outline-none"
+                    >
+                      <option value="">All Types</option>
+                      <option value="syllabus">Syllabus</option>
+                      <option value="lecture">Lecture</option>
+                      <option value="exam">Exam / Quiz</option>
+                      <option value="assignment">Assignment</option>
+                    </select>
+                    <select
+                      id="statusFilter"
+                      aria-label="Filter by status"
+                      class="bg-low rounded-lg px-3 py-1.5 text-sm font-semibold focus:outline-none"
+                    >
+                      <option value="">All Statuses</option>
+                      <option value="analyzed">Analyzed</option>
+                      <option value="pending">Pending</option>
+                      <option value="flagged">Flagged</option>
+                    </select>
+                  </div>
+                </div>
+                <div class="overflow-x-auto">
+                  <table class="w-full text-start text-sm">
+                    <thead>
+                      <tr
+                        class="bg-low text-onv text-[11px] uppercase tracking-wider"
+                      >
+                        <th scope="col" class="p-3 text-start">Document</th>
+                        <th scope="col" class="p-3 text-start">Type</th>
+                        <th scope="col" class="p-3 text-start">Course</th>
+                        <th scope="col" class="p-3 text-start">Uploaded</th>
+                        <th scope="col" class="p-3 text-start">Status</th>
+                        <th scope="col" class="p-3 text-end">Actions</th>
+                      </tr>
+                    </thead>
+                    <tbody id="docRows" class="divide-y divide-high"></tbody>
+                  </table>
+                </div>
+                <div id="tfoot" class="text-xs text-onv"></div>
+              </section>
+            </div>
+
+            <div class="xl:col-span-4 flex flex-col gap-6">
+              <div class="bg-card p-5 rounded-xl flex flex-col gap-3">
+                <h3 class="font-semibold text-pri flex items-center gap-1">
+                  <span class="material-symbols-outlined text-sec"
+                    >description</span
+                  >
+                  <span data-i18n="details">Document Details</span>
+                </h3>
+                <div id="docDetails" class="flex flex-col gap-3 text-sm">
+                  <p class="text-onv text-sm">
+                    Select a document to see its analysis summary.
+                  </p>
+                </div>
+              </div>
+
+              <div class="bg-card p-5 rounded-xl flex flex-col gap-3">
+                <h3 class="font-semibold text-pri flex items-center gap-1">
+                  <span class="material-symbols-outlined text-sec"
+                    >donut_small</span
+                  >
+                  <span data-i18n="coverage">Coverage by Type</span>
+                </h3>
+                <div id="typeBreakdown" class="flex flex-col gap-2"></div>
+              </div>
+
+              <div class="bg-card p-5 rounded-xl flex flex-col gap-3">
+                <h3 class="font-semibold text-pri flex items-center gap-1">
+                  <span class="material-symbols-outlined text-err"
+                    >crisis_alert</span
+                  >
+                  <span data-i18n="issues">Document Issues</span>
+                </h3>
+                <div id="docIssues" class="flex flex-col gap-2"></div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </main>
+    </div>
+
+    <div
+      id="toast"
+      class="fixed bottom-6 start-1/2 -translate-x-1/2 bg-pri text-onpri px-4 py-2 rounded-lg text-sm shadow-lg opacity-0 transition-opacity pointer-events-none z-[60]"
+    ></div>
+
+    <script src="../js/toast.js"></script>
+    <script src="../js/api.js"></script>
+    <script src="../js/common.js"></script>
+    <script src="../js/layout.js"></script>
+    <script src="../js/i18n-ar.js"></script>
+
+    <script src="../js/pages/professor-documents.js"></script>
+  </body>
+</html>

@@ -1,0 +1,325 @@
+<!-- Smart QA - public/professor/lecture-analysis.html
+     Lecture content analysis: syllabus topic coverage, weekly content load, section table
+     (density / readability), content mix, Bloom balance, CLO alignment, issues.
+     Script: pages/professor-lecture-analysis.js -->
+<!doctype html>
+<html lang="en" dir="ltr">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Smart QA — Lecture Content Analysis</title>
+
+    <link
+      href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@600;700&family=Inter:wght@400;500;600&family=Cairo:wght@400;600;700&display=swap"
+      rel="stylesheet"
+    />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=swap"
+      rel="stylesheet"
+    />
+
+    <link rel="stylesheet" href="../css/app.css" />
+
+    <script src="../js/theme-init.js"></script>
+
+    <link rel="stylesheet" href="../css/tailwind.css" />
+  </head>
+
+  <body
+    class="bg-surface text-on"
+    data-role="professor"
+    data-page="lecture-analysis"
+  >
+    <aside
+      id="sidebar"
+      class="fixed start-0 top-0 h-full w-72 bg-card border-e border-high z-50 flex flex-col justify-between overflow-y-auto"
+    ></aside>
+
+    <div class="ps-72">
+      <header
+        id="topbar"
+        class="fixed top-0 start-72 end-0 h-16 bg-surface/85 backdrop-blur-xl border-b border-high z-40 px-6 flex items-center justify-between gap-3"
+      ></header>
+
+      <main class="dash pt-16 min-h-screen bg-low px-6 pb-6">
+        <div class="flex flex-col gap-6 pt-6">
+          <section
+            class="flex flex-col lg:flex-row lg:items-center justify-between gap-4 bg-card p-6 rounded-xl"
+          >
+            <div>
+              <div class="flex flex-wrap items-center gap-2">
+                <h1 class="text-3xl font-bold text-pri" data-i18n="lecTitle">
+                  Lecture Content Analysis
+                </h1>
+                <span
+                  id="lecBadge"
+                  class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-high text-onv text-[11px] font-semibold"
+                ></span>
+              </div>
+              <div id="meta" class="text-sm text-onv mt-1"></div>
+            </div>
+            <div class="flex flex-wrap gap-2">
+              <select
+                id="lecSelect"
+                aria-label="Select lecture set"
+                class="bg-low rounded-lg px-3 py-2 text-sm font-semibold focus:outline-none max-w-xs truncate"
+              ></select>
+              <button
+                id="reanalyze"
+                class="inline-flex items-center gap-1 px-4 py-2 rounded-lg bg-sec text-onpri text-sm font-semibold hover:opacity-90"
+              >
+                <span class="material-symbols-outlined">refresh</span>Re-analyze
+              </button>
+              <button
+                id="export"
+                class="inline-flex items-center gap-1 px-4 py-2 rounded-lg bg-high text-pri text-sm font-semibold hover:opacity-80"
+              >
+                <span class="material-symbols-outlined">download</span
+                ><span data-i18n="export">Print / Save as PDF</span>
+              </button>
+            </div>
+          </section>
+
+          <section
+            id="kpis"
+            class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3"
+          ></section>
+
+          <div class="grid grid-cols-1 xl:grid-cols-12 gap-6">
+            <div class="xl:col-span-8 flex flex-col gap-6">
+              <div class="bg-card p-6 rounded-xl flex flex-col gap-4">
+                <div class="flex flex-wrap justify-between gap-2">
+                  <div>
+                    <h2
+                      class="text-xl font-semibold text-pri flex items-center gap-1"
+                    >
+                      <span class="material-symbols-outlined text-sec"
+                        >menu_book</span
+                      >
+                      <span data-i18n="coverage">Syllabus Topic Coverage</span>
+                    </h2>
+                    <p class="text-xs text-onv" data-i18n="coverageSub">
+                      Planned syllabus topics compared with what the lecture
+                      materials actually cover.
+                    </p>
+                  </div>
+                  <div
+                    class="flex flex-wrap items-center gap-3 p-1 bg-low rounded-lg text-[11px] font-semibold"
+                  >
+                    <span class="flex items-center gap-1"
+                      ><i class="w-2.5 h-2.5 rounded-sm bg-emerald-500"></i
+                      >Covered</span
+                    >
+                    <span class="flex items-center gap-1"
+                      ><i class="w-2.5 h-2.5 rounded-sm bg-amber-400"></i
+                      >Partial</span
+                    >
+                    <span class="flex items-center gap-1"
+                      ><i class="w-2.5 h-2.5 rounded-sm bg-err"></i
+                      >Missing</span
+                    >
+                    <span class="flex items-center gap-1"
+                      ><i class="w-2.5 h-2.5 rounded-sm bg-violet-500"></i
+                      >Over-emphasised</span
+                    >
+                  </div>
+                </div>
+                <div id="topicBars" class="flex flex-col gap-3"></div>
+                <div id="coverageWarn"></div>
+              </div>
+
+              <div class="bg-card p-6 rounded-xl flex flex-col gap-4">
+                <h2
+                  class="text-xl font-semibold text-pri flex items-center gap-1"
+                >
+                  <span class="material-symbols-outlined text-sec"
+                    >show_chart</span
+                  >
+                  <span data-i18n="load"
+                    >Weekly Content Load vs. Lecture Time</span
+                  >
+                </h2>
+                <div class="relative h-64 rounded-lg bg-low overflow-hidden">
+                  <div
+                    class="absolute inset-0 flex flex-col pointer-events-none text-[10px] font-semibold uppercase"
+                  >
+                    <div class="h-1/4 bg-red-500/10 px-3 text-red-600">
+                      Overloaded (75–100)
+                    </div>
+                    <div class="h-1/4 bg-amber-500/10 px-3 text-amber-600">
+                      Dense (50–75)
+                    </div>
+                    <div
+                      class="h-2/4 bg-emerald-500/10 px-3 flex items-end pb-1 text-emerald-600"
+                    >
+                      Balanced (0–50)
+                    </div>
+                  </div>
+                  <svg
+                    id="chart"
+                    role="img"
+                    aria-label="Weekly content load curve for weeks 1 to 16"
+                    class="absolute inset-0 w-full h-full"
+                    viewBox="0 0 800 200"
+                    preserveAspectRatio="none"
+                  ></svg>
+                </div>
+                <div
+                  id="chartStats"
+                  class="grid grid-cols-1 md:grid-cols-3 gap-3"
+                ></div>
+              </div>
+
+              <section class="bg-card p-6 rounded-xl flex flex-col gap-4">
+                <div class="flex flex-wrap justify-between gap-3">
+                  <h2
+                    class="text-xl font-semibold text-pri flex items-center gap-1"
+                  >
+                    <span class="material-symbols-outlined text-sec"
+                      >table_chart</span
+                    >
+                    <span data-i18n="secTable">Section-Level Analysis</span>
+                  </h2>
+                  <div class="flex flex-wrap gap-2">
+                    <input
+                      id="secFilter"
+                      aria-label="Search sections"
+                      placeholder="Filter sections..."
+                      class="px-3 py-1.5 bg-low rounded-lg text-sm focus:outline-none focus:ring-1 focus:ring-sec w-48"
+                    />
+                    <select
+                      id="secStatus"
+                      aria-label="Filter sections by status"
+                      class="bg-low rounded-lg px-3 py-1.5 text-sm font-semibold focus:outline-none"
+                    >
+                      <option value="">All Sections</option>
+                      <option value="ok">Good</option>
+                      <option value="warn">Review</option>
+                      <option value="bad">Needs Work</option>
+                    </select>
+                  </div>
+                </div>
+                <div class="overflow-x-auto">
+                  <table class="w-full text-start text-sm">
+                    <thead>
+                      <tr
+                        class="bg-low text-onv text-[11px] uppercase tracking-wider"
+                      >
+                        <th scope="col" class="p-3 text-start">
+                          Section / Topic
+                        </th>
+                        <th scope="col" class="p-3 text-start">Week</th>
+                        <th scope="col" class="p-3 text-start">CLOs</th>
+                        <th scope="col" class="p-3 text-start">Slides</th>
+                        <th scope="col" class="p-3 text-start">Density</th>
+                        <th scope="col" class="p-3 text-start">Readability</th>
+                        <th scope="col" class="p-3 text-start">Quality</th>
+                        <th scope="col" class="p-3 text-end">Action</th>
+                      </tr>
+                    </thead>
+                    <tbody id="secRows" class="divide-y divide-high"></tbody>
+                  </table>
+                </div>
+                <div id="tfoot" class="text-xs text-onv"></div>
+              </section>
+            </div>
+
+            <div class="xl:col-span-4 flex flex-col gap-6">
+              <div
+                id="reco"
+                class="rounded-xl bg-gradient-to-br from-slate-900 to-slate-700 text-white p-5 flex flex-col gap-3"
+              ></div>
+
+              <div class="bg-card p-5 rounded-xl flex flex-col gap-3">
+                <h3 class="font-semibold text-pri flex items-center gap-1">
+                  <span class="material-symbols-outlined text-sec"
+                    >donut_small</span
+                  >
+                  <span data-i18n="mix">Content Type Mix</span>
+                </h3>
+                <div class="flex justify-center">
+                  <div
+                    class="relative w-36 h-36 flex items-center justify-center"
+                  >
+                    <svg
+                      id="donut"
+                      role="img"
+                      aria-label="Content type mix donut chart"
+                      class="w-full h-full -rotate-90"
+                      viewBox="0 0 36 36"
+                    ></svg>
+                    <div class="absolute text-center">
+                      <div
+                        id="slideCount"
+                        class="text-xl font-bold text-pri"
+                      ></div>
+                      <div class="text-[10px] uppercase text-out">Slides</div>
+                    </div>
+                  </div>
+                </div>
+                <div id="legend" class="flex flex-col gap-1.5 text-sm"></div>
+              </div>
+
+              <div class="bg-card p-5 rounded-xl flex flex-col gap-3">
+                <h3 class="font-semibold text-pri flex items-center gap-1">
+                  <span class="material-symbols-outlined text-sec"
+                    >psychology</span
+                  >
+                  <span data-i18n="bloom">Bloom's Taxonomy Balance</span>
+                </h3>
+                <div id="bloomBars" class="flex flex-col gap-3"></div>
+              </div>
+
+              <div class="bg-card p-5 rounded-xl flex flex-col gap-3">
+                <h3 class="font-semibold text-pri flex items-center gap-1">
+                  <span class="material-symbols-outlined text-sec"
+                    >checklist_rtl</span
+                  >
+                  <span data-i18n="cloAlign">CLO Alignment Audit</span>
+                </h3>
+                <div id="clos" class="flex flex-col gap-3"></div>
+              </div>
+
+              <div class="bg-card p-5 rounded-xl flex flex-col gap-3">
+                <h3 class="font-semibold text-pri flex items-center gap-1">
+                  <span class="material-symbols-outlined text-sec">tune</span>
+                  <span>Suitability &amp; Design</span>
+                </h3>
+                <div id="suit" class="flex flex-col gap-2 text-sm"></div>
+              </div>
+
+              <div class="bg-card p-5 rounded-xl flex flex-col gap-3">
+                <div class="flex justify-between items-center">
+                  <h3 class="font-semibold text-pri flex items-center gap-1">
+                    <span class="material-symbols-outlined text-err"
+                      >crisis_alert</span
+                    >
+                    <span data-i18n="issues">Content Issues</span>
+                  </h3>
+                  <span
+                    id="issueCount"
+                    class="px-2 py-0.5 rounded bg-errc text-err text-[11px] font-bold"
+                  ></span>
+                </div>
+                <div id="issues" class="flex flex-col gap-2"></div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </main>
+    </div>
+
+    <div
+      id="toast"
+      class="fixed bottom-6 start-1/2 -translate-x-1/2 bg-pri text-onpri px-4 py-2 rounded-lg text-sm shadow-lg opacity-0 transition-opacity pointer-events-none z-[60]"
+    ></div>
+
+    <script src="../js/toast.js"></script>
+    <script src="../js/api.js"></script>
+    <script src="../js/common.js"></script>
+    <script src="../js/layout.js"></script>
+    <script src="../js/i18n-ar.js"></script>
+
+    <script src="../js/pages/professor-lecture-analysis.js"></script>
+  </body>
+</html>

@@ -1,0 +1,243 @@
+<!-- Smart QA - public/professor/dashboard.html
+     Professor home: KPIs, 16-week workload heatmap, stress curve, course cards with actions
+     (grades, attendance, CLOs, assessments, announcements, resources, community, import exam, delete),
+     CLO alignment, early alerts, top recommendation.
+     Scripts: pages/professor-dashboard.js, pages/professor-courses.js -->
+<!doctype html>
+<html lang="en" dir="ltr">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Smart QA — Professor Dashboard</title>
+
+    <link
+      href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@600;700&family=Inter:wght@400;500;600&family=Cairo:wght@400;600;700&display=swap"
+      rel="stylesheet"
+    />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=swap"
+      rel="stylesheet"
+    />
+
+    <link rel="stylesheet" href="../css/app.css" />
+
+    <script src="../js/theme-init.js"></script>
+
+    <link rel="stylesheet" href="../css/tailwind.css" />
+  </head>
+
+  <body class="bg-surface text-on" data-role="professor" data-page="dashboard">
+    <aside
+      id="sidebar"
+      class="fixed start-0 top-0 h-full w-72 bg-card border-e border-high z-50 flex flex-col justify-between overflow-y-auto"
+    ></aside>
+
+    <div class="ps-72">
+      <header
+        id="topbar"
+        class="fixed top-0 start-72 end-0 h-16 bg-surface/85 backdrop-blur-xl border-b border-high z-40 px-6 flex items-center justify-between gap-3"
+      ></header>
+
+      <main class="dash pt-16 min-h-screen bg-low px-6 pb-6">
+        <div class="flex flex-col gap-6 pt-6">
+          <section
+            class="flex flex-col lg:flex-row lg:items-center justify-between gap-4 bg-card p-6 rounded-xl"
+          >
+            <div>
+              <div class="flex flex-wrap items-center gap-2">
+                <h1 id="title" class="text-3xl font-bold text-pri"></h1>
+                <span
+                  id="termBadge"
+                  class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-high text-onv text-[11px] font-semibold"
+                ></span>
+              </div>
+              <div id="meta" class="text-sm text-onv mt-1"></div>
+            </div>
+            <div class="flex flex-wrap gap-2">
+              <select
+                id="courseSelect"
+                aria-label="Select course"
+                class="bg-low rounded-lg px-3 py-2 text-sm font-semibold focus:outline-none max-w-xs truncate"
+              ></select>
+              <button
+                id="addCourse"
+                class="inline-flex items-center gap-1 px-4 py-2 rounded-lg bg-high text-pri text-sm font-semibold hover:opacity-80"
+              >
+                <span class="material-symbols-outlined">add</span
+                ><span>Add Course</span>
+              </button>
+              <button
+                id="export"
+                class="inline-flex items-center gap-1 px-4 py-2 rounded-lg bg-high text-pri text-sm font-semibold hover:opacity-80"
+              >
+                <span class="material-symbols-outlined">download</span
+                ><span>Print / Save as PDF</span>
+              </button>
+              <button
+                id="syncBtn"
+                class="inline-flex items-center gap-1 px-4 py-2 rounded-lg bg-pri text-onpri text-sm font-semibold hover:opacity-90"
+              >
+                <span class="material-symbols-outlined">sync</span
+                ><span>Refresh Data</span>
+              </button>
+            </div>
+          </section>
+
+          <section
+            id="kpis"
+            class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3"
+          ></section>
+
+          <section class="bg-card p-6 rounded-xl flex flex-col gap-4">
+            <h2 class="text-xl font-semibold text-pri flex items-center gap-1">
+              <span class="material-symbols-outlined text-sec">menu_book</span
+              >Courses
+            </h2>
+            <div
+              id="courseCards"
+              class="grid grid-cols-1 md:grid-cols-2 gap-3"
+            ></div>
+          </section>
+
+          <div class="grid grid-cols-1 xl:grid-cols-12 gap-6">
+            <div class="xl:col-span-8 flex flex-col gap-6">
+              <div class="bg-card p-6 rounded-xl flex flex-col gap-4">
+                <div class="flex flex-wrap justify-between gap-2">
+                  <div>
+                    <h2
+                      class="text-xl font-semibold text-pri flex items-center gap-1"
+                    >
+                      <span class="material-symbols-outlined text-sec"
+                        >calendar_view_week</span
+                      >
+                      <span data-i18n="heat"
+                        >Semester Workload Intensity (Weeks 1–16)</span
+                      >
+                    </h2>
+                    <p class="text-xs text-onv" data-i18n="heatSub">
+                      Assignment dates and assessment clusters per day.
+                    </p>
+                  </div>
+                  <div
+                    class="flex flex-wrap items-center gap-3 p-1 bg-low rounded-lg text-[11px] font-semibold"
+                  >
+                    <span class="flex items-center gap-1"
+                      ><i class="w-2.5 h-2.5 rounded-sm bg-high"></i>0–29</span
+                    >
+                    <span class="flex items-center gap-1"
+                      ><i class="w-2.5 h-2.5 rounded-sm bg-sec/30"></i
+                      >30–49</span
+                    >
+                    <span class="flex items-center gap-1"
+                      ><i class="w-2.5 h-2.5 rounded-sm bg-amber-400"></i
+                      >50–74</span
+                    >
+                    <span class="flex items-center gap-1"
+                      ><i class="w-2.5 h-2.5 rounded-sm bg-err"></i>75–100</span
+                    >
+                  </div>
+                </div>
+                <div class="overflow-x-auto">
+                  <div
+                    id="heat"
+                    class="min-w-[700px] grid gap-1 text-center text-[10px]"
+                    style="grid-template-columns: 48px repeat(16, 1fr)"
+                  ></div>
+                </div>
+                <div id="heatWarn"></div>
+              </div>
+
+              <div class="bg-card p-6 rounded-xl flex flex-col gap-4">
+                <h2
+                  class="text-xl font-semibold text-pri flex items-center gap-1"
+                >
+                  <span class="material-symbols-outlined text-sec"
+                    >show_chart</span
+                  >
+                  <span data-i18n="curve"
+                    >Semester Stress &amp; Cognitive Curve</span
+                  >
+                </h2>
+                <div class="relative h-64 rounded-lg bg-low overflow-hidden">
+                  <div
+                    class="absolute inset-0 flex flex-col pointer-events-none text-[10px] font-semibold uppercase"
+                  >
+                    <div class="h-1/4 bg-red-500/10 px-3 text-red-600">
+                      Critical (75–100)
+                    </div>
+                    <div class="h-1/4 bg-amber-500/10 px-3 text-amber-600">
+                      Attention (50–75)
+                    </div>
+                    <div
+                      class="h-2/4 bg-emerald-500/10 px-3 flex items-end pb-1 text-emerald-600"
+                    >
+                      Optimal (0–50)
+                    </div>
+                  </div>
+                  <svg
+                    id="chart"
+                    role="img"
+                    aria-label="Weekly workload curve for weeks 1 to 16"
+                    class="absolute inset-0 w-full h-full"
+                    viewBox="0 0 800 200"
+                    preserveAspectRatio="none"
+                  ></svg>
+                </div>
+                <div
+                  id="chartStats"
+                  class="grid grid-cols-1 md:grid-cols-3 gap-3"
+                ></div>
+              </div>
+            </div>
+
+            <div class="xl:col-span-4 flex flex-col gap-6">
+              <div
+                id="reco"
+                class="rounded-xl bg-gradient-to-br from-slate-900 to-slate-700 text-white p-5 flex flex-col gap-3"
+              ></div>
+
+              <div class="bg-card p-5 rounded-xl flex flex-col gap-3">
+                <h3 class="font-semibold text-pri flex items-center gap-1">
+                  <span class="material-symbols-outlined text-sec"
+                    >checklist_rtl</span
+                  >CLO Alignment Audit
+                </h3>
+                <div id="clos" class="flex flex-col gap-3"></div>
+              </div>
+
+              <div class="bg-card p-5 rounded-xl flex flex-col gap-3">
+                <div class="flex justify-between items-center">
+                  <h3 class="font-semibold text-pri flex items-center gap-1">
+                    <span class="material-symbols-outlined text-err"
+                      >crisis_alert</span
+                    >Early QA Alerts
+                  </h3>
+                  <span
+                    id="alertCount"
+                    class="px-2 py-0.5 rounded bg-errc text-err text-[11px] font-bold"
+                  ></span>
+                </div>
+                <div id="alerts" class="flex flex-col gap-2"></div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </main>
+    </div>
+
+    <div
+      id="toast"
+      class="fixed bottom-6 start-1/2 -translate-x-1/2 bg-pri text-onpri px-4 py-2 rounded-lg text-sm shadow-lg opacity-0 transition-opacity pointer-events-none z-[60]"
+    ></div>
+
+    <script src="../js/toast.js"></script>
+    <script src="../js/api.js"></script>
+    <script src="../js/common.js"></script>
+    <script src="../js/layout.js"></script>
+    <script src="../js/i18n-ar.js"></script>
+    <script src="../js/modal.js"></script>
+
+    <script src="../js/pages/professor-dashboard.js"></script>
+    <script src="../js/pages/professor-courses.js"></script>
+  </body>
+</html>

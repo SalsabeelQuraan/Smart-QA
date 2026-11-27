@@ -1,0 +1,589 @@
+<!-- Smart QA - public/settings.html
+     Settings for any role: profile, change password, language/theme/leaderboard, notification toggles,
+     account info, logout, delete account. Scripts: layout.js, pages/settings.js -->
+<!doctype html>
+<html lang="en" dir="ltr">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Smart QA — Settings</title>
+
+    <link
+      href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@600;700&family=Inter:wght@400;500;600&family=Cairo:wght@400;600;700&display=swap"
+      rel="stylesheet"
+    />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=swap"
+      rel="stylesheet"
+    />
+
+    <link rel="stylesheet" href="css/app.css" />
+
+    <script src="js/theme-init.js"></script>
+
+    <link rel="stylesheet" href="css/tailwind.css" />
+  </head>
+
+  <body class="bg-surface text-on" data-page="settings">
+    <aside
+      id="sidebar"
+      class="fixed start-0 top-0 h-full w-72 bg-card border-e border-high z-50 flex flex-col justify-between overflow-y-auto"
+    ></aside>
+
+    <div class="ps-72">
+      <header
+        id="topbar"
+        class="fixed top-0 start-72 end-0 h-16 bg-surface/85 backdrop-blur-xl border-b border-high z-40 px-6 flex items-center justify-between gap-3"
+      ></header>
+
+      <main class="dash pt-16 min-h-screen bg-low px-6 pb-6">
+        <div class="flex flex-col gap-6 pt-6">
+          <section
+            class="flex flex-col lg:flex-row lg:items-center justify-between gap-4 bg-card p-6 rounded-xl"
+          >
+            <div>
+              <h1 class="text-3xl font-bold text-pri" data-i18n="setTitle">
+                Settings
+              </h1>
+              <p id="meta" class="text-sm text-onv mt-1" data-i18n="setSub">
+                Manage your profile, security and preferences.
+              </p>
+            </div>
+            <div class="flex flex-wrap gap-2">
+              <button
+                id="resetAll"
+                type="button"
+                class="inline-flex items-center gap-1 px-4 py-2 rounded-lg bg-high text-pri text-sm font-semibold hover:opacity-80"
+              >
+                <span class="material-symbols-outlined">restart_alt</span
+                ><span data-i18n="reset">Reset Changes</span>
+              </button>
+              <button
+                id="saveAll"
+                type="button"
+                class="inline-flex items-center gap-1 px-4 py-2 rounded-lg bg-pri text-onpri text-sm font-semibold hover:opacity-90"
+              >
+                <span class="material-symbols-outlined">save</span
+                ><span data-i18n="saveAll">Save Changes</span>
+              </button>
+            </div>
+          </section>
+
+          <div class="grid grid-cols-1 xl:grid-cols-12 gap-6">
+            <div class="xl:col-span-8 flex flex-col gap-6">
+              <section class="bg-card p-6 rounded-xl flex flex-col gap-4">
+                <h2
+                  class="text-xl font-semibold text-pri flex items-center gap-1"
+                >
+                  <span class="material-symbols-outlined text-sec">person</span>
+                  <span data-i18n="profile">Profile</span>
+                </h2>
+
+                <div class="flex items-center gap-4">
+                  <div
+                    id="avatar"
+                    class="w-16 h-16 rounded-2xl bg-sec text-onpri flex items-center justify-center text-2xl font-bold font-['Plus_Jakarta_Sans']"
+                  >
+                    ?
+                  </div>
+                  <div>
+                    <div id="profileName" class="font-semibold text-pri"></div>
+                    <span
+                      id="roleBadge"
+                      class="inline-flex items-center gap-1 mt-1 px-2 py-0.5 rounded-full bg-high text-onv text-[11px] font-semibold"
+                    ></span>
+                  </div>
+                </div>
+
+                <form
+                  id="profileForm"
+                  class="grid grid-cols-1 md:grid-cols-2 gap-4"
+                  novalidate
+                >
+                  <div class="flex flex-col gap-1">
+                    <label
+                      for="name"
+                      class="text-xs font-semibold text-onv"
+                      data-i18n="name"
+                      >Full name</label
+                    >
+                    <input
+                      id="name"
+                      name="name"
+                      type="text"
+                      autocomplete="name"
+                      class="px-3 py-2.5 bg-low rounded-lg text-sm focus:outline-none focus:ring-1 focus:ring-sec"
+                    />
+                    <span
+                      id="nameErr"
+                      class="hidden text-[11px] text-err"
+                    ></span>
+                  </div>
+                  <div class="flex flex-col gap-1">
+                    <label
+                      for="email"
+                      class="text-xs font-semibold text-onv"
+                      data-i18n="email"
+                      >Email</label
+                    >
+                    <input
+                      id="email"
+                      name="email"
+                      type="email"
+                      autocomplete="email"
+                      class="px-3 py-2.5 bg-low rounded-lg text-sm focus:outline-none focus:ring-1 focus:ring-sec"
+                    />
+                    <span
+                      id="emailErr"
+                      class="hidden text-[11px] text-err"
+                    ></span>
+                  </div>
+                  <div class="flex flex-col gap-1">
+                    <label
+                      for="department"
+                      class="text-xs font-semibold text-onv"
+                      data-i18n="department"
+                      >Department</label
+                    >
+                    <input
+                      id="department"
+                      name="department"
+                      type="text"
+                      class="px-3 py-2.5 bg-low rounded-lg text-sm focus:outline-none focus:ring-1 focus:ring-sec"
+                    />
+                  </div>
+                  <div class="flex flex-col gap-1">
+                    <label
+                      for="universityId"
+                      class="text-xs font-semibold text-onv"
+                      data-i18n="universityId"
+                      >University ID</label
+                    >
+                    <input
+                      id="universityId"
+                      name="universityId"
+                      type="text"
+                      class="px-3 py-2.5 bg-low rounded-lg text-sm focus:outline-none focus:ring-1 focus:ring-sec"
+                    />
+                  </div>
+                  <div class="md:col-span-2 flex justify-end">
+                    <button
+                      id="saveProfile"
+                      type="submit"
+                      class="inline-flex items-center gap-1 px-4 py-2 rounded-lg bg-pri text-onpri text-sm font-semibold hover:opacity-90 disabled:opacity-60"
+                    >
+                      <span class="material-symbols-outlined">check</span
+                      ><span data-i18n="saveProfile">Save Profile</span>
+                    </button>
+                  </div>
+                </form>
+              </section>
+
+              <section class="bg-card p-6 rounded-xl flex flex-col gap-4">
+                <h2
+                  class="text-xl font-semibold text-pri flex items-center gap-1"
+                >
+                  <span class="material-symbols-outlined text-sec">lock</span>
+                  <span data-i18n="security">Change Password</span>
+                </h2>
+
+                <div
+                  id="pwError"
+                  class="hidden flex gap-2 p-3 rounded-lg bg-errc text-err text-sm"
+                  role="alert"
+                >
+                  <span class="material-symbols-outlined">error</span>
+                  <span id="pwErrorText"></span>
+                </div>
+
+                <form
+                  id="passwordForm"
+                  class="grid grid-cols-1 md:grid-cols-3 gap-4"
+                  novalidate
+                >
+                  <div class="flex flex-col gap-1">
+                    <label
+                      for="currentPassword"
+                      class="text-xs font-semibold text-onv"
+                      data-i18n="currentPw"
+                      >Current password</label
+                    >
+                    <input
+                      id="currentPassword"
+                      name="currentPassword"
+                      type="password"
+                      autocomplete="current-password"
+                      class="px-3 py-2.5 bg-low rounded-lg text-sm focus:outline-none focus:ring-1 focus:ring-sec"
+                    />
+                  </div>
+                  <div class="flex flex-col gap-1">
+                    <label
+                      for="newPassword"
+                      class="text-xs font-semibold text-onv"
+                      data-i18n="newPw"
+                      >New password</label
+                    >
+                    <input
+                      id="newPassword"
+                      name="newPassword"
+                      type="password"
+                      autocomplete="new-password"
+                      minlength="10"
+                      placeholder="10+ chars, letters & numbers"
+                      class="px-3 py-2.5 bg-low rounded-lg text-sm focus:outline-none focus:ring-1 focus:ring-sec"
+                    />
+                  </div>
+                  <div class="flex flex-col gap-1">
+                    <label
+                      for="confirmPassword"
+                      class="text-xs font-semibold text-onv"
+                      data-i18n="confirmPw"
+                      >Confirm new password</label
+                    >
+                    <input
+                      id="confirmPassword"
+                      name="confirmPassword"
+                      type="password"
+                      autocomplete="new-password"
+                      class="px-3 py-2.5 bg-low rounded-lg text-sm focus:outline-none focus:ring-1 focus:ring-sec"
+                    />
+                  </div>
+                  <div class="md:col-span-3 flex justify-end">
+                    <button
+                      id="savePassword"
+                      type="submit"
+                      class="inline-flex items-center gap-1 px-4 py-2 rounded-lg bg-pri text-onpri text-sm font-semibold hover:opacity-90 disabled:opacity-60"
+                    >
+                      <span class="material-symbols-outlined">key</span
+                      ><span data-i18n="updatePw">Update Password</span>
+                    </button>
+                  </div>
+                </form>
+              </section>
+
+              <section class="bg-card p-6 rounded-xl flex flex-col gap-4">
+                <h2
+                  class="text-xl font-semibold text-pri flex items-center gap-1"
+                >
+                  <span class="material-symbols-outlined text-sec">tune</span>
+                  <span data-i18n="prefs">Preferences</span>
+                </h2>
+
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                  <div class="flex flex-col gap-1">
+                    <label
+                      for="prefLang"
+                      class="text-xs font-semibold text-onv"
+                      data-i18n="language"
+                      >Language</label
+                    >
+                    <select
+                      id="prefLang"
+                      class="bg-low rounded-lg px-3 py-2.5 text-sm font-semibold focus:outline-none"
+                    >
+                      <option value="en">English (LTR)</option>
+                      <option value="ar">العربية (RTL)</option>
+                    </select>
+                  </div>
+                  <div class="flex flex-col gap-1">
+                    <label
+                      for="prefTheme"
+                      class="text-xs font-semibold text-onv"
+                      data-i18n="theme"
+                      >Theme</label
+                    >
+                    <select
+                      id="prefTheme"
+                      class="bg-low rounded-lg px-3 py-2.5 text-sm font-semibold focus:outline-none"
+                    >
+                      <option value="light">Light</option>
+                      <option value="dark">Dark</option>
+                    </select>
+                  </div>
+                </div>
+
+                <div id="leaderboardWrap" class="border-t border-high pt-3">
+                  <label
+                    for="prefLeaderboard"
+                    class="flex items-center justify-between gap-4 cursor-pointer"
+                  >
+                    <span>
+                      <span
+                        class="block text-sm font-semibold text-pri"
+                        data-i18n="leaderboard"
+                        >Show me on the leaderboard</span
+                      >
+                      <span
+                        class="block text-xs text-onv"
+                        data-i18n="leaderboardSub"
+                        >Allow classmates in your courses to see your
+                        achievement points.</span
+                      >
+                    </span>
+                    <input
+                      type="checkbox"
+                      id="prefLeaderboard"
+                      class="w-5 h-5 accent-[rgb(var(--sec))]"
+                    />
+                  </label>
+                </div>
+              </section>
+
+              <section class="bg-card p-6 rounded-xl flex flex-col gap-4">
+                <h2
+                  class="text-xl font-semibold text-pri flex items-center gap-1"
+                >
+                  <span class="material-symbols-outlined text-sec"
+                    >notifications</span
+                  >
+                  <span data-i18n="notifs">Notifications</span>
+                </h2>
+
+                <div id="notifList" class="flex flex-col divide-y divide-high">
+                  <label
+                    class="flex items-center justify-between gap-4 py-3 cursor-pointer"
+                  >
+                    <span>
+                      <span
+                        class="block text-sm font-semibold text-pri"
+                        data-i18n="nEmail"
+                        >Email notifications</span
+                      >
+                      <span class="block text-xs text-onv" data-i18n="nEmailSub"
+                        >Receive important updates by email.</span
+                      >
+                    </span>
+                    <input
+                      type="checkbox"
+                      id="notifEmail"
+                      class="w-5 h-5 accent-[rgb(var(--sec))]"
+                      checked
+                    />
+                  </label>
+                  <label
+                    class="flex items-center justify-between gap-4 py-3 cursor-pointer"
+                  >
+                    <span>
+                      <span
+                        class="block text-sm font-semibold text-pri"
+                        data-i18n="nDeadlines"
+                        >Deadline reminders</span
+                      >
+                      <span
+                        class="block text-xs text-onv"
+                        data-i18n="nDeadlinesSub"
+                        >Get reminded before assignments and exams.</span
+                      >
+                    </span>
+                    <input
+                      type="checkbox"
+                      id="notifDeadlines"
+                      class="w-5 h-5 accent-[rgb(var(--sec))]"
+                      checked
+                    />
+                  </label>
+                  <label
+                    class="flex items-center justify-between gap-4 py-3 opacity-60 cursor-not-allowed"
+                  >
+                    <span>
+                      <span
+                        class="block text-sm font-semibold text-pri"
+                        data-i18n="nAlerts"
+                        >Early warning alerts</span
+                      >
+                      <span class="block text-xs text-onv">
+                        <span data-i18n="nAlertsSub"
+                          >Workload, grade and risk alerts.</span
+                        >
+                        <span data-i18n="soon">(Coming soon)</span>
+                      </span>
+                    </span>
+                    <input
+                      type="checkbox"
+                      id="notifAlerts"
+                      class="w-5 h-5 accent-[rgb(var(--sec))]"
+                      disabled
+                    />
+                  </label>
+                  <label
+                    class="flex items-center justify-between gap-4 py-3 opacity-60 cursor-not-allowed"
+                  >
+                    <span>
+                      <span
+                        class="block text-sm font-semibold text-pri"
+                        data-i18n="nReports"
+                        >Weekly summary</span
+                      >
+                      <span class="block text-xs text-onv">
+                        <span data-i18n="nReportsSub"
+                          >A weekly digest of your activity.</span
+                        >
+                        <span data-i18n="soon">(Coming soon)</span>
+                      </span>
+                    </span>
+                    <input
+                      type="checkbox"
+                      id="notifWeekly"
+                      class="w-5 h-5 accent-[rgb(var(--sec))]"
+                      disabled
+                    />
+                  </label>
+                </div>
+              </section>
+            </div>
+
+            <div class="xl:col-span-4 flex flex-col gap-6">
+              <div class="bg-card p-5 rounded-xl flex flex-col gap-3">
+                <h3 class="font-semibold text-pri flex items-center gap-1">
+                  <span class="material-symbols-outlined text-sec">info</span>
+                  <span data-i18n="account">Account</span>
+                </h3>
+                <dl class="flex flex-col gap-2 text-sm">
+                  <div class="flex justify-between items-center gap-3">
+                    <dt class="text-onv">Email status</dt>
+                    <dd class="flex items-center gap-2">
+                      <span
+                        id="emailVerifyBadge"
+                        class="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-semibold bg-high text-onv"
+                      >
+                        Not verified
+                      </span>
+                      <button
+                        id="resendVerifyBtn"
+                        type="button"
+                        class="px-2.5 py-1 rounded-lg bg-pri text-onpri text-xs font-semibold hover:opacity-90 disabled:opacity-60"
+                      >
+                        Resend
+                      </button>
+                    </dd>
+                  </div>
+                  <div class="flex justify-between gap-3">
+                    <dt class="text-onv" data-i18n="role">Role</dt>
+                    <dd id="accRole" class="font-semibold text-pri"></dd>
+                  </div>
+                  <div class="flex justify-between gap-3">
+                    <dt class="text-onv" data-i18n="member">Member since</dt>
+                    <dd id="accSince" class="font-semibold text-pri"></dd>
+                  </div>
+                  <div class="flex justify-between gap-3">
+                    <dt class="text-onv" data-i18n="lastLogin">Last login</dt>
+                    <dd id="accLast" class="font-semibold text-pri"></dd>
+                  </div>
+                </dl>
+              </div>
+
+              <div class="bg-card p-5 rounded-xl flex flex-col gap-3">
+                <h3 class="font-semibold text-pri flex items-center gap-1">
+                  <span class="material-symbols-outlined text-sec">logout</span>
+                  <span data-i18n="session">Session</span>
+                </h3>
+                <p class="text-xs text-onv" data-i18n="sessionSub">
+                  Sign out of Smart QA on this device.
+                </p>
+                <button
+                  id="logoutBtn"
+                  type="button"
+                  class="inline-flex items-center justify-center gap-1 px-4 py-2 rounded-lg bg-high text-pri text-sm font-semibold hover:opacity-80"
+                >
+                  <span class="material-symbols-outlined">logout</span
+                  ><span data-i18n="logout">Log out</span>
+                </button>
+              </div>
+
+              <div
+                class="bg-card p-5 rounded-xl flex flex-col gap-3 border border-err/40"
+              >
+                <h3 class="font-semibold text-err flex items-center gap-1">
+                  <span class="material-symbols-outlined">warning</span>
+                  <span data-i18n="danger">Danger Zone</span>
+                </h3>
+                <p class="text-xs text-onv" data-i18n="dangerSub">
+                  Deleting your account permanently removes your data. This
+                  cannot be undone.
+                </p>
+                <button
+                  id="deleteBtn"
+                  type="button"
+                  class="inline-flex items-center justify-center gap-1 px-4 py-2 rounded-lg bg-errc text-err text-sm font-semibold hover:opacity-80"
+                >
+                  <span class="material-symbols-outlined">delete_forever</span
+                  ><span data-i18n="deleteAcc">Delete Account</span>
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </main>
+    </div>
+
+    <div
+      id="deleteModal"
+      class="hidden fixed inset-0 z-[70] flex items-center justify-center bg-black/50 p-4"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="deleteTitle"
+    >
+      <div
+        class="bg-card rounded-xl w-full max-w-md p-6 flex flex-col gap-3 shadow-xl"
+      >
+        <div class="flex justify-between items-center">
+          <h3
+            id="deleteTitle"
+            class="text-lg font-semibold text-err"
+            data-i18n="deleteTitle"
+          >
+            Delete account?
+          </h3>
+          <button
+            id="deleteClose"
+            type="button"
+            class="p-1 rounded-lg hover:bg-high"
+            aria-label="Close"
+          >
+            <span class="material-symbols-outlined">close</span>
+          </button>
+        </div>
+        <p class="text-sm text-onv" data-i18n="deleteMsg">
+          Enter your password to confirm. This action cannot be undone.
+        </p>
+        <input
+          id="deletePassword"
+          type="password"
+          autocomplete="current-password"
+          aria-label="Password to confirm account deletion"
+          placeholder="Password"
+          class="px-3 py-2 bg-low rounded-lg text-sm focus:outline-none focus:ring-1 focus:ring-sec"
+        />
+        <div class="flex justify-end gap-2 pt-2">
+          <button
+            id="deleteCancel"
+            type="button"
+            class="px-4 py-2 rounded-lg bg-high text-pri text-sm font-semibold hover:opacity-80"
+            data-i18n="cancel"
+          >
+            Cancel
+          </button>
+          <button
+            id="deleteConfirm"
+            type="button"
+            class="px-4 py-2 rounded-lg bg-err text-white text-sm font-semibold hover:opacity-90"
+            data-i18n="deleteAcc"
+          >
+            Delete Account
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <div
+      id="toast"
+      class="fixed bottom-6 start-1/2 -translate-x-1/2 bg-pri text-onpri px-4 py-2 rounded-lg text-sm shadow-lg opacity-0 transition-opacity pointer-events-none z-[60]"
+    ></div>
+
+    <script src="js/toast.js"></script>
+    <script src="js/api.js"></script>
+    <script src="js/layout.js"></script>
+    <script src="js/common.js"></script>
+    <script src="js/pages/settings.js"></script>
+  </body>
+</html>

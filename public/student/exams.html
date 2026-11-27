@@ -1,0 +1,230 @@
+<!-- Smart QA - public/student/exams.html
+     My exams: upcoming exams & quizzes with countdown and readiness, conflict warning,
+     past results vs class average, score trend, weak/strong topics, study tips, .ics export.
+     Script: pages/student-exams.js -->
+<!doctype html>
+<html lang="en" dir="ltr">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Smart QA — My Exams</title>
+
+    <link
+      href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@600;700&family=Inter:wght@400;500;600&family=Cairo:wght@400;600;700&display=swap"
+      rel="stylesheet"
+    />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=swap"
+      rel="stylesheet"
+    />
+
+    <link rel="stylesheet" href="../css/app.css" />
+
+    <script src="../js/theme-init.js"></script>
+
+    <link rel="stylesheet" href="../css/tailwind.css" />
+  </head>
+
+  <body class="bg-surface text-on" data-role="student" data-page="exams">
+    <aside
+      id="sidebar"
+      class="fixed start-0 top-0 h-full w-72 bg-card border-e border-high z-50 flex flex-col justify-between overflow-y-auto"
+    ></aside>
+
+    <div class="ps-72">
+      <header
+        id="topbar"
+        class="fixed top-0 start-72 end-0 h-16 bg-surface/85 backdrop-blur-xl border-b border-high z-40 px-6 flex items-center justify-between gap-3"
+      ></header>
+
+      <main class="dash pt-16 min-h-screen bg-low px-6 pb-6">
+        <div class="flex flex-col gap-6 pt-6">
+          <section
+            class="flex flex-col lg:flex-row lg:items-center justify-between gap-4 bg-card p-6 rounded-xl"
+          >
+            <div>
+              <h1 class="text-3xl font-bold text-pri" data-i18n="examsTitle">
+                My Exams
+              </h1>
+              <p id="meta" class="text-sm text-onv mt-1"></p>
+            </div>
+            <div class="flex flex-wrap gap-2">
+              <select
+                id="courseSelect"
+                aria-label="Select course"
+                class="bg-low rounded-lg px-3 py-2 text-sm font-semibold focus:outline-none max-w-xs truncate"
+              ></select>
+              <button
+                id="export"
+                class="inline-flex items-center gap-1 px-4 py-2 rounded-lg bg-high text-pri text-sm font-semibold hover:opacity-80"
+              >
+                <span class="material-symbols-outlined">download</span
+                ><span data-i18n="export">Export Schedule</span>
+              </button>
+              <a
+                href="planner.html"
+                class="inline-flex items-center gap-1 px-4 py-2 rounded-lg bg-pri text-onpri text-sm font-semibold hover:opacity-90"
+              >
+                <span class="material-symbols-outlined">event_note</span
+                ><span data-i18n="plan">Plan Study Time</span>
+              </a>
+            </div>
+          </section>
+
+          <section
+            id="kpis"
+            class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3"
+          ></section>
+
+          <div class="grid grid-cols-1 xl:grid-cols-12 gap-6">
+            <div class="xl:col-span-8 flex flex-col gap-6">
+              <div id="conflictWarn"></div>
+
+              <section class="bg-card p-6 rounded-xl flex flex-col gap-4">
+                <div class="flex flex-wrap justify-between gap-3">
+                  <div>
+                    <h2
+                      class="text-xl font-semibold text-pri flex items-center gap-1"
+                    >
+                      <span class="material-symbols-outlined text-sec"
+                        >event_upcoming</span
+                      >
+                      <span data-i18n="upcoming"
+                        >Upcoming Exams &amp; Quizzes</span
+                      >
+                    </h2>
+                    <p class="text-xs text-onv" data-i18n="upcomingSub">
+                      Countdown, topics covered and your readiness for each one.
+                    </p>
+                  </div>
+                  <div id="examTabs" class="flex flex-wrap gap-2"></div>
+                </div>
+                <div id="upcomingList" class="flex flex-col gap-3"></div>
+              </section>
+
+              <section class="bg-card p-6 rounded-xl flex flex-col gap-4">
+                <div class="flex flex-wrap justify-between gap-3">
+                  <h2
+                    class="text-xl font-semibold text-pri flex items-center gap-1"
+                  >
+                    <span class="material-symbols-outlined text-sec"
+                      >history</span
+                    >
+                    <span data-i18n="past">Past Results</span>
+                  </h2>
+                  <input
+                    id="examFilter"
+                    aria-label="Filter exams"
+                    placeholder="Filter exams..."
+                    class="px-3 py-1.5 bg-low rounded-lg text-sm focus:outline-none focus:ring-1 focus:ring-sec w-48"
+                  />
+                </div>
+                <div class="overflow-x-auto">
+                  <table class="w-full text-start text-sm">
+                    <thead>
+                      <tr
+                        class="bg-low text-onv text-[11px] uppercase tracking-wider"
+                      >
+                        <th scope="col" class="p-3 text-start">Exam</th>
+                        <th scope="col" class="p-3 text-start">Course</th>
+                        <th scope="col" class="p-3 text-start">Date</th>
+                        <th scope="col" class="p-3 text-start">Weight</th>
+                        <th scope="col" class="p-3 text-start">Your Score</th>
+                        <th scope="col" class="p-3 text-start">Class Avg.</th>
+                        <th scope="col" class="p-3 text-start">Result</th>
+                        <th scope="col" class="p-3 text-end">Action</th>
+                      </tr>
+                    </thead>
+                    <tbody id="pastRows" class="divide-y divide-high"></tbody>
+                  </table>
+                </div>
+                <div id="tfoot" class="text-xs text-onv"></div>
+              </section>
+
+              <div class="bg-card p-6 rounded-xl flex flex-col gap-4">
+                <h2
+                  class="text-xl font-semibold text-pri flex items-center gap-1"
+                >
+                  <span class="material-symbols-outlined text-sec"
+                    >show_chart</span
+                  >
+                  <span data-i18n="trend">Score Trend vs. Class Average</span>
+                </h2>
+                <div class="relative h-56 rounded-lg bg-low overflow-hidden">
+                  <svg
+                    id="chart"
+                    role="img"
+                    aria-label="Student score trend versus class average chart"
+                    class="absolute inset-0 w-full h-full"
+                    viewBox="0 0 800 200"
+                    preserveAspectRatio="none"
+                  ></svg>
+                </div>
+                <div
+                  id="chartLegend"
+                  class="flex flex-wrap items-center gap-4 text-[11px] font-semibold"
+                ></div>
+              </div>
+            </div>
+
+            <div class="xl:col-span-4 flex flex-col gap-6">
+              <div
+                id="nextExam"
+                class="rounded-xl bg-gradient-to-br from-slate-900 to-slate-700 text-white p-5 flex flex-col gap-3"
+              ></div>
+
+              <div class="bg-card p-5 rounded-xl flex flex-col gap-3">
+                <h3 class="font-semibold text-pri flex items-center gap-1">
+                  <span class="material-symbols-outlined text-sec"
+                    >insights</span
+                  >
+                  <span data-i18n="topics">Strengths &amp; Weak Topics</span>
+                </h3>
+                <div id="topicBars" class="flex flex-col gap-3"></div>
+              </div>
+
+              <div class="bg-card p-5 rounded-xl flex flex-col gap-3">
+                <h3 class="font-semibold text-pri flex items-center gap-1">
+                  <span class="material-symbols-outlined text-sec"
+                    >checklist_rtl</span
+                  >
+                  <span data-i18n="clos">Learning Outcomes Performance</span>
+                </h3>
+                <div id="clos" class="flex flex-col gap-3"></div>
+              </div>
+
+              <div class="bg-card p-5 rounded-xl flex flex-col gap-3">
+                <div class="flex justify-between items-center">
+                  <h3 class="font-semibold text-pri flex items-center gap-1">
+                    <span class="material-symbols-outlined text-sec"
+                      >lightbulb</span
+                    >
+                    <span data-i18n="tips">Study Tips</span>
+                  </h3>
+                  <span
+                    id="tipCount"
+                    class="px-2 py-0.5 rounded bg-high text-onv text-[11px] font-bold"
+                  ></span>
+                </div>
+                <div id="tips" class="flex flex-col gap-2"></div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </main>
+    </div>
+
+    <div
+      id="toast"
+      class="fixed bottom-6 start-1/2 -translate-x-1/2 bg-pri text-onpri px-4 py-2 rounded-lg text-sm shadow-lg opacity-0 transition-opacity pointer-events-none z-[60]"
+    ></div>
+
+    <script src="../js/toast.js"></script>
+    <script src="../js/api.js"></script>
+    <script src="../js/common.js"></script>
+    <script src="../js/layout.js"></script>
+    <script src="../js/i18n-ar.js"></script>
+
+    <script src="../js/pages/student-exams.js"></script>
+  </body>
+</html>

@@ -1,0 +1,242 @@
+<!-- Smart QA - public/student/achievements.html
+     Achievements: level & XP, badge library, 16-week study streak, next goal, points by category,
+     leaderboard. Script: pages/student-achievements.js -->
+<!doctype html>
+<html lang="en" dir="ltr">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Smart QA — My Achievements</title>
+
+    <link
+      href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@600;700&family=Inter:wght@400;500;600&family=Cairo:wght@400;600;700&display=swap"
+      rel="stylesheet"
+    />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=swap"
+      rel="stylesheet"
+    />
+
+    <link rel="stylesheet" href="../css/app.css" />
+
+    <script src="../js/theme-init.js"></script>
+
+    <link rel="stylesheet" href="../css/tailwind.css" />
+  </head>
+
+  <body class="bg-surface text-on" data-role="student" data-page="achievements">
+    <aside
+      id="sidebar"
+      class="fixed start-0 top-0 h-full w-72 bg-card border-e border-high z-50 flex flex-col justify-between overflow-y-auto"
+    ></aside>
+
+    <div class="ps-72">
+      <header
+        id="topbar"
+        class="fixed top-0 start-72 end-0 h-16 bg-surface/85 backdrop-blur-xl border-b border-high z-40 px-6 flex items-center justify-between gap-3"
+      ></header>
+
+      <main class="dash pt-16 min-h-screen bg-low px-6 pb-6">
+        <div class="flex flex-col gap-6 pt-6">
+          <section
+            class="flex flex-col lg:flex-row lg:items-center justify-between gap-6 bg-card p-6 rounded-xl"
+          >
+            <div class="flex items-center gap-4">
+              <div
+                id="levelBadge"
+                class="w-16 h-16 rounded-2xl bg-sec text-onpri flex items-center justify-center text-2xl font-bold font-['Plus_Jakarta_Sans']"
+              ></div>
+              <div>
+                <h1 class="text-3xl font-bold text-pri" data-i18n="achTitle">
+                  My Achievements
+                </h1>
+                <p id="meta" class="text-sm text-onv mt-1"></p>
+              </div>
+            </div>
+            <div class="flex-1 max-w-xl">
+              <div
+                class="flex justify-between text-xs font-semibold text-onv mb-1"
+              >
+                <span id="levelName"></span>
+                <span id="levelXp"></span>
+              </div>
+              <div class="h-3 rounded-full bg-high overflow-hidden">
+                <div
+                  id="levelBar"
+                  class="h-full rounded-full bg-sec transition-all"
+                  style="width: 0%"
+                ></div>
+              </div>
+              <p id="levelHint" class="text-[11px] text-onv mt-1"></p>
+            </div>
+          </section>
+
+          <section
+            id="kpis"
+            class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3"
+          ></section>
+
+          <div class="grid grid-cols-1 xl:grid-cols-12 gap-6">
+            <div class="xl:col-span-8 flex flex-col gap-6">
+              <section class="bg-card p-6 rounded-xl flex flex-col gap-4">
+                <div class="flex flex-wrap justify-between gap-3">
+                  <div>
+                    <h2
+                      class="text-xl font-semibold text-pri flex items-center gap-1"
+                    >
+                      <span class="material-symbols-outlined text-sec"
+                        >military_tech</span
+                      >
+                      <span data-i18n="badges">Badges</span>
+                    </h2>
+                    <p id="badgeSummary" class="text-xs text-onv"></p>
+                  </div>
+                  <div class="flex flex-wrap gap-2">
+                    <input
+                      id="badgeFilter"
+                      aria-label="Search badges"
+                      placeholder="Search badges..."
+                      class="px-3 py-1.5 bg-low rounded-lg text-sm focus:outline-none focus:ring-1 focus:ring-sec w-44"
+                    />
+                    <select
+                      id="badgeStatus"
+                      aria-label="Filter badges by status"
+                      class="bg-low rounded-lg px-3 py-1.5 text-sm font-semibold focus:outline-none"
+                    >
+                      <option value="">All Badges</option>
+                      <option value="earned">Earned</option>
+                      <option value="progress">In Progress</option>
+                      <option value="locked">Locked</option>
+                    </select>
+                  </div>
+                </div>
+
+                <div id="badgeTabs" class="flex flex-wrap gap-2"></div>
+
+                <div
+                  id="badgeGrid"
+                  class="grid grid-cols-2 md:grid-cols-3 gap-3"
+                ></div>
+                <div id="tfoot" class="text-xs text-onv"></div>
+              </section>
+
+              <section class="bg-card p-6 rounded-xl flex flex-col gap-4">
+                <div class="flex flex-wrap justify-between gap-2">
+                  <h2
+                    class="text-xl font-semibold text-pri flex items-center gap-1"
+                  >
+                    <span class="material-symbols-outlined text-sec"
+                      >local_fire_department</span
+                    >
+                    <span data-i18n="streak">Study Streak</span>
+                  </h2>
+                  <div
+                    class="flex flex-wrap items-center gap-3 p-1 bg-low rounded-lg text-[11px] font-semibold"
+                  >
+                    <span class="flex items-center gap-1"
+                      ><i class="w-2.5 h-2.5 rounded-sm bg-high"></i>None</span
+                    >
+                    <span class="flex items-center gap-1"
+                      ><i class="w-2.5 h-2.5 rounded-sm bg-sec/30"></i
+                      >Some</span
+                    >
+                    <span class="flex items-center gap-1"
+                      ><i class="w-2.5 h-2.5 rounded-sm bg-sec"></i>Active</span
+                    >
+                  </div>
+                </div>
+                <div class="overflow-x-auto">
+                  <div
+                    id="streakGrid"
+                    class="min-w-[600px] grid gap-1 text-center text-[10px]"
+                    style="grid-template-columns: 40px repeat(16, 1fr)"
+                  ></div>
+                </div>
+                <div
+                  id="streakStats"
+                  class="grid grid-cols-1 md:grid-cols-3 gap-3"
+                ></div>
+              </section>
+            </div>
+
+            <div class="xl:col-span-4 flex flex-col gap-6">
+              <div
+                id="nextGoal"
+                class="rounded-xl bg-gradient-to-br from-slate-900 to-slate-700 text-white p-5 flex flex-col gap-3"
+              ></div>
+
+              <div class="bg-card p-5 rounded-xl flex flex-col gap-3">
+                <div class="flex justify-between items-center">
+                  <h3 class="font-semibold text-pri flex items-center gap-1">
+                    <span class="material-symbols-outlined text-sec"
+                      >history</span
+                    >
+                    <span data-i18n="recent">Recent Achievements</span>
+                  </h3>
+                  <span
+                    id="recentCount"
+                    class="px-2 py-0.5 rounded bg-high text-onv text-[11px] font-bold"
+                  ></span>
+                </div>
+                <div id="recent" class="flex flex-col gap-2"></div>
+              </div>
+
+              <div class="bg-card p-5 rounded-xl flex flex-col gap-3">
+                <h3 class="font-semibold text-pri flex items-center gap-1">
+                  <span class="material-symbols-outlined text-sec"
+                    >donut_small</span
+                  >
+                  <span data-i18n="points">Points by Category</span>
+                </h3>
+                <div class="flex justify-center">
+                  <div
+                    class="relative w-36 h-36 flex items-center justify-center"
+                  >
+                    <svg
+                      id="donut"
+                      role="img"
+                      aria-label="Points by category donut chart"
+                      class="w-full h-full -rotate-90"
+                      viewBox="0 0 36 36"
+                    ></svg>
+                    <div class="absolute text-center">
+                      <div
+                        id="pointsTotal"
+                        class="text-xl font-bold text-pri"
+                      ></div>
+                      <div class="text-[10px] uppercase text-out">Points</div>
+                    </div>
+                  </div>
+                </div>
+                <div id="legend" class="flex flex-col gap-1.5 text-sm"></div>
+              </div>
+
+              <div class="bg-card p-5 rounded-xl flex flex-col gap-3">
+                <h3 class="font-semibold text-pri flex items-center gap-1">
+                  <span class="material-symbols-outlined text-sec"
+                    >leaderboard</span
+                  >
+                  <span data-i18n="board">Leaderboard</span>
+                </h3>
+                <div id="leaderboard" class="flex flex-col gap-2"></div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </main>
+    </div>
+
+    <div
+      id="toast"
+      class="fixed bottom-6 start-1/2 -translate-x-1/2 bg-pri text-onpri px-4 py-2 rounded-lg text-sm shadow-lg opacity-0 transition-opacity pointer-events-none z-[60]"
+    ></div>
+
+    <script src="../js/toast.js"></script>
+    <script src="../js/api.js"></script>
+    <script src="../js/common.js"></script>
+    <script src="../js/layout.js"></script>
+    <script src="../js/i18n-ar.js"></script>
+
+    <script src="../js/pages/student-achievements.js"></script>
+  </body>
+</html>

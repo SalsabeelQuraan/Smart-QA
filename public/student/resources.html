@@ -1,0 +1,204 @@
+<!-- Smart QA - public/student/resources.html
+     Learning resources: library with type tabs / search / sort / grid-list, open / save / mark done,
+     recently viewed, progress by course. Script: pages/student-resources.js -->
+<!doctype html>
+<html lang="en" dir="ltr">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Smart QA — Learning Resources</title>
+
+    <link
+      href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@600;700&family=Inter:wght@400;500;600&family=Cairo:wght@400;600;700&display=swap"
+      rel="stylesheet"
+    />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=swap"
+      rel="stylesheet"
+    />
+
+    <link rel="stylesheet" href="../css/app.css" />
+
+    <script src="../js/theme-init.js"></script>
+
+    <link rel="stylesheet" href="../css/tailwind.css" />
+  </head>
+
+  <body class="bg-surface text-on" data-role="student" data-page="resources">
+    <aside
+      id="sidebar"
+      class="fixed start-0 top-0 h-full w-72 bg-card border-e border-high z-50 flex flex-col justify-between overflow-y-auto"
+    ></aside>
+
+    <div class="ps-72">
+      <header
+        id="topbar"
+        class="fixed top-0 start-72 end-0 h-16 bg-surface/85 backdrop-blur-xl border-b border-high z-40 px-6 flex items-center justify-between gap-3"
+      ></header>
+
+      <main class="dash pt-16 min-h-screen bg-low px-6 pb-6">
+        <div class="flex flex-col gap-6 pt-6">
+          <section
+            class="flex flex-col lg:flex-row lg:items-center justify-between gap-4 bg-card p-6 rounded-xl"
+          >
+            <div>
+              <h1 class="text-3xl font-bold text-pri" data-i18n="resTitle">
+                Learning Resources
+              </h1>
+              <p id="meta" class="text-sm text-onv mt-1"></p>
+            </div>
+            <div class="flex flex-wrap gap-2">
+              <select
+                id="courseSelect"
+                aria-label="Select course"
+                class="bg-low rounded-lg px-3 py-2 text-sm font-semibold focus:outline-none max-w-xs truncate"
+              ></select>
+              <input
+                id="resSearch"
+                aria-label="Search resources"
+                placeholder="Search resources..."
+                class="px-3 py-2 bg-low rounded-lg text-sm focus:outline-none focus:ring-1 focus:ring-sec w-52"
+              />
+              <button
+                id="viewToggle"
+                class="inline-flex items-center gap-1 px-4 py-2 rounded-lg bg-high text-pri text-sm font-semibold hover:opacity-80"
+              >
+                <span id="viewIc" class="material-symbols-outlined"
+                  >view_list</span
+                ><span id="viewTxt" data-i18n="list">List View</span>
+              </button>
+            </div>
+          </section>
+
+          <section
+            id="kpis"
+            class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3"
+          ></section>
+
+          <div class="grid grid-cols-1 xl:grid-cols-12 gap-6">
+            <div class="xl:col-span-8 flex flex-col gap-6">
+              <section class="bg-card p-6 rounded-xl flex flex-col gap-4">
+                <div class="flex flex-wrap justify-between gap-3">
+                  <div>
+                    <h2
+                      class="text-xl font-semibold text-pri flex items-center gap-1"
+                    >
+                      <span class="material-symbols-outlined text-sec"
+                        >library_books</span
+                      >
+                      <span data-i18n="library">Resource Library</span>
+                    </h2>
+                    <p id="librarySub" class="text-xs text-onv"></p>
+                  </div>
+                  <select
+                    id="sortSelect"
+                    aria-label="Sort resources"
+                    class="bg-low rounded-lg px-3 py-1.5 text-sm font-semibold focus:outline-none"
+                  >
+                    <option value="recent">Sort: Newest</option>
+                    <option value="name">Sort: Name</option>
+                    <option value="popular">Sort: Most viewed</option>
+                  </select>
+                </div>
+
+                <div id="typeTabs" class="flex flex-wrap gap-2"></div>
+
+                <div
+                  id="resList"
+                  class="grid grid-cols-1 md:grid-cols-2 gap-3"
+                ></div>
+                <div id="tfoot" class="text-xs text-onv"></div>
+              </section>
+            </div>
+
+            <div class="xl:col-span-4 flex flex-col gap-6">
+              <div
+                id="reco"
+                class="rounded-xl bg-gradient-to-br from-slate-900 to-slate-700 text-white p-5 flex flex-col gap-3"
+              ></div>
+
+              <div class="bg-card p-5 rounded-xl flex flex-col gap-3">
+                <div class="flex justify-between items-center">
+                  <h3 class="font-semibold text-pri flex items-center gap-1">
+                    <span class="material-symbols-outlined text-sec"
+                      >bookmark</span
+                    >
+                    <span data-i18n="saved">Saved</span>
+                  </h3>
+                  <span
+                    id="savedCount"
+                    class="px-2 py-0.5 rounded bg-high text-onv text-[11px] font-bold"
+                  ></span>
+                </div>
+                <div id="saved" class="flex flex-col gap-2"></div>
+              </div>
+
+              <div class="bg-card p-5 rounded-xl flex flex-col gap-3">
+                <h3 class="font-semibold text-pri flex items-center gap-1">
+                  <span class="material-symbols-outlined text-sec"
+                    >history</span
+                  >
+                  <span data-i18n="recent">Recently Viewed</span>
+                </h3>
+                <div id="recent" class="flex flex-col gap-2"></div>
+              </div>
+
+              <div class="bg-card p-5 rounded-xl flex flex-col gap-3">
+                <h3 class="font-semibold text-pri flex items-center gap-1">
+                  <span class="material-symbols-outlined text-sec"
+                    >donut_small</span
+                  >
+                  <span data-i18n="byType">Resources by Type</span>
+                </h3>
+                <div class="flex justify-center">
+                  <div
+                    class="relative w-36 h-36 flex items-center justify-center"
+                  >
+                    <svg
+                      id="donut"
+                      role="img"
+                      aria-label="Resources by type donut chart"
+                      class="w-full h-full -rotate-90"
+                      viewBox="0 0 36 36"
+                    ></svg>
+                    <div class="absolute text-center">
+                      <div
+                        id="resCount"
+                        class="text-xl font-bold text-pri"
+                      ></div>
+                      <div class="text-[10px] uppercase text-out">Items</div>
+                    </div>
+                  </div>
+                </div>
+                <div id="legend" class="flex flex-col gap-1.5 text-sm"></div>
+              </div>
+
+              <div class="bg-card p-5 rounded-xl flex flex-col gap-3">
+                <h3 class="font-semibold text-pri flex items-center gap-1">
+                  <span class="material-symbols-outlined text-sec"
+                    >checklist_rtl</span
+                  >
+                  <span data-i18n="progress">Material Progress by Course</span>
+                </h3>
+                <div id="progressBars" class="flex flex-col gap-3"></div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </main>
+    </div>
+
+    <div
+      id="toast"
+      class="fixed bottom-6 start-1/2 -translate-x-1/2 bg-pri text-onpri px-4 py-2 rounded-lg text-sm shadow-lg opacity-0 transition-opacity pointer-events-none z-[60]"
+    ></div>
+
+    <script src="../js/toast.js"></script>
+    <script src="../js/api.js"></script>
+    <script src="../js/common.js"></script>
+    <script src="../js/layout.js"></script>
+    <script src="../js/i18n-ar.js"></script>
+
+    <script src="../js/pages/student-resources.js"></script>
+  </body>
+</html>

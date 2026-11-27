@@ -1,0 +1,530 @@
+<!-- Smart QA - public/index.html
+     Landing page: hero, features, how it works, roles (professor / student), call to action.
+     Supports EN/AR (RTL) and light/dark theme. Scripts: toast.js, api.js, pages/home.js -->
+<!doctype html>
+<html lang="en" dir="ltr">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Smart QA — Academic Governance Platform</title>
+    <meta
+      name="description"
+      content="Smart QA helps professors audit course quality and helps students manage workload, exams and grades."
+    />
+
+    <link
+      href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@600;700;800&family=Inter:wght@400;500;600&family=Cairo:wght@400;600;700&display=swap"
+      rel="stylesheet"
+    />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=swap"
+      rel="stylesheet"
+    />
+
+    <link rel="stylesheet" href="css/app.css" />
+
+    <script src="js/theme-init.js"></script>
+
+    <link rel="stylesheet" href="css/tailwind.css" />
+  </head>
+
+  <body class="bg-surface text-on" data-page="home">
+    <header
+      class="fixed top-0 inset-x-0 h-16 bg-surface/85 backdrop-blur-xl border-b border-high z-50"
+    >
+      <div
+        class="max-w-6xl mx-auto h-full px-6 flex items-center justify-between gap-4"
+      >
+        <a href="index.html" class="flex items-center gap-2">
+          <span
+            class="material-symbols-outlined text-sec"
+            style="font-size: 32px"
+            >verified</span
+          >
+          <span class="font-bold text-pri text-lg font-['Plus_Jakarta_Sans']"
+            >Smart QA</span
+          >
+        </a>
+
+        <nav
+          class="hidden md:flex items-center gap-6 text-sm font-semibold text-onv"
+        >
+          <a href="#features" class="hover:text-pri" data-i18n="navFeatures"
+            >Features</a
+          >
+          <a href="#how" class="hover:text-pri" data-i18n="navHow"
+            >How it works</a
+          >
+          <a href="#roles" class="hover:text-pri" data-i18n="navRoles"
+            >Who it's for</a
+          >
+        </nav>
+
+        <div class="flex items-center gap-2">
+          <button
+            id="lang"
+            class="flex items-center gap-1 px-3 py-1.5 rounded-lg bg-card hover:bg-high text-sm font-semibold"
+          >
+            <span class="material-symbols-outlined">translate</span
+            ><span id="langTxt">العربية / RTL</span>
+          </button>
+          <button
+            id="theme"
+            class="p-1.5 rounded-lg bg-card hover:bg-high"
+            aria-label="Toggle theme"
+          >
+            <span id="themeIc" class="material-symbols-outlined"
+              >dark_mode</span
+            >
+          </button>
+          <a
+            href="login.html"
+            class="hidden sm:inline-flex px-4 py-2 rounded-lg bg-high text-pri text-sm font-semibold hover:opacity-80"
+            data-i18n="login"
+            >Log in</a
+          >
+          <a
+            href="register.html"
+            class="inline-flex px-4 py-2 rounded-lg bg-pri text-onpri text-sm font-semibold hover:opacity-90"
+            data-i18n="register"
+            >Get Started</a
+          >
+          <button
+            id="menuBtn"
+            class="md:hidden p-1.5 rounded-lg bg-card hover:bg-high"
+            aria-label="Menu"
+          >
+            <span class="material-symbols-outlined">menu</span>
+          </button>
+        </div>
+      </div>
+      <div
+        id="mobileMenu"
+        class="hidden md:hidden bg-surface border-b border-high px-6 py-3 flex flex-col gap-2 text-sm font-semibold text-onv"
+      >
+        <a href="#features" class="py-1" data-i18n="navFeatures">Features</a>
+        <a href="#how" class="py-1" data-i18n="navHow">How it works</a>
+        <a href="#roles" class="py-1" data-i18n="navRoles">Who it's for</a>
+        <a href="login.html" class="py-1" data-i18n="login">Log in</a>
+      </div>
+    </header>
+
+    <main class="pt-16">
+      <section class="bg-low">
+        <div
+          class="max-w-6xl mx-auto px-6 py-20 grid grid-cols-1 lg:grid-cols-2 gap-12 items-center"
+        >
+          <div class="flex flex-col gap-6">
+            <span
+              class="inline-flex items-center gap-1 self-start px-3 py-1 rounded-full bg-high text-onv text-xs font-semibold"
+            >
+              <span class="w-2 h-2 rounded-full bg-sec"></span
+              ><span data-i18n="badge">ABET-ready academic governance</span>
+            </span>
+            <h1
+              class="text-4xl md:text-5xl font-extrabold text-pri leading-tight font-['Plus_Jakarta_Sans']"
+              data-i18n="heroTitle"
+            >
+              Course quality you can measure. Workload students can manage.
+            </h1>
+            <p class="text-lg text-onv" data-i18n="heroSub">
+              Smart QA analyzes syllabi, lectures, exams and assignments to spot
+              overload, weak outcomes and at-risk students early — before the
+              semester is lost.
+            </p>
+            <div class="flex flex-wrap gap-3">
+              <a
+                href="register.html"
+                class="inline-flex items-center gap-1 px-6 py-3 rounded-lg bg-pri text-onpri font-semibold hover:opacity-90"
+              >
+                <span class="material-symbols-outlined">rocket_launch</span
+                ><span data-i18n="ctaStart">Create free account</span>
+              </a>
+              <a
+                href="#how"
+                class="inline-flex items-center gap-1 px-6 py-3 rounded-lg bg-high text-pri font-semibold hover:opacity-80"
+              >
+                <span class="material-symbols-outlined">play_circle</span
+                ><span data-i18n="ctaHow">See how it works</span>
+              </a>
+            </div>
+          </div>
+
+          <div class="bg-card rounded-2xl p-6 shadow-lg flex flex-col gap-4">
+            <div class="flex justify-between items-center">
+              <div>
+                <div
+                  class="text-[11px] uppercase tracking-wider text-onv font-semibold"
+                >
+                  Academic Load Index
+                </div>
+                <div class="flex items-baseline gap-2">
+                  <span class="text-4xl font-bold text-pri">74</span
+                  ><span class="text-xs text-onv">/ 100</span>
+                </div>
+              </div>
+              <span
+                class="px-2 py-0.5 rounded-md text-[11px] font-semibold bg-amber-100 text-amber-900"
+                >Medium-High</span
+              >
+            </div>
+            <div
+              class="grid gap-1 text-center text-[10px]"
+              style="grid-template-columns: repeat(16, 1fr)"
+              aria-hidden="true"
+            >
+              <span class="h-6 rounded bg-high"></span
+              ><span class="h-6 rounded bg-high"></span
+              ><span class="h-6 rounded bg-sec/30"></span
+              ><span class="h-6 rounded bg-sec/30"></span>
+              <span class="h-6 rounded bg-sec/30"></span
+              ><span class="h-6 rounded bg-amber-400"></span
+              ><span class="h-6 rounded bg-amber-400"></span
+              ><span class="h-6 rounded bg-err"></span>
+              <span class="h-6 rounded bg-high"></span
+              ><span class="h-6 rounded bg-high"></span
+              ><span class="h-6 rounded bg-sec/30"></span
+              ><span class="h-6 rounded bg-amber-400"></span>
+              <span class="h-6 rounded bg-amber-400"></span
+              ><span class="h-6 rounded bg-err"></span
+              ><span class="h-6 rounded bg-err"></span
+              ><span class="h-6 rounded bg-sec/30"></span>
+            </div>
+            <div class="flex gap-2 p-3 rounded-lg bg-errc text-err text-sm">
+              <span class="material-symbols-outlined">warning</span>
+              <div>
+                <b>Week 8 congestion</b>
+                <p class="text-xs">
+                  Assignment 3 and the midterm fall within 48 hours.
+                </p>
+              </div>
+            </div>
+            <div
+              class="flex items-center justify-between p-3 rounded-lg bg-low text-sm"
+            >
+              <span class="flex items-center gap-2 font-semibold text-pri"
+                ><span class="material-symbols-outlined text-sec"
+                  >auto_awesome</span
+                >Move Assignment 3 to Week 9</span
+              >
+              <span class="text-xs text-onv">Peak stress 92 → 62</span>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section class="bg-card border-y border-high">
+        <div
+          id="stats"
+          class="max-w-6xl mx-auto px-6 py-8 grid grid-cols-2 md:grid-cols-4 gap-6 text-center"
+        >
+          <div>
+            <div class="text-3xl font-bold text-pri" data-count="16">16</div>
+            <div class="text-xs text-onv" data-i18n="stat1">
+              Weeks of workload modelled
+            </div>
+          </div>
+          <div>
+            <div class="text-3xl font-bold text-pri" data-count="6">6</div>
+            <div class="text-xs text-onv" data-i18n="stat2">
+              Learning outcomes tracked
+            </div>
+          </div>
+          <div>
+            <div class="text-3xl font-bold text-pri" data-count="14">14</div>
+            <div class="text-xs text-onv" data-i18n="stat3">
+              Analysis &amp; planning tools
+            </div>
+          </div>
+          <div>
+            <div class="text-3xl font-bold text-pri">2</div>
+            <div class="text-xs text-onv" data-i18n="stat4">
+              Roles: professor &amp; student
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section id="features" class="max-w-6xl mx-auto px-6 py-20">
+        <div class="text-center max-w-2xl mx-auto mb-12">
+          <h2
+            class="text-3xl font-bold text-pri font-['Plus_Jakarta_Sans']"
+            data-i18n="featTitle"
+          >
+            Everything a quality audit needs
+          </h2>
+          <p class="text-onv mt-2" data-i18n="featSub">
+            From the first slide to the final grade, Smart QA connects what is
+            taught, what is assessed and what students experience.
+          </p>
+        </div>
+        <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+          <article
+            class="bg-card p-6 rounded-xl flex flex-col gap-2 hover:shadow-md transition-shadow"
+          >
+            <span
+              class="material-symbols-outlined text-sec"
+              style="font-size: 32px"
+              >calendar_view_week</span
+            >
+            <h3 class="font-semibold text-pri" data-i18n="f1t">
+              Workload heatmap
+            </h3>
+            <p class="text-sm text-onv" data-i18n="f1d">
+              See assignment and exam clusters across 16 weeks and catch
+              overload before it happens.
+            </p>
+          </article>
+          <article
+            class="bg-card p-6 rounded-xl flex flex-col gap-2 hover:shadow-md transition-shadow"
+          >
+            <span
+              class="material-symbols-outlined text-sec"
+              style="font-size: 32px"
+              >checklist_rtl</span
+            >
+            <h3 class="font-semibold text-pri" data-i18n="f2t">
+              CLO alignment audit
+            </h3>
+            <p class="text-sm text-onv" data-i18n="f2d">
+              Check that every learning outcome is directly assessed and see
+              which ones are under-covered.
+            </p>
+          </article>
+          <article
+            class="bg-card p-6 rounded-xl flex flex-col gap-2 hover:shadow-md transition-shadow"
+          >
+            <span
+              class="material-symbols-outlined text-sec"
+              style="font-size: 32px"
+              >assignment_turned_in</span
+            >
+            <h3 class="font-semibold text-pri" data-i18n="f3t">
+              Exam quality analysis
+            </h3>
+            <p class="text-sm text-onv" data-i18n="f3d">
+              Difficulty, discrimination and distractor analysis for every
+              question you write.
+            </p>
+          </article>
+          <article
+            class="bg-card p-6 rounded-xl flex flex-col gap-2 hover:shadow-md transition-shadow"
+          >
+            <span
+              class="material-symbols-outlined text-sec"
+              style="font-size: 32px"
+              >co_present</span
+            >
+            <h3 class="font-semibold text-pri" data-i18n="f4t">
+              Lecture content analyzer
+            </h3>
+            <p class="text-sm text-onv" data-i18n="f4d">
+              Compare planned syllabus topics with what your slides really
+              cover.
+            </p>
+          </article>
+          <article
+            class="bg-card p-6 rounded-xl flex flex-col gap-2 hover:shadow-md transition-shadow"
+          >
+            <span
+              class="material-symbols-outlined text-sec"
+              style="font-size: 32px"
+              >warning</span
+            >
+            <h3 class="font-semibold text-pri" data-i18n="f5t">
+              Early warning system
+            </h3>
+            <p class="text-sm text-onv" data-i18n="f5d">
+              Identify at-risk students from workload, attendance and grade
+              trends, and track interventions.
+            </p>
+          </article>
+          <article
+            class="bg-card p-6 rounded-xl flex flex-col gap-2 hover:shadow-md transition-shadow"
+          >
+            <span
+              class="material-symbols-outlined text-sec"
+              style="font-size: 32px"
+              >auto_awesome</span
+            >
+            <h3 class="font-semibold text-pri" data-i18n="f6t">
+              Smart recommendations
+            </h3>
+            <p class="text-sm text-onv" data-i18n="f6d">
+              One-click rebalancing suggestions with a projected impact before
+              you apply them.
+            </p>
+          </article>
+        </div>
+      </section>
+
+      <section id="how" class="bg-low">
+        <div class="max-w-6xl mx-auto px-6 py-20">
+          <div class="text-center max-w-2xl mx-auto mb-12">
+            <h2
+              class="text-3xl font-bold text-pri font-['Plus_Jakarta_Sans']"
+              data-i18n="howTitle"
+            >
+              How it works
+            </h2>
+          </div>
+          <div class="grid grid-cols-1 md:grid-cols-3 gap-6">
+            <div class="bg-card p-6 rounded-xl flex flex-col gap-3">
+              <div
+                class="w-10 h-10 rounded-full bg-sec text-onpri flex items-center justify-center font-bold"
+              >
+                1
+              </div>
+              <h3 class="font-semibold text-pri" data-i18n="s1t">
+                Upload your course material
+              </h3>
+              <p class="text-sm text-onv" data-i18n="s1d">
+                Add the syllabus, lectures, exams and assignments for a course.
+              </p>
+            </div>
+            <div class="bg-card p-6 rounded-xl flex flex-col gap-3">
+              <div
+                class="w-10 h-10 rounded-full bg-sec text-onpri flex items-center justify-center font-bold"
+              >
+                2
+              </div>
+              <h3 class="font-semibold text-pri" data-i18n="s2t">
+                Run the audit
+              </h3>
+              <p class="text-sm text-onv" data-i18n="s2d">
+                Smart QA scores workload, alignment and assessment quality
+                automatically.
+              </p>
+            </div>
+            <div class="bg-card p-6 rounded-xl flex flex-col gap-3">
+              <div
+                class="w-10 h-10 rounded-full bg-sec text-onpri flex items-center justify-center font-bold"
+              >
+                3
+              </div>
+              <h3 class="font-semibold text-pri" data-i18n="s3t">
+                Act on the results
+              </h3>
+              <p class="text-sm text-onv" data-i18n="s3d">
+                Apply recommendations, export reports and follow students who
+                need support.
+              </p>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section id="roles" class="max-w-6xl mx-auto px-6 py-20">
+        <div class="text-center max-w-2xl mx-auto mb-12">
+          <h2
+            class="text-3xl font-bold text-pri font-['Plus_Jakarta_Sans']"
+            data-i18n="rolesTitle"
+          >
+            Built for both sides of the classroom
+          </h2>
+        </div>
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+          <div class="bg-card p-8 rounded-xl flex flex-col gap-4">
+            <span
+              class="material-symbols-outlined text-sec"
+              style="font-size: 40px"
+              >school</span
+            >
+            <h3 class="text-xl font-semibold text-pri" data-i18n="profTitle">
+              For professors
+            </h3>
+            <ul class="flex flex-col gap-2 text-sm text-onv">
+              <li class="flex gap-2">
+                <span class="material-symbols-outlined text-sec"
+                  >check_circle</span
+                ><span data-i18n="p1"
+                  >Quality dashboard for every course and term</span
+                >
+              </li>
+              <li class="flex gap-2">
+                <span class="material-symbols-outlined text-sec"
+                  >check_circle</span
+                ><span data-i18n="p2"
+                  >Exam, lecture and CLO analysis in one place</span
+                >
+              </li>
+              <li class="flex gap-2">
+                <span class="material-symbols-outlined text-sec"
+                  >check_circle</span
+                ><span data-i18n="p3">Accreditation-ready PDF reports</span>
+              </li>
+            </ul>
+            <a
+              href="register.html?role=professor"
+              class="self-start px-4 py-2 rounded-lg bg-pri text-onpri text-sm font-semibold hover:opacity-90"
+              data-i18n="profCta"
+              >Join as professor</a
+            >
+          </div>
+          <div class="bg-card p-8 rounded-xl flex flex-col gap-4">
+            <span
+              class="material-symbols-outlined text-sec"
+              style="font-size: 40px"
+              >person</span
+            >
+            <h3 class="text-xl font-semibold text-pri" data-i18n="stuTitle">
+              For students
+            </h3>
+            <ul class="flex flex-col gap-2 text-sm text-onv">
+              <li class="flex gap-2">
+                <span class="material-symbols-outlined text-sec"
+                  >check_circle</span
+                ><span data-i18n="st1"
+                  >See your real workload across all courses</span
+                >
+              </li>
+              <li class="flex gap-2">
+                <span class="material-symbols-outlined text-sec"
+                  >check_circle</span
+                ><span data-i18n="st2"
+                  >Plan study sessions and track deadlines</span
+                >
+              </li>
+              <li class="flex gap-2">
+                <span class="material-symbols-outlined text-sec"
+                  >check_circle</span
+                ><span data-i18n="st3"
+                  >Follow your grades and earn achievements</span
+                >
+              </li>
+            </ul>
+            <a
+              href="register.html?role=student"
+              class="self-start px-4 py-2 rounded-lg bg-pri text-onpri text-sm font-semibold hover:opacity-90"
+              data-i18n="stuCta"
+              >Join as student</a
+            >
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <footer class="bg-card border-t border-high">
+      <div
+        class="max-w-6xl mx-auto px-6 py-8 flex flex-col md:flex-row justify-between items-center gap-3 text-sm text-onv"
+      >
+        <div class="flex items-center gap-2">
+          <span class="material-symbols-outlined text-sec">verified</span>
+          <span class="font-semibold text-pri">Smart QA</span>
+          <span data-i18n="footSub">Academic Governance</span>
+        </div>
+        <div>© <span id="year"></span> Smart QA</div>
+      </div>
+    </footer>
+
+    <div
+      id="toast"
+      class="fixed bottom-6 start-1/2 -translate-x-1/2 bg-pri text-onpri px-4 py-2 rounded-lg text-sm shadow-lg opacity-0 transition-opacity pointer-events-none z-[60]"
+    ></div>
+
+    <script src="js/toast.js"></script>
+    <script src="js/api.js"></script>
+    <script src="js/common.js"></script>
+    <script src="js/pages/home.js"></script>
+  </body>
+</html>

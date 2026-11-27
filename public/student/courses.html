@@ -1,0 +1,193 @@
+<!-- Smart QA - public/student/courses.html
+     My courses: term selector, grid/list view, status tabs, weekly schedule, course details,
+     learning outcomes, deadlines, announcements, join (by code) / leave course.
+     Script: pages/student-courses.js -->
+<!doctype html>
+<html lang="en" dir="ltr">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Smart QA — My Courses</title>
+
+    <link
+      href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@600;700&family=Inter:wght@400;500;600&family=Cairo:wght@400;600;700&display=swap"
+      rel="stylesheet"
+    />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=swap"
+      rel="stylesheet"
+    />
+
+    <link rel="stylesheet" href="../css/app.css" />
+
+    <script src="../js/theme-init.js"></script>
+
+    <link rel="stylesheet" href="../css/tailwind.css" />
+  </head>
+
+  <body class="bg-surface text-on" data-role="student" data-page="courses">
+    <aside
+      id="sidebar"
+      class="fixed start-0 top-0 h-full w-72 bg-card border-e border-high z-50 flex flex-col justify-between overflow-y-auto"
+    ></aside>
+
+    <div class="ps-72">
+      <header
+        id="topbar"
+        class="fixed top-0 start-72 end-0 h-16 bg-surface/85 backdrop-blur-xl border-b border-high z-40 px-6 flex items-center justify-between gap-3"
+      ></header>
+
+      <main class="dash pt-16 min-h-screen bg-low px-6 pb-6">
+        <div class="flex flex-col gap-6 pt-6">
+          <section
+            class="flex flex-col lg:flex-row lg:items-center justify-between gap-4 bg-card p-6 rounded-xl"
+          >
+            <div>
+              <h1 class="text-3xl font-bold text-pri" data-i18n="coursesTitle">
+                My Courses
+              </h1>
+              <p id="meta" class="text-sm text-onv mt-1"></p>
+            </div>
+            <div class="flex flex-wrap gap-2">
+              <select
+                id="termSelect"
+                aria-label="Select term"
+                class="bg-low rounded-lg px-3 py-2 text-sm font-semibold focus:outline-none"
+              ></select>
+              <input
+                id="courseSearch"
+                aria-label="Search courses"
+                placeholder="Search courses..."
+                class="px-3 py-2 bg-low rounded-lg text-sm focus:outline-none focus:ring-1 focus:ring-sec w-52"
+              />
+              <button
+                id="viewToggle"
+                class="inline-flex items-center gap-1 px-4 py-2 rounded-lg bg-high text-pri text-sm font-semibold hover:opacity-80"
+              >
+                <span id="viewIc" class="material-symbols-outlined"
+                  >view_list</span
+                ><span id="viewTxt" data-i18n="list">List View</span>
+              </button>
+              <button
+                id="joinCourse"
+                class="inline-flex items-center gap-1 px-4 py-2 rounded-lg bg-pri text-onpri text-sm font-semibold hover:opacity-90"
+              >
+                <span class="material-symbols-outlined">add</span
+                ><span>Join Course</span>
+              </button>
+            </div>
+          </section>
+
+          <section
+            id="kpis"
+            class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3"
+          ></section>
+
+          <div class="grid grid-cols-1 xl:grid-cols-12 gap-6">
+            <div class="xl:col-span-8 flex flex-col gap-6">
+              <section class="bg-card p-6 rounded-xl flex flex-col gap-4">
+                <div class="flex flex-wrap justify-between gap-3">
+                  <h2
+                    class="text-xl font-semibold text-pri flex items-center gap-1"
+                  >
+                    <span class="material-symbols-outlined text-sec"
+                      >menu_book</span
+                    >
+                    <span data-i18n="enrolled">Enrolled Courses</span>
+                  </h2>
+                  <div id="courseTabs" class="flex flex-wrap gap-2"></div>
+                </div>
+                <div
+                  id="courseGrid"
+                  class="grid grid-cols-1 md:grid-cols-2 gap-3"
+                ></div>
+                <div id="tfoot" class="text-xs text-onv"></div>
+              </section>
+
+              <section class="bg-card p-6 rounded-xl flex flex-col gap-4">
+                <h2
+                  class="text-xl font-semibold text-pri flex items-center gap-1"
+                >
+                  <span class="material-symbols-outlined text-sec"
+                    >calendar_view_week</span
+                  >
+                  <span data-i18n="schedule">Weekly Schedule</span>
+                </h2>
+                <div class="overflow-x-auto">
+                  <div
+                    id="schedule"
+                    class="min-w-[640px] grid gap-1 text-center text-[11px]"
+                    style="grid-template-columns: 56px repeat(5, 1fr)"
+                  ></div>
+                </div>
+              </section>
+            </div>
+
+            <div class="xl:col-span-4 flex flex-col gap-6">
+              <div class="bg-card p-5 rounded-xl flex flex-col gap-3">
+                <h3 class="font-semibold text-pri flex items-center gap-1">
+                  <span class="material-symbols-outlined text-sec">info</span>
+                  <span data-i18n="details">Course Details</span>
+                </h3>
+                <div id="courseDetails" class="flex flex-col gap-3 text-sm">
+                  <p class="text-onv text-sm">
+                    Select a course to see its details.
+                  </p>
+                </div>
+              </div>
+
+              <div class="bg-card p-5 rounded-xl flex flex-col gap-3">
+                <h3 class="font-semibold text-pri flex items-center gap-1">
+                  <span class="material-symbols-outlined text-sec"
+                    >checklist_rtl</span
+                  >
+                  <span data-i18n="clos">Learning Outcomes Progress</span>
+                </h3>
+                <div id="clos" class="flex flex-col gap-3"></div>
+              </div>
+
+              <div class="bg-card p-5 rounded-xl flex flex-col gap-3">
+                <div class="flex justify-between items-center">
+                  <h3 class="font-semibold text-pri flex items-center gap-1">
+                    <span class="material-symbols-outlined text-err"
+                      >event_upcoming</span
+                    >
+                    <span data-i18n="deadlines">Upcoming Deadlines</span>
+                  </h3>
+                  <span
+                    id="deadlineCount"
+                    class="px-2 py-0.5 rounded bg-errc text-err text-[11px] font-bold"
+                  ></span>
+                </div>
+                <div id="deadlines" class="flex flex-col gap-2"></div>
+              </div>
+
+              <div class="bg-card p-5 rounded-xl flex flex-col gap-3">
+                <h3 class="font-semibold text-pri flex items-center gap-1">
+                  <span class="material-symbols-outlined text-sec"
+                    >campaign</span
+                  >
+                  <span data-i18n="news">Announcements</span>
+                </h3>
+                <div id="announcements" class="flex flex-col gap-2"></div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </main>
+    </div>
+
+    <div
+      id="toast"
+      class="fixed bottom-6 start-1/2 -translate-x-1/2 bg-pri text-onpri px-4 py-2 rounded-lg text-sm shadow-lg opacity-0 transition-opacity pointer-events-none z-[60]"
+    ></div>
+
+    <script src="../js/toast.js"></script>
+    <script src="../js/api.js"></script>
+    <script src="../js/common.js"></script>
+    <script src="../js/layout.js"></script>
+    <script src="../js/i18n-ar.js"></script>
+    <script src="../js/modal.js"></script>
+    <script src="../js/pages/student-courses.js"></script>
+  </body>
+</html>

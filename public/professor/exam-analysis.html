@@ -1,0 +1,288 @@
+<!-- Smart QA - public/professor/exam-analysis.html
+     Exam & quiz quality: score distribution, difficulty vs discrimination scatter, question table,
+     Bloom balance, CLO coverage, distractors, quality flags. Script: pages/professor-exam-analysis.js -->
+<!doctype html>
+<html lang="en" dir="ltr">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Smart QA — Exam &amp; Quiz Analysis</title>
+
+    <link
+      href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@600;700&family=Inter:wght@400;500;600&family=Cairo:wght@400;600;700&display=swap"
+      rel="stylesheet"
+    />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=swap"
+      rel="stylesheet"
+    />
+
+    <link rel="stylesheet" href="../css/app.css" />
+
+    <script src="../js/theme-init.js"></script>
+
+    <link rel="stylesheet" href="../css/tailwind.css" />
+  </head>
+
+  <body
+    class="bg-surface text-on"
+    data-role="professor"
+    data-page="exam-analysis"
+  >
+    <aside
+      id="sidebar"
+      class="fixed start-0 top-0 h-full w-72 bg-card border-e border-high z-50 flex flex-col justify-between overflow-y-auto"
+    ></aside>
+
+    <div class="ps-72">
+      <header
+        id="topbar"
+        class="fixed top-0 start-72 end-0 h-16 bg-surface/85 backdrop-blur-xl border-b border-high z-40 px-6 flex items-center justify-between gap-3"
+      ></header>
+
+      <main class="dash pt-16 min-h-screen bg-low px-6 pb-6">
+        <div class="flex flex-col gap-6 pt-6">
+          <section
+            class="flex flex-col lg:flex-row lg:items-center justify-between gap-4 bg-card p-6 rounded-xl"
+          >
+            <div>
+              <div class="flex flex-wrap items-center gap-2">
+                <h1 class="text-3xl font-bold text-pri" data-i18n="examTitle">
+                  Exam &amp; Quiz Quality Analysis
+                </h1>
+                <span
+                  id="examBadge"
+                  class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-high text-onv text-[11px] font-semibold"
+                ></span>
+              </div>
+              <div id="meta" class="text-sm text-onv mt-1"></div>
+            </div>
+            <div class="flex flex-wrap gap-2">
+              <select
+                id="examSelect"
+                aria-label="Select exam"
+                class="bg-low rounded-lg px-3 py-2 text-sm font-semibold focus:outline-none max-w-xs truncate"
+              ></select>
+              <button
+                id="reanalyze"
+                class="inline-flex items-center gap-1 px-4 py-2 rounded-lg bg-sec text-onpri text-sm font-semibold hover:opacity-90"
+              >
+                <span class="material-symbols-outlined">refresh</span>Re-analyze
+              </button>
+              <button
+                id="deleteExam"
+                type="button"
+                class="inline-flex items-center gap-1 px-4 py-2 rounded-lg bg-errc text-err text-sm font-semibold hover:opacity-80"
+              >
+                <span class="material-symbols-outlined">delete</span
+                ><span>Delete Exam</span>
+              </button>
+              <button
+                id="export"
+                class="inline-flex items-center gap-1 px-4 py-2 rounded-lg bg-high text-pri text-sm font-semibold hover:opacity-80"
+              >
+                <span class="material-symbols-outlined">download</span
+                ><span data-i18n="export">Print / Save as PDF</span>
+              </button>
+            </div>
+          </section>
+
+          <section
+            id="kpis"
+            class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3"
+          ></section>
+
+          <div class="grid grid-cols-1 xl:grid-cols-12 gap-6">
+            <div class="xl:col-span-8 flex flex-col gap-6">
+              <div class="bg-card p-6 rounded-xl flex flex-col gap-4">
+                <div class="flex flex-wrap justify-between gap-2">
+                  <div>
+                    <h2
+                      class="text-xl font-semibold text-pri flex items-center gap-1"
+                    >
+                      <span class="material-symbols-outlined text-sec"
+                        >bar_chart</span
+                      >
+                      <span data-i18n="dist">Score Distribution</span>
+                    </h2>
+                    <p class="text-xs text-onv" data-i18n="distSub">
+                      Number of students per score range.
+                    </p>
+                  </div>
+                  <div
+                    id="distLegend"
+                    class="flex flex-wrap items-center gap-3 text-[11px] font-semibold"
+                  ></div>
+                </div>
+                <div
+                  id="dist"
+                  class="h-56 flex items-end gap-2 px-2 pb-6 pt-4 rounded-lg bg-low"
+                ></div>
+                <div
+                  id="distStats"
+                  class="grid grid-cols-1 md:grid-cols-4 gap-3"
+                ></div>
+              </div>
+
+              <div class="bg-card p-6 rounded-xl flex flex-col gap-4">
+                <h2
+                  class="text-xl font-semibold text-pri flex items-center gap-1"
+                >
+                  <span class="material-symbols-outlined text-sec"
+                    >scatter_plot</span
+                  >
+                  <span data-i18n="scatter">Difficulty vs. Discrimination</span>
+                </h2>
+                <div class="relative h-64 rounded-lg bg-low overflow-hidden">
+                  <div
+                    class="absolute inset-0 pointer-events-none text-[10px] font-semibold uppercase text-onv"
+                  >
+                    <span class="absolute top-1 start-2"
+                      >High discrimination</span
+                    >
+                    <span class="absolute bottom-1 start-2"
+                      >Low discrimination</span
+                    >
+                    <span class="absolute bottom-1 end-2">Easy →</span>
+                  </div>
+                  <svg
+                    id="scatter"
+                    role="img"
+                    aria-label="Difficulty versus discrimination scatter plot"
+                    class="absolute inset-0 w-full h-full"
+                    viewBox="0 0 800 260"
+                    preserveAspectRatio="none"
+                  ></svg>
+                </div>
+                <p class="text-xs text-onv" data-i18n="scatterHint">
+                  Ideal items sit in the upper-middle area: moderate difficulty
+                  (0.30–0.80) with discrimination ≥ 0.30.
+                </p>
+              </div>
+
+              <section class="bg-card p-6 rounded-xl flex flex-col gap-4">
+                <div class="flex flex-wrap justify-between gap-3">
+                  <h2
+                    class="text-xl font-semibold text-pri flex items-center gap-1"
+                  >
+                    <span class="material-symbols-outlined text-sec"
+                      >table_chart</span
+                    >
+                    <span data-i18n="qTable">Question-Level Analysis</span>
+                  </h2>
+                  <div class="flex flex-wrap gap-2">
+                    <input
+                      id="qFilter"
+                      aria-label="Filter questions"
+                      placeholder="Filter questions..."
+                      class="px-3 py-1.5 bg-low rounded-lg text-sm focus:outline-none focus:ring-1 focus:ring-sec w-48"
+                    />
+                    <select
+                      id="qStatus"
+                      aria-label="Filter questions by status"
+                      class="bg-low rounded-lg px-3 py-1.5 text-sm font-semibold focus:outline-none"
+                    >
+                      <option value="">All Items</option>
+                      <option value="ok">Good</option>
+                      <option value="warn">Review</option>
+                      <option value="bad">Problematic</option>
+                    </select>
+                  </div>
+                </div>
+                <div class="overflow-x-auto">
+                  <table class="w-full text-start text-sm">
+                    <thead>
+                      <tr
+                        class="bg-low text-onv text-[11px] uppercase tracking-wider"
+                      >
+                        <th scope="col" class="p-3 text-start">Question</th>
+                        <th scope="col" class="p-3 text-start">CLO</th>
+                        <th scope="col" class="p-3 text-start">Bloom Level</th>
+                        <th scope="col" class="p-3 text-start">Difficulty</th>
+                        <th scope="col" class="p-3 text-start">
+                          Discrimination
+                        </th>
+                        <th scope="col" class="p-3 text-start">Avg. Time</th>
+                        <th scope="col" class="p-3 text-start">Quality</th>
+                        <th scope="col" class="p-3 text-end">Action</th>
+                      </tr>
+                    </thead>
+                    <tbody id="qRows" class="divide-y divide-high"></tbody>
+                  </table>
+                </div>
+                <div id="tfoot" class="text-xs text-onv"></div>
+              </section>
+            </div>
+
+            <div class="xl:col-span-4 flex flex-col gap-6">
+              <div
+                id="reco"
+                class="rounded-xl bg-gradient-to-br from-slate-900 to-slate-700 text-white p-5 flex flex-col gap-3"
+              ></div>
+
+              <div class="bg-card p-5 rounded-xl flex flex-col gap-3">
+                <h3 class="font-semibold text-pri flex items-center gap-1">
+                  <span class="material-symbols-outlined text-sec"
+                    >psychology</span
+                  >
+                  <span data-i18n="bloom">Bloom's Taxonomy Balance</span>
+                </h3>
+                <div id="bloomBars" class="flex flex-col gap-3"></div>
+              </div>
+
+              <div class="bg-card p-5 rounded-xl flex flex-col gap-3">
+                <h3 class="font-semibold text-pri flex items-center gap-1">
+                  <span class="material-symbols-outlined text-sec"
+                    >checklist_rtl</span
+                  >
+                  <span data-i18n="cloCov">CLO Coverage</span>
+                </h3>
+                <div id="cloBars" class="flex flex-col gap-3"></div>
+              </div>
+
+              <div class="bg-card p-5 rounded-xl flex flex-col gap-3">
+                <h3 class="font-semibold text-pri flex items-center gap-1">
+                  <span class="material-symbols-outlined text-sec"
+                    >fact_check</span
+                  >
+                  <span data-i18n="distractors">Distractor Analysis</span>
+                </h3>
+                <p id="distractorQ" class="text-xs text-onv"></p>
+                <div id="distractors" class="flex flex-col gap-2"></div>
+              </div>
+
+              <div class="bg-card p-5 rounded-xl flex flex-col gap-3">
+                <div class="flex justify-between items-center">
+                  <h3 class="font-semibold text-pri flex items-center gap-1">
+                    <span class="material-symbols-outlined text-err"
+                      >crisis_alert</span
+                    >
+                    <span data-i18n="flags">Quality Flags</span>
+                  </h3>
+                  <span
+                    id="flagCount"
+                    class="px-2 py-0.5 rounded bg-errc text-err text-[11px] font-bold"
+                  ></span>
+                </div>
+                <div id="flags" class="flex flex-col gap-2"></div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </main>
+    </div>
+
+    <div
+      id="toast"
+      class="fixed bottom-6 start-1/2 -translate-x-1/2 bg-pri text-onpri px-4 py-2 rounded-lg text-sm shadow-lg opacity-0 transition-opacity pointer-events-none z-[60]"
+    ></div>
+
+    <script src="../js/toast.js"></script>
+    <script src="../js/api.js"></script>
+    <script src="../js/common.js"></script>
+    <script src="../js/layout.js"></script>
+    <script src="../js/i18n-ar.js"></script>
+
+    <script src="../js/pages/professor-exam-analysis.js"></script>
+  </body>
+</html>

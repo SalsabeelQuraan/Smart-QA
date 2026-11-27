@@ -1,0 +1,249 @@
+<!-- Smart QA - public/professor/reports.html
+     Reports: templates, report builder (type / course / term / format / sections), generated library
+     (download, retry, delete), schedules, accreditation readiness. Script: pages/professor-reports.js -->
+<!doctype html>
+<html lang="en" dir="ltr">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Smart QA — Reports</title>
+
+    <link
+      href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@600;700&family=Inter:wght@400;500;600&family=Cairo:wght@400;600;700&display=swap"
+      rel="stylesheet"
+    />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=swap"
+      rel="stylesheet"
+    />
+
+    <link rel="stylesheet" href="../css/app.css" />
+
+    <script src="../js/theme-init.js"></script>
+
+    <link rel="stylesheet" href="../css/tailwind.css" />
+  </head>
+
+  <body class="bg-surface text-on" data-role="professor" data-page="reports">
+    <aside
+      id="sidebar"
+      class="fixed start-0 top-0 h-full w-72 bg-card border-e border-high z-50 flex flex-col justify-between overflow-y-auto"
+    ></aside>
+
+    <div class="ps-72">
+      <header
+        id="topbar"
+        class="fixed top-0 start-72 end-0 h-16 bg-surface/85 backdrop-blur-xl border-b border-high z-40 px-6 flex items-center justify-between gap-3"
+      ></header>
+
+      <main class="dash pt-16 min-h-screen bg-low px-6 pb-6">
+        <div class="flex flex-col gap-6 pt-6">
+          <section
+            class="flex flex-col lg:flex-row lg:items-center justify-between gap-4 bg-card p-6 rounded-xl"
+          >
+            <div>
+              <h1 class="text-3xl font-bold text-pri" data-i18n="repTitle">
+                Reports
+              </h1>
+              <p id="meta" class="text-sm text-onv mt-1" data-i18n="repSub">
+                Generate, schedule and download quality assurance reports for
+                accreditation and review.
+              </p>
+            </div>
+            <div class="flex flex-wrap gap-2">
+              <button
+                id="scheduleBtn"
+                class="inline-flex items-center gap-1 px-4 py-2 rounded-lg bg-high text-pri text-sm font-semibold hover:opacity-80"
+              >
+                <span class="material-symbols-outlined">schedule</span
+                ><span data-i18n="schedule">Schedule Report</span>
+              </button>
+              <button
+                id="newReport"
+                class="inline-flex items-center gap-1 px-4 py-2 rounded-lg bg-pri text-onpri text-sm font-semibold hover:opacity-90"
+              >
+                <span class="material-symbols-outlined">add_chart</span
+                ><span data-i18n="newReport">New Report</span>
+              </button>
+            </div>
+          </section>
+
+          <section
+            id="kpis"
+            class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3"
+          ></section>
+
+          <div class="grid grid-cols-1 xl:grid-cols-12 gap-6">
+            <div class="xl:col-span-8 flex flex-col gap-6">
+              <div class="bg-card p-6 rounded-xl flex flex-col gap-4">
+                <h2
+                  class="text-xl font-semibold text-pri flex items-center gap-1"
+                >
+                  <span class="material-symbols-outlined text-sec"
+                    >dashboard_customize</span
+                  >
+                  <span data-i18n="templates">Report Templates</span>
+                </h2>
+                <div
+                  id="templates"
+                  class="grid grid-cols-1 md:grid-cols-2 gap-3"
+                ></div>
+              </div>
+
+              <section class="bg-card p-6 rounded-xl flex flex-col gap-4">
+                <div class="flex flex-wrap justify-between gap-3">
+                  <h2
+                    class="text-xl font-semibold text-pri flex items-center gap-1"
+                  >
+                    <span class="material-symbols-outlined text-sec"
+                      >folder_open</span
+                    >
+                    <span data-i18n="library">Generated Reports</span>
+                  </h2>
+                  <div class="flex flex-wrap gap-2">
+                    <input
+                      id="repFilter"
+                      aria-label="Search reports"
+                      placeholder="Search reports..."
+                      class="px-3 py-1.5 bg-low rounded-lg text-sm focus:outline-none focus:ring-1 focus:ring-sec w-48"
+                    />
+                    <select
+                      id="typeFilter"
+                      aria-label="Filter by type"
+                      class="bg-low rounded-lg px-3 py-1.5 text-sm font-semibold focus:outline-none"
+                    >
+                      <option value="">All Types</option>
+                      <option value="course">Course Quality</option>
+                      <option value="clo">CLO Alignment</option>
+                      <option value="exam">Exam Analysis</option>
+                      <option value="risk">Student Risk</option>
+                      <option value="abet">ABET Summary</option>
+                    </select>
+                    <select
+                      id="statusFilter"
+                      aria-label="Filter by status"
+                      class="bg-low rounded-lg px-3 py-1.5 text-sm font-semibold focus:outline-none"
+                    >
+                      <option value="">All Statuses</option>
+                      <option value="ready">Ready</option>
+                      <option value="generating">Generating</option>
+                      <option value="failed">Failed</option>
+                    </select>
+                  </div>
+                </div>
+                <div class="overflow-x-auto">
+                  <table class="w-full text-start text-sm">
+                    <thead>
+                      <tr
+                        class="bg-low text-onv text-[11px] uppercase tracking-wider"
+                      >
+                        <th scope="col" class="p-3 text-start">Report</th>
+                        <th scope="col" class="p-3 text-start">Type</th>
+                        <th scope="col" class="p-3 text-start">Course</th>
+                        <th scope="col" class="p-3 text-start">Generated</th>
+                        <th scope="col" class="p-3 text-start">Format</th>
+                        <th scope="col" class="p-3 text-start">Status</th>
+                        <th scope="col" class="p-3 text-end">Actions</th>
+                      </tr>
+                    </thead>
+                    <tbody id="repRows" class="divide-y divide-high"></tbody>
+                  </table>
+                </div>
+                <div id="tfoot" class="text-xs text-onv"></div>
+              </section>
+            </div>
+
+            <div class="xl:col-span-4 flex flex-col gap-6">
+              <div class="bg-card p-5 rounded-xl flex flex-col gap-3">
+                <h3 class="font-semibold text-pri flex items-center gap-1">
+                  <span class="material-symbols-outlined text-sec">tune</span>
+                  <span data-i18n="builder">Report Builder</span>
+                </h3>
+                <select
+                  id="repType"
+                  aria-label="Report type"
+                  class="bg-low rounded-lg px-3 py-2 text-sm font-semibold focus:outline-none"
+                >
+                  <option value="course">Course Quality Overview</option>
+                  <option value="clo">CLO Alignment Audit</option>
+                  <option value="exam">Exam &amp; Quiz Analysis</option>
+                  <option value="risk">Student Risk Summary</option>
+                  <option value="abet">ABET Accreditation Summary</option>
+                </select>
+                <select
+                  id="repCourse"
+                  aria-label="Course for report"
+                  class="bg-low rounded-lg px-3 py-2 text-sm font-semibold focus:outline-none"
+                ></select>
+                <select
+                  id="repTerm"
+                  aria-label="Term for report"
+                  class="bg-low rounded-lg px-3 py-2 text-sm font-semibold focus:outline-none"
+                ></select>
+                <select
+                  id="repFormat"
+                  aria-label="Report format"
+                  class="bg-low rounded-lg px-3 py-2 text-sm font-semibold focus:outline-none"
+                >
+                  <option value="pdf">PDF</option>
+                  <option value="xlsx">Excel (XLSX)</option>
+                  <option value="csv">CSV</option>
+                </select>
+                <div
+                  id="repSections"
+                  class="flex flex-col gap-1.5 text-sm"
+                ></div>
+                <button
+                  id="generate"
+                  class="inline-flex items-center justify-center gap-1 px-4 py-2 rounded-lg bg-pri text-onpri text-sm font-semibold hover:opacity-90"
+                >
+                  <span class="material-symbols-outlined">play_circle</span
+                  ><span data-i18n="generate">Generate Report</span>
+                </button>
+              </div>
+
+              <div class="bg-card p-5 rounded-xl flex flex-col gap-3">
+                <div class="flex justify-between items-center">
+                  <h3 class="font-semibold text-pri flex items-center gap-1">
+                    <span class="material-symbols-outlined text-sec"
+                      >event_repeat</span
+                    >
+                    <span data-i18n="scheduled">Scheduled Reports</span>
+                  </h3>
+                  <span
+                    id="schedCount"
+                    class="px-2 py-0.5 rounded bg-high text-onv text-[11px] font-bold"
+                  ></span>
+                </div>
+                <div id="scheduled" class="flex flex-col gap-2"></div>
+              </div>
+
+              <div class="bg-card p-5 rounded-xl flex flex-col gap-3">
+                <h3 class="font-semibold text-pri flex items-center gap-1">
+                  <span class="material-symbols-outlined text-sec"
+                    >verified</span
+                  >
+                  <span data-i18n="readiness">Accreditation Readiness</span>
+                </h3>
+                <div id="readiness" class="flex flex-col gap-3"></div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </main>
+    </div>
+
+    <div
+      id="toast"
+      class="fixed bottom-6 start-1/2 -translate-x-1/2 bg-pri text-onpri px-4 py-2 rounded-lg text-sm shadow-lg opacity-0 transition-opacity pointer-events-none z-[60]"
+    ></div>
+
+    <script src="../js/toast.js"></script>
+    <script src="../js/api.js"></script>
+    <script src="../js/common.js"></script>
+    <script src="../js/layout.js"></script>
+    <script src="../js/i18n-ar.js"></script>
+
+    <script src="../js/pages/professor-reports.js"></script>
+  </body>
+</html>

@@ -1,0 +1,331 @@
+<!-- Smart QA - public/professor/risk.html
+     Student workload & risk: workload vs grade scatter, at-risk students table, risk distribution,
+     top factors, alerts, interventions, email notify, CSV export. Script: pages/professor-risk.js -->
+<!doctype html>
+<html lang="en" dir="ltr">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Smart QA — Student Workload &amp; Risk</title>
+
+    <link
+      href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@600;700&family=Inter:wght@400;500;600&family=Cairo:wght@400;600;700&display=swap"
+      rel="stylesheet"
+    />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=swap"
+      rel="stylesheet"
+    />
+
+    <link rel="stylesheet" href="../css/app.css" />
+
+    <script src="../js/theme-init.js"></script>
+
+    <link rel="stylesheet" href="../css/tailwind.css" />
+  </head>
+
+  <body class="bg-surface text-on" data-role="professor" data-page="risk">
+    <aside
+      id="sidebar"
+      class="fixed start-0 top-0 h-full w-72 bg-card border-e border-high z-50 flex flex-col justify-between overflow-y-auto"
+    ></aside>
+
+    <div class="ps-72">
+      <header
+        id="topbar"
+        class="fixed top-0 start-72 end-0 h-16 bg-surface/85 backdrop-blur-xl border-b border-high z-40 px-6 flex items-center justify-between gap-3"
+      ></header>
+
+      <main class="dash pt-16 min-h-screen bg-low px-6 pb-6">
+        <div class="flex flex-col gap-6 pt-6">
+          <section
+            class="flex flex-col lg:flex-row lg:items-center justify-between gap-4 bg-card p-6 rounded-xl"
+          >
+            <div>
+              <div class="flex flex-wrap items-center gap-2">
+                <h1 class="text-3xl font-bold text-pri" data-i18n="riskTitle">
+                  Student Workload &amp; Risk
+                </h1>
+                <span
+                  class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-high text-onv text-[11px] font-semibold"
+                >
+                  <span class="w-2 h-2 rounded-full bg-err"></span>Early Warning
+                  Active
+                </span>
+              </div>
+              <div id="meta" class="text-sm text-onv mt-1"></div>
+            </div>
+            <div class="flex flex-wrap gap-2">
+              <select
+                id="riskCourse"
+                aria-label="Filter risk by course"
+                class="bg-low rounded-lg px-3 py-2 text-sm font-semibold focus:outline-none max-w-xs truncate"
+              ></select>
+              <button
+                id="export"
+                class="inline-flex items-center gap-1 px-4 py-2 rounded-lg bg-high text-pri text-sm font-semibold hover:opacity-80"
+              >
+                <span class="material-symbols-outlined">download</span
+                ><span data-i18n="export">Export Risk Report</span>
+              </button>
+              <button
+                id="notifyAll"
+                class="inline-flex items-center gap-1 px-4 py-2 rounded-lg bg-pri text-onpri text-sm font-semibold hover:opacity-90"
+              >
+                <span class="material-symbols-outlined">campaign</span
+                ><span data-i18n="notify">Notify High-Risk</span>
+              </button>
+            </div>
+          </section>
+
+          <section
+            id="kpis"
+            class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3"
+          ></section>
+
+          <div class="grid grid-cols-1 xl:grid-cols-12 gap-6">
+            <div class="xl:col-span-8 flex flex-col gap-6">
+              <div class="bg-card p-6 rounded-xl flex flex-col gap-4">
+                <div class="flex flex-wrap justify-between gap-2">
+                  <div>
+                    <h2
+                      class="text-xl font-semibold text-pri flex items-center gap-1"
+                    >
+                      <span class="material-symbols-outlined text-sec"
+                        >scatter_plot</span
+                      >
+                      <span data-i18n="scatter">Workload vs. Performance</span>
+                    </h2>
+                    <p class="text-xs text-onv" data-i18n="scatterSub">
+                      Each dot is a student: weekly workload against current
+                      grade average.
+                    </p>
+                  </div>
+                  <div
+                    class="flex flex-wrap items-center gap-3 p-1 bg-low rounded-lg text-[11px] font-semibold"
+                  >
+                    <span class="flex items-center gap-1"
+                      ><i class="w-2.5 h-2.5 rounded-full bg-emerald-500"></i
+                      >Low</span
+                    >
+                    <span class="flex items-center gap-1"
+                      ><i class="w-2.5 h-2.5 rounded-full bg-amber-400"></i
+                      >Medium</span
+                    >
+                    <span class="flex items-center gap-1"
+                      ><i class="w-2.5 h-2.5 rounded-full bg-err"></i>High</span
+                    >
+                  </div>
+                </div>
+                <div class="relative h-64 rounded-lg bg-low overflow-hidden">
+                  <div
+                    class="absolute inset-0 pointer-events-none text-[10px] font-semibold uppercase text-onv"
+                  >
+                    <span class="absolute top-1 start-2">High grade</span>
+                    <span class="absolute bottom-1 start-2">Low grade</span>
+                    <span class="absolute bottom-1 end-2"
+                      >Heavy workload →</span
+                    >
+                  </div>
+                  <svg
+                    id="scatter"
+                    role="img"
+                    aria-label="Student workload versus performance scatter plot"
+                    class="absolute inset-0 w-full h-full"
+                    viewBox="0 0 800 260"
+                    preserveAspectRatio="none"
+                  ></svg>
+                </div>
+              </div>
+
+              <div class="bg-card p-6 rounded-xl flex flex-col gap-4">
+                <h2
+                  class="text-xl font-semibold text-pri flex items-center gap-1"
+                >
+                  <span class="material-symbols-outlined text-sec"
+                    >show_chart</span
+                  >
+                  <span data-i18n="curve"
+                    >Average Student Workload (Weeks 1–16)</span
+                  >
+                </h2>
+                <div class="relative h-56 rounded-lg bg-low overflow-hidden">
+                  <div
+                    class="absolute inset-0 flex flex-col pointer-events-none text-[10px] font-semibold uppercase"
+                  >
+                    <div class="h-1/4 bg-red-500/10 px-3 text-red-600">
+                      Critical (75–100)
+                    </div>
+                    <div class="h-1/4 bg-amber-500/10 px-3 text-amber-600">
+                      Attention (50–75)
+                    </div>
+                    <div
+                      class="h-2/4 bg-emerald-500/10 px-3 flex items-end pb-1 text-emerald-600"
+                    >
+                      Optimal (0–50)
+                    </div>
+                  </div>
+                  <svg
+                    id="chart"
+                    role="img"
+                    aria-label="Average student workload curve for weeks 1 to 16"
+                    class="absolute inset-0 w-full h-full"
+                    viewBox="0 0 800 200"
+                    preserveAspectRatio="none"
+                  ></svg>
+                </div>
+                <div
+                  id="chartStats"
+                  class="grid grid-cols-1 md:grid-cols-3 gap-3"
+                ></div>
+              </div>
+
+              <section class="bg-card p-6 rounded-xl flex flex-col gap-4">
+                <div class="flex flex-wrap justify-between gap-3">
+                  <h2
+                    class="text-xl font-semibold text-pri flex items-center gap-1"
+                  >
+                    <span class="material-symbols-outlined text-sec"
+                      >groups</span
+                    >
+                    <span data-i18n="students">At-Risk Students</span>
+                  </h2>
+                  <div class="flex flex-wrap gap-2">
+                    <input
+                      id="stFilter"
+                      aria-label="Search students"
+                      placeholder="Search by name or ID..."
+                      class="px-3 py-1.5 bg-low rounded-lg text-sm focus:outline-none focus:ring-1 focus:ring-sec w-52"
+                    />
+                    <select
+                      id="riskLevel"
+                      aria-label="Filter by risk level"
+                      class="bg-low rounded-lg px-3 py-1.5 text-sm font-semibold focus:outline-none"
+                    >
+                      <option value="">All Risk Levels</option>
+                      <option value="high">High</option>
+                      <option value="medium">Medium</option>
+                      <option value="low">Low</option>
+                    </select>
+                  </div>
+                </div>
+                <div class="overflow-x-auto">
+                  <table class="w-full text-start text-sm">
+                    <thead>
+                      <tr
+                        class="bg-low text-onv text-[11px] uppercase tracking-wider"
+                      >
+                        <th scope="col" class="p-3 text-start">Student</th>
+                        <th scope="col" class="p-3 text-start">Risk Score</th>
+                        <th scope="col" class="p-3 text-start">Grade Avg.</th>
+                        <th scope="col" class="p-3 text-start">Attendance</th>
+                        <th scope="col" class="p-3 text-start">Workload</th>
+                        <th scope="col" class="p-3 text-start">Trend</th>
+                        <th scope="col" class="p-3 text-start">Level</th>
+                        <th scope="col" class="p-3 text-end">Action</th>
+                      </tr>
+                    </thead>
+                    <tbody id="stRows" class="divide-y divide-high"></tbody>
+                  </table>
+                </div>
+                <div id="tfoot" class="text-xs text-onv"></div>
+              </section>
+            </div>
+
+            <div class="xl:col-span-4 flex flex-col gap-6">
+              <div
+                id="reco"
+                class="rounded-xl bg-gradient-to-br from-slate-900 to-slate-700 text-white p-5 flex flex-col gap-3"
+              ></div>
+
+              <div class="bg-card p-5 rounded-xl flex flex-col gap-3">
+                <h3 class="font-semibold text-pri flex items-center gap-1">
+                  <span class="material-symbols-outlined text-sec"
+                    >donut_small</span
+                  >
+                  <span data-i18n="dist">Risk Distribution</span>
+                </h3>
+                <div class="flex justify-center">
+                  <div
+                    class="relative w-36 h-36 flex items-center justify-center"
+                  >
+                    <svg
+                      id="donut"
+                      role="img"
+                      aria-label="Student risk distribution donut chart"
+                      class="w-full h-full -rotate-90"
+                      viewBox="0 0 36 36"
+                    ></svg>
+                    <div class="absolute text-center">
+                      <div
+                        id="stCount"
+                        class="text-xl font-bold text-pri"
+                      ></div>
+                      <div class="text-[10px] uppercase text-out">Students</div>
+                    </div>
+                  </div>
+                </div>
+                <div id="legend" class="flex flex-col gap-1.5 text-sm"></div>
+              </div>
+
+              <div class="bg-card p-5 rounded-xl flex flex-col gap-3">
+                <h3 class="font-semibold text-pri flex items-center gap-1">
+                  <span class="material-symbols-outlined text-sec"
+                    >analytics</span
+                  >
+                  <span data-i18n="factors">Top Risk Factors</span>
+                </h3>
+                <div id="factors" class="flex flex-col gap-3"></div>
+              </div>
+
+              <div class="bg-card p-5 rounded-xl flex flex-col gap-3">
+                <div class="flex justify-between items-center">
+                  <h3 class="font-semibold text-pri flex items-center gap-1">
+                    <span class="material-symbols-outlined text-err"
+                      >crisis_alert</span
+                    >
+                    <span data-i18n="alerts">Early Warning Alerts</span>
+                  </h3>
+                  <span
+                    id="alertCount"
+                    class="px-2 py-0.5 rounded bg-errc text-err text-[11px] font-bold"
+                  ></span>
+                </div>
+                <div id="alerts" class="flex flex-col gap-2"></div>
+              </div>
+
+              <div class="bg-card p-5 rounded-xl flex flex-col gap-3">
+                <div class="flex justify-between items-center">
+                  <h3 class="font-semibold text-pri flex items-center gap-1">
+                    <span class="material-symbols-outlined text-sec"
+                      >support_agent</span
+                    >
+                    <span data-i18n="interventions">Interventions</span>
+                  </h3>
+                  <span
+                    id="intCount"
+                    class="px-2 py-0.5 rounded bg-high text-onv text-[11px] font-bold"
+                  ></span>
+                </div>
+                <div id="interventions" class="flex flex-col gap-2"></div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </main>
+    </div>
+
+    <div
+      id="toast"
+      class="fixed bottom-6 start-1/2 -translate-x-1/2 bg-pri text-onpri px-4 py-2 rounded-lg text-sm shadow-lg opacity-0 transition-opacity pointer-events-none z-[60]"
+    ></div>
+
+    <script src="../js/toast.js"></script>
+    <script src="../js/api.js"></script>
+    <script src="../js/common.js"></script>
+    <script src="../js/layout.js"></script>
+    <script src="../js/i18n-ar.js"></script>
+
+    <script src="../js/pages/professor-risk.js"></script>
+  </body>
+</html>

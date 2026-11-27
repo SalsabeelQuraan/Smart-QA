@@ -1,0 +1,250 @@
+<!-- Smart QA - public/login.html
+     Login page: email + password form, "keep me signed in", forgot-password link.
+     On success the server sets an httpOnly cookie and we redirect by role.
+     Scripts: toast.js, api.js, pages/login.js -->
+<!doctype html>
+<html lang="en" dir="ltr">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Smart QA — Log in</title>
+
+    <link
+      href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@600;700;800&family=Inter:wght@400;500;600&family=Cairo:wght@400;600;700&display=swap"
+      rel="stylesheet"
+    />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=swap"
+      rel="stylesheet"
+    />
+
+    <link rel="stylesheet" href="css/app.css" />
+
+    <script src="js/theme-init.js"></script>
+
+    <link rel="stylesheet" href="css/tailwind.css" />
+  </head>
+
+  <body class="bg-surface text-on" data-page="login">
+    <div class="min-h-screen grid grid-cols-1 lg:grid-cols-2">
+      <aside
+        class="hidden lg:flex flex-col justify-between p-12 bg-gradient-to-br from-slate-900 to-slate-700 text-white"
+      >
+        <a href="index.html" class="flex items-center gap-2">
+          <span class="material-symbols-outlined" style="font-size: 32px"
+            >verified</span
+          >
+          <span class="font-bold text-lg font-['Plus_Jakarta_Sans']"
+            >Smart QA</span
+          >
+        </a>
+        <div class="flex flex-col gap-4 max-w-md">
+          <h2
+            class="text-4xl font-extrabold leading-tight font-['Plus_Jakarta_Sans']"
+            data-i18n="brandTitle"
+          >
+            Course quality you can measure.
+          </h2>
+          <p class="text-slate-300" data-i18n="brandSub">
+            Log in to audit workload, assessments and learning outcomes — or to
+            plan your own semester.
+          </p>
+          <ul class="flex flex-col gap-2 text-sm text-slate-200">
+            <li class="flex gap-2">
+              <span class="material-symbols-outlined">check_circle</span
+              ><span data-i18n="b1">Workload heatmaps and early warnings</span>
+            </li>
+            <li class="flex gap-2">
+              <span class="material-symbols-outlined">check_circle</span
+              ><span data-i18n="b2">CLO alignment and exam analysis</span>
+            </li>
+            <li class="flex gap-2">
+              <span class="material-symbols-outlined">check_circle</span
+              ><span data-i18n="b3"
+                >Study planner, grades and achievements</span
+              >
+            </li>
+          </ul>
+        </div>
+        <p class="text-xs text-slate-400" data-i18n="brandFoot">
+          Academic Governance Platform
+        </p>
+      </aside>
+
+      <main class="flex flex-col bg-low">
+        <div class="flex justify-between items-center p-6">
+          <a
+            href="index.html"
+            class="flex items-center gap-1 text-sm font-semibold text-onv hover:text-pri"
+          >
+            <span class="material-symbols-outlined flip-rtl">arrow_back</span
+            ><span data-i18n="back">Back to home</span>
+          </a>
+          <div class="flex items-center gap-2">
+            <button
+              id="lang"
+              class="flex items-center gap-1 px-3 py-1.5 rounded-lg bg-card hover:bg-high text-sm font-semibold"
+            >
+              <span class="material-symbols-outlined">translate</span
+              ><span id="langTxt">العربية / RTL</span>
+            </button>
+            <button
+              id="theme"
+              class="p-1.5 rounded-lg bg-card hover:bg-high"
+              aria-label="Toggle theme"
+            >
+              <span id="themeIc" class="material-symbols-outlined"
+                >dark_mode</span
+              >
+            </button>
+          </div>
+        </div>
+
+        <div class="flex-1 flex items-center justify-center px-6 pb-12">
+          <div
+            class="w-full max-w-md bg-card rounded-2xl p-8 shadow-lg flex flex-col gap-5"
+          >
+            <div>
+              <h1
+                class="text-3xl font-bold text-pri font-['Plus_Jakarta_Sans']"
+                data-i18n="title"
+              >
+                Welcome back
+              </h1>
+              <p class="text-sm text-onv mt-1" data-i18n="sub">
+                Log in to continue to your dashboard.
+              </p>
+            </div>
+
+            <div
+              id="formError"
+              class="hidden flex gap-2 p-3 rounded-lg bg-errc text-err text-sm"
+              role="alert"
+            >
+              <span class="material-symbols-outlined">error</span>
+              <span id="formErrorText"></span>
+            </div>
+
+            <form id="loginForm" class="flex flex-col gap-4" novalidate>
+              <div class="flex flex-col gap-1">
+                <label
+                  for="email"
+                  class="text-xs font-semibold text-onv"
+                  data-i18n="email"
+                  >Email</label
+                >
+                <div
+                  class="flex items-center gap-2 px-3 py-2.5 bg-low rounded-lg focus-within:ring-1 focus-within:ring-sec"
+                >
+                  <span class="material-symbols-outlined text-out">mail</span>
+                  <input
+                    id="email"
+                    name="email"
+                    type="email"
+                    autocomplete="email"
+                    required
+                    placeholder="name@university.edu"
+                    class="flex-1 bg-transparent text-sm focus:outline-none"
+                  />
+                </div>
+                <span id="emailErr" class="hidden text-[11px] text-err"></span>
+              </div>
+
+              <div class="flex flex-col gap-1">
+                <div class="flex justify-between items-center">
+                  <label
+                    for="password"
+                    class="text-xs font-semibold text-onv"
+                    data-i18n="password"
+                    >Password</label
+                  >
+                  <a
+                    href="reset.html"
+                    id="forgot"
+                    class="text-[11px] font-bold text-sec hover:underline"
+                    data-i18n="forgot"
+                    >Forgot password?</a
+                  >
+                </div>
+                <div
+                  class="flex items-center gap-2 px-3 py-2.5 bg-low rounded-lg focus-within:ring-1 focus-within:ring-sec"
+                >
+                  <span class="material-symbols-outlined text-out">lock</span>
+                  <input
+                    id="password"
+                    name="password"
+                    type="password"
+                    autocomplete="current-password"
+                    required
+                    placeholder="••••••••"
+                    class="flex-1 bg-transparent text-sm focus:outline-none"
+                  />
+                  <button
+                    type="button"
+                    id="togglePw"
+                    class="p-0.5 rounded hover:bg-high"
+                    aria-label="Show password"
+                  >
+                    <span
+                      id="togglePwIc"
+                      class="material-symbols-outlined text-out"
+                      >visibility</span
+                    >
+                  </button>
+                </div>
+                <span
+                  id="passwordErr"
+                  class="hidden text-[11px] text-err"
+                ></span>
+              </div>
+
+              <label
+                class="flex items-center gap-2 text-sm text-onv cursor-pointer"
+              >
+                <input
+                  id="remember"
+                  type="checkbox"
+                  class="w-4 h-4 accent-[rgb(var(--sec))]"
+                />
+                <span data-i18n="remember">Keep me signed in</span>
+              </label>
+
+              <button
+                id="submitBtn"
+                type="submit"
+                class="inline-flex items-center justify-center gap-2 px-4 py-3 rounded-lg bg-pri text-onpri text-sm font-semibold hover:opacity-90 disabled:opacity-60"
+              >
+                <span
+                  id="submitSpin"
+                  class="hidden material-symbols-outlined animate-spin"
+                  >progress_activity</span
+                >
+                <span id="submitTxt" data-i18n="submit">Log in</span>
+              </button>
+            </form>
+
+            <p class="text-sm text-onv text-center">
+              <span data-i18n="noAccount">Don't have an account?</span>
+              <a
+                href="register.html"
+                class="font-bold text-sec hover:underline"
+                data-i18n="signup"
+                >Create one</a
+              >
+            </p>
+          </div>
+        </div>
+      </main>
+    </div>
+
+    <div
+      id="toast"
+      class="fixed bottom-6 start-1/2 -translate-x-1/2 bg-pri text-onpri px-4 py-2 rounded-lg text-sm shadow-lg opacity-0 transition-opacity pointer-events-none z-[60]"
+    ></div>
+
+    <script src="js/toast.js"></script>
+    <script src="js/api.js"></script>
+    <script src="js/common.js"></script>
+    <script src="js/pages/login.js"></script>
+  </body>
+</html>

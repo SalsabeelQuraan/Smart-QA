@@ -1,0 +1,136 @@
+/* Smart QA - public/js/modal.js : one modal for the whole app.
+
+   modal.open(title, bodyHtml, onSave, options)
+
+     title     text shown at the top (it is escaped for you)
+     bodyHtml  HTML of the form or message. Escape any user text with modal.esc(...)
+     onSave    function(wrapper) that must return a Promise.
+               If the Promise rejects, the error message is shown inside the modal and it stays open.
+               If it resolves, the modal closes.
+     options   { saveText: 'Save', danger: false, hideCancel: false }
+
+   Returns the modal element, so you can query inputs inside it:  wrapper.querySelector('[name=title]')
+   Also exposed: modal.esc(text) and modal.INPUT (the Tailwind classes used for inputs). */
+(function (global) {
+  "use strict";
+
+  var INPUT =
+    "px-3 py-2 bg-low rounded-lg text-sm focus:outline-none focus:ring-1 focus:ring-sec w-full";
+
+  var modalSeq = 0;
+
+  function esc(v) {
+    return String(v == null ? "" : v).replace(/[&<>"']/g, function (c) {
+      return {
+        "&": "&amp;",
+        "<": "&lt;",
+        ">": "&gt;",
+        '"': "&quot;",
+        "'": "&#39;",
+      }[c];
+    });
+  }
+
+  function open(title, bodyHtml, onSave, opts) {
+    opts = opts || {};
+    var titleId = "qa-modal-title-" + ++modalSeq;
+
+    var wrap = document.createElement("div");
+    wrap.className =
+      "fixed inset-0 z-[70] flex items-center justify-center bg-black/50 p-4";
+    wrap.setAttribute("role", "dialog");
+    wrap.setAttribute("aria-modal", "true");
+    wrap.setAttribute("aria-labelledby", titleId);
+    wrap.innerHTML =
+      '<div class="bg-card rounded-xl w-full max-w-lg max-h-[90vh] overflow-y-auto p-6 flex flex-col gap-3 shadow-xl">' +
+      '<div class="flex justify-between items-center">' +
+      '<h3 id="' +
+      titleId +
+      '" class="text-lg font-semibold text-pri">' +
+      esc(title) +
+      "</h3>" +
+      '<button data-x class="p-1 rounded-lg hover:bg-high" aria-label="Close"><span class="material-symbols-outlined">close</span></button>' +
+      "</div>" +
+      '<div class="flex flex-col gap-3">' +
+      bodyHtml +
+      "</div>" +
+      '<div data-err class="hidden text-sm text-err" role="alert"></div>' +
+      '<div class="flex justify-end gap-2 pt-2">' +
+      (opts.hideCancel
+        ? ""
+        : '<button data-x class="px-4 py-2 rounded-lg bg-high text-pri text-sm font-semibold hover:opacity-80">Cancel</button>') +
+      '<button data-ok class="px-4 py-2 rounded-lg ' +
+      (opts.danger ? "bg-err text-white" : "bg-pri text-onpri") +
+      ' text-sm font-semibold hover:opacity-90 disabled:opacity-60">' +
+      esc(opts.saveText || "Save") +
+      "</button>" +
+      "</div></div>";
+    document.body.appendChild(wrap);
+
+    var previous = document.activeElement;
+
+    function close() {
+      wrap.remove();
+      document.removeEventListener("keydown", onKey);
+      if (previous && typeof previous.focus === "function") previous.focus();
+    }
+
+    function onKey(e) {
+      if (e.key === "Escape") return close();
+      if (e.key !== "Tab") return;
+
+      var items = Array.prototype.filter.call(
+        wrap.querySelectorAll("button, input, select, textarea, a[href]"),
+        function (el) {
+          return !el.disabled && el.offsetParent !== null;
+        },
+      );
+      if (!items.length) return;
+      var first = items[0];
+      var last = items[items.length - 1];
+      if (e.shiftKey && document.activeElement === first) {
+        e.preventDefault();
+        last.focus();
+      } else if (!e.shiftKey && document.activeElement === last) {
+        e.preventDefault();
+        first.focus();
+      }
+    }
+    document.addEventListener("keydown", onKey);
+
+    wrap.addEventListener("click", function (e) {
+      if (e.target === wrap || e.target.closest("[data-x]")) return close();
+
+      var ok = e.target.closest("[data-ok]");
+      if (!ok) return;
+
+      var err = wrap.querySelector("[data-err]");
+      err.classList.add("hidden");
+      ok.disabled = true;
+
+      Promise.resolve()
+        .then(function () {
+          return onSave(wrap);
+        })
+        .then(function () {
+          if (opts.keepOpen) {
+            ok.disabled = false;
+            return;
+          }
+          close();
+        })
+        .catch(function (ex) {
+          ok.disabled = false;
+          err.textContent = (ex && ex.message) || "Something went wrong.";
+          err.classList.remove("hidden");
+        });
+    });
+
+    var firstField = wrap.querySelector("input, select, textarea");
+    if (firstField) firstField.focus();
+
+    return wrap;
+  }
+
+  global.modal = { open: open, esc: esc, INPUT: INPUT };
+})(window);

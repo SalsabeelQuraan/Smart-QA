@@ -1,0 +1,288 @@
+<!-- Smart QA - public/student/dashboard.html
+     Student home: KPIs, personal 16-week workload heatmap, performance trend, course progress,
+     smart recommendation, deadlines, grades, study time, latest achievements.
+     Script: pages/student-dashboard.js -->
+<!doctype html>
+<html lang="en" dir="ltr">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Smart QA — Student Dashboard</title>
+
+    <link
+      href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@600;700&family=Inter:wght@400;500;600&family=Cairo:wght@400;600;700&display=swap"
+      rel="stylesheet"
+    />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=swap"
+      rel="stylesheet"
+    />
+
+    <link rel="stylesheet" href="../css/app.css" />
+
+    <script src="../js/theme-init.js"></script>
+
+    <link rel="stylesheet" href="../css/tailwind.css" />
+  </head>
+
+  <body class="bg-surface text-on" data-role="student" data-page="dashboard">
+    <aside
+      id="sidebar"
+      class="fixed start-0 top-0 h-full w-72 bg-card border-e border-high z-50 flex flex-col justify-between overflow-y-auto"
+    ></aside>
+
+    <div class="ps-72">
+      <header
+        id="topbar"
+        class="fixed top-0 start-72 end-0 h-16 bg-surface/85 backdrop-blur-xl border-b border-high z-40 px-6 flex items-center justify-between gap-3"
+      ></header>
+
+      <main class="dash pt-16 min-h-screen bg-low px-6 pb-6">
+        <div class="flex flex-col gap-6 pt-6">
+          <section
+            class="flex flex-col lg:flex-row lg:items-center justify-between gap-4 bg-card p-6 rounded-xl"
+          >
+            <div>
+              <div class="flex flex-wrap items-center gap-2">
+                <h1 id="title" class="text-3xl font-bold text-pri"></h1>
+                <span
+                  id="termBadge"
+                  class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-high text-onv text-[11px] font-semibold"
+                ></span>
+              </div>
+              <div id="meta" class="text-sm text-onv mt-1"></div>
+            </div>
+            <div class="flex flex-wrap gap-2">
+              <a
+                href="planner.html"
+                class="inline-flex items-center gap-1 px-4 py-2 rounded-lg bg-high text-pri text-sm font-semibold hover:opacity-80"
+              >
+                <span class="material-symbols-outlined">event_note</span
+                ><span data-i18n="openPlanner">Open Planner</span>
+              </a>
+              <button
+                id="syncBtn"
+                class="inline-flex items-center gap-1 px-4 py-2 rounded-lg bg-pri text-onpri text-sm font-semibold hover:opacity-90"
+              >
+                <span class="material-symbols-outlined">sync</span
+                ><span data-i18n="sync">Refresh Data</span>
+              </button>
+            </div>
+          </section>
+
+          <section
+            id="kpis"
+            class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3"
+          ></section>
+
+          <div class="grid grid-cols-1 xl:grid-cols-12 gap-6">
+            <div class="xl:col-span-8 flex flex-col gap-6">
+              <div class="bg-card p-6 rounded-xl flex flex-col gap-4">
+                <div class="flex flex-wrap justify-between gap-2">
+                  <div>
+                    <h2
+                      class="text-xl font-semibold text-pri flex items-center gap-1"
+                    >
+                      <span class="material-symbols-outlined text-sec"
+                        >calendar_view_week</span
+                      >
+                      <span data-i18n="heat">My Workload (Weeks 1–16)</span>
+                    </h2>
+                    <p class="text-xs text-onv" data-i18n="heatSub">
+                      Assignments, quizzes and exams across all your courses.
+                    </p>
+                  </div>
+                  <div
+                    class="flex flex-wrap items-center gap-3 p-1 bg-low rounded-lg text-[11px] font-semibold"
+                  >
+                    <span class="flex items-center gap-1"
+                      ><i class="w-2.5 h-2.5 rounded-sm bg-high"></i
+                      >&lt;3h</span
+                    >
+                    <span class="flex items-center gap-1"
+                      ><i class="w-2.5 h-2.5 rounded-sm bg-sec/30"></i
+                      >3–6h</span
+                    >
+                    <span class="flex items-center gap-1"
+                      ><i class="w-2.5 h-2.5 rounded-sm bg-amber-400"></i
+                      >6–9h</span
+                    >
+                    <span class="flex items-center gap-1"
+                      ><i class="w-2.5 h-2.5 rounded-sm bg-err"></i>&gt;9h</span
+                    >
+                  </div>
+                </div>
+                <div class="overflow-x-auto">
+                  <div
+                    id="heat"
+                    class="min-w-[700px] grid gap-1 text-center text-[10px]"
+                    style="grid-template-columns: 48px repeat(16, 1fr)"
+                  ></div>
+                </div>
+                <div id="heatWarn"></div>
+              </div>
+
+              <div class="bg-card p-6 rounded-xl flex flex-col gap-4">
+                <h2
+                  class="text-xl font-semibold text-pri flex items-center gap-1"
+                >
+                  <span class="material-symbols-outlined text-sec"
+                    >show_chart</span
+                  >
+                  <span data-i18n="trend">Performance Trend</span>
+                </h2>
+                <div class="relative h-56 rounded-lg bg-low overflow-hidden">
+                  <div
+                    class="absolute inset-0 flex flex-col pointer-events-none text-[10px] font-semibold uppercase"
+                  >
+                    <div class="h-1/4 bg-emerald-500/10 px-3 text-emerald-600">
+                      Excellent (85–100)
+                    </div>
+                    <div class="h-1/4 bg-sec/10 px-3 text-sec">
+                      Good (70–85)
+                    </div>
+                    <div
+                      class="h-2/4 bg-amber-500/10 px-3 flex items-end pb-1 text-amber-600"
+                    >
+                      Needs attention (0–70)
+                    </div>
+                  </div>
+                  <svg
+                    id="chart"
+                    role="img"
+                    aria-label="Student performance trend curve"
+                    class="absolute inset-0 w-full h-full"
+                    viewBox="0 0 800 200"
+                    preserveAspectRatio="none"
+                  ></svg>
+                </div>
+                <div
+                  id="chartStats"
+                  class="grid grid-cols-1 md:grid-cols-3 gap-3"
+                ></div>
+              </div>
+
+              <section class="bg-card p-6 rounded-xl flex flex-col gap-4">
+                <div class="flex flex-wrap justify-between gap-3">
+                  <h2
+                    class="text-xl font-semibold text-pri flex items-center gap-1"
+                  >
+                    <span class="material-symbols-outlined text-sec"
+                      >menu_book</span
+                    >
+                    <span data-i18n="progress">Course Progress</span>
+                  </h2>
+                  <a
+                    href="courses.html"
+                    class="text-sec text-sm font-bold hover:underline"
+                    data-i18n="allCourses"
+                    >All courses →</a
+                  >
+                </div>
+                <div
+                  id="courseCards"
+                  class="grid grid-cols-1 md:grid-cols-2 gap-3"
+                ></div>
+              </section>
+            </div>
+
+            <div class="xl:col-span-4 flex flex-col gap-6">
+              <div
+                id="reco"
+                class="rounded-xl bg-gradient-to-br from-slate-900 to-slate-700 text-white p-5 flex flex-col gap-3"
+              ></div>
+
+              <div class="bg-card p-5 rounded-xl flex flex-col gap-3">
+                <div class="flex justify-between items-center">
+                  <h3 class="font-semibold text-pri flex items-center gap-1">
+                    <span class="material-symbols-outlined text-err"
+                      >event_upcoming</span
+                    >
+                    <span data-i18n="deadlines">Upcoming Deadlines</span>
+                  </h3>
+                  <span
+                    id="deadlineCount"
+                    class="px-2 py-0.5 rounded bg-errc text-err text-[11px] font-bold"
+                  ></span>
+                </div>
+                <div id="deadlines" class="flex flex-col gap-2"></div>
+              </div>
+
+              <div class="bg-card p-5 rounded-xl flex flex-col gap-3">
+                <h3 class="font-semibold text-pri flex items-center gap-1">
+                  <span class="material-symbols-outlined text-sec">grade</span>
+                  <span data-i18n="grades">Current Grades</span>
+                </h3>
+                <div id="gradeBars" class="flex flex-col gap-3"></div>
+              </div>
+
+              <div class="bg-card p-5 rounded-xl flex flex-col gap-3">
+                <h3 class="font-semibold text-pri flex items-center gap-1">
+                  <span class="material-symbols-outlined text-sec"
+                    >donut_small</span
+                  >
+                  <span data-i18n="split">Study Time by Course</span>
+                </h3>
+                <div class="flex justify-center">
+                  <div
+                    class="relative w-36 h-36 flex items-center justify-center"
+                  >
+                    <svg
+                      id="donut"
+                      role="img"
+                      aria-label="Study time by course donut chart"
+                      class="w-full h-full -rotate-90"
+                      viewBox="0 0 36 36"
+                    ></svg>
+                    <div class="absolute text-center">
+                      <div
+                        id="hoursTotal"
+                        class="text-xl font-bold text-pri"
+                      ></div>
+                      <div class="text-[10px] uppercase text-out">
+                        Hours / wk
+                      </div>
+                    </div>
+                  </div>
+                </div>
+                <div id="legend" class="flex flex-col gap-1.5 text-sm"></div>
+              </div>
+
+              <div class="bg-card p-5 rounded-xl flex flex-col gap-3">
+                <div class="flex justify-between items-center">
+                  <h3 class="font-semibold text-pri flex items-center gap-1">
+                    <span class="material-symbols-outlined text-sec"
+                      >military_tech</span
+                    >
+                    <span data-i18n="ach">Latest Achievements</span>
+                  </h3>
+                  <a
+                    href="achievements.html"
+                    class="text-sec text-[11px] font-bold hover:underline"
+                    data-i18n="viewAll"
+                    >View all →</a
+                  >
+                </div>
+                <div id="achievements" class="flex flex-col gap-2"></div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </main>
+    </div>
+
+    <div
+      id="toast"
+      class="fixed bottom-6 start-1/2 -translate-x-1/2 bg-pri text-onpri px-4 py-2 rounded-lg text-sm shadow-lg opacity-0 transition-opacity pointer-events-none z-[60]"
+    ></div>
+
+    <script src="../js/toast.js"></script>
+    <script src="../js/api.js"></script>
+    <script src="../js/common.js"></script>
+    <script src="../js/layout.js"></script>
+    <script src="../js/i18n-ar.js"></script>
+    <script src="../js/modal.js"></script>
+
+    <script src="../js/pages/student-dashboard.js"></script>
+  </body>
+</html>

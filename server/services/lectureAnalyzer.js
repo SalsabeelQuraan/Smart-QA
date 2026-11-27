@@ -1,0 +1,464 @@
+/* Smart QA - server/services/lectureAnalyzer.js
+   Turns slide text + course topics into a LectureSet (the shape read by the lecture-analysis page).
+   Rule-based by default (keyword matching + verb dictionaries).
+   Optional inputs make it smarter:
+     input.aiTopics = [{ coverage, slides }]  (from Claude, aligned with course.topics)
+     docs[i].summary.bloom                    (Bloom counts from Claude, per document) */
+const config = require('../config');
+const C = config.lecture;
+
+const BLOOM = ['Remember', 'Understand', 'Apply', 'Analyze', 'Evaluate', 'Create'];
+const sum = (a) => a.reduce((s, v) => s + Number(v || 0), 0);
+const mean = (a) => (a.length ? sum(a) / a.length : 0);
+const clamp = (n, lo, hi) => Math.max(lo, Math.min(hi, n));
+const pct = (n) => Math.round(n * 100);
+
+const STOP = new Set(
+    (
+        'the and for with that this from are was were has have had not but you your can will its into than then them they their ' +
+        'there what when which who how why also such may more most some any all each other our out per via about over under ' +
+        'between within slide slides chapter lecture week example examples ' +
+        'في من على الى عن هذا هذه ذلك التي الذي مع او ان كان كل ما هو هي ' +
+        'ثم او بل لكن لم لن لا قد سوف حيث كيف لماذا متى اين ما الذي التي ' +
+        'شريحة شرائح فصل محاضرة اسبوع مثال امثلة'
+    ).split(' '),
+);
+
+function normalizeArabicText(s) {
+    return String(s)
+        .toLowerCase()
+        .replace(/[\u064B-\u065F\u0670\u0640]/g, '')
+        .replace(/[أإآ]/g, 'ا')
+        .replace(/ى/g, 'ي')
+        .replace(/ة/g, 'ه');
+}
+
+function stem(w) {
+    if (/^[a-z]/.test(w)) {
+        if (w.length > 4 && /ies$/.test(w)) return w.replace(/ies$/, 'y'); // queries -> query
+        if (w.length > 4) w = w.replace(/(ing|ed|es|s)$/, '');
+        if (w.length > 4) w = w.replace(/e$/, '');
+        return w;
+    }
+    const norm = normalizeArabicText(w);
+    if (/^ال/.test(norm) && norm.length > 4) return norm.slice(2);
+    return norm;
+}
+
+function tokens(s) {
+    const m = normalizeArabicText(s).match(/[\p{L}][\p{L}\p{N}]{2,}/gu) || [];
+    return m
+        .filter((w) => !STOP.has(w))
+        .map(stem)
+        .filter((w) => w.length > 2);
+}
+
+const LEX = {
+    Remember: 'define list name state recall identify definition terminology ' + 'عرف اذكر سم حدد تذكر مصطلح تعريف',
+    Understand: 'explain describe summarize compare classify discuss interpret illustrate ' + 'اشرح صف لخص قارن صنف ناقش فسر وضح',
+    Apply: 'apply implement compute calculate demonstrate execute query ' + 'طبق نفذ احسب طبق عمليا استعلم شغل',
+    Analyze: 'analyze analysis differentiate examine tradeoff investigate ' + 'حلل تحليل ميز افحص قارن المفاضلة استقص',
+    Evaluate: 'evaluate justify critique assess recommend judge ' + 'قيم برر انتقد قدر اوص احكم',
+    Create: 'design create develop construct propose plan ' + 'صمم انشئ طور ابن اقترح خطط',
+};
+const VERB = {};
+Object.keys(LEX).forEach((lvl) =>
+    LEX[lvl].split(' ').forEach((w) => {
+        const key = stem(w);
+        if (key) VERB[key] = lvl;
+    }),
+);
+
+const CODE =
+    /(?:^|[^\p{L}\p{N}_])(?:select\s.+\sfrom|insert\s+into|create\s+table|def\s+\w+\(|function\s+\w*\(|for\s*\(|while\s*\(|public\s+static)(?:[^\p{L}\p{N}_]|$)|;\s*$/imu;
+const EXAMPLE =
+    /(?:^|[^\p{L}\p{N}_])(?:example|for instance|case study|demo|scenario|مثال|امثلة|حالة دراسية|تطبيق عملي)(?:[^\p{L}\p{N}_]|$)|e\.g\./iu;
+const QUIZ = /(?:^|[^\p{L}\p{N}_])(?:quiz|exercise|question|practice|اختبار|تمرين|سؤال|تدريب)(?:[^\p{L}\p{N}_]|$)|[?؟]\s*$/imu;
+
+function classify(u) {
+    const hits = {};
+    BLOOM.forEach((b) => (hits[b] = 0));
+    tokens(u.t).forEach((t) => {
+        if (VERB[t]) hits[VERB[t]]++;
+    });
+    if (CODE.test(u.t)) hits.Apply += 2;
+    let best = null;
+    let max = 0;
+    BLOOM.forEach((b) => {
+        if (hits[b] > max) {
+            max = hits[b];
+            best = b;
+        }
+    });
+    return best || (u.w < 40 ? 'Remember' : 'Understand');
+}
+
+function kindOf(u) {
+    if (QUIZ.test(u.t)) return 'Quizzes';
+    if (CODE.test(u.t)) return 'Code';
+    if (EXAMPLE.test(u.t)) return 'Examples';
+    if (u.p > 0) return 'Diagrams';
+    return 'Text';
+}
+
+function readability(text, words) {
+    if (!words) return 0;
+    const sents = Math.max(1, text.split(/[.!؟?\n]+/).filter((s) => s.trim()).length);
+    const asl = words / sents;
+    const awl = (text.replace(/\s+/g, '').length || 1) / words;
+    return clamp(Math.round(100 - Math.max(0, asl - 10) * 3 - Math.max(0, awl - 5.5) * 10), 0, 100);
+}
+
+function evalTopics(topics, units, aiTopics) {
+    const total = units.length || 1;
+    const all = new Set();
+    units.forEach((u) => u.tok.forEach((x) => all.add(x)));
+
+    const T = topics.map((t) => ({
+        t: t,
+        tk: Array.from(new Set(tokens(t.name + ' ' + (t.keywords || []).join(' ')))),
+    }));
+    const mentions = T.map(() => 0);
+    const primary = T.map(() => 0);
+    const unitTopic = units.map(() => -1);
+
+    units.forEach((u, ui) => {
+        let best = -1;
+        let bestScore = 0;
+        T.forEach((x, i) => {
+            if (!x.tk.length) return;
+            const hit = x.tk.filter((k) => u.tok.has(k)).length;
+            if (hit >= Math.max(1, Math.ceil(x.tk.length * 0.6))) {
+                mentions[i]++;
+                if (hit / x.tk.length > bestScore) {
+                    bestScore = hit / x.tk.length;
+                    best = i;
+                }
+            }
+        });
+        if (best >= 0) {
+            primary[best]++;
+            unitTopic[ui] = best;
+        }
+    });
+
+    const median = (a) => (a.length ? a.slice().sort((x, y) => x - y)[Math.floor(a.length / 2)] : null);
+    const taught = T.map(() => []);
+    units.forEach((u, ui) => {
+        if (unitTopic[ui] >= 0 && u.doc.week) taught[unitTopic[ui]].push(u.doc.week);
+    });
+
+    const fair = total / (T.length || 1);
+    const list = T.map((x, i) => {
+        const ai = aiTopics && aiTopics[i];
+        let coverage;
+        let slideCount;
+        if (ai) {
+            coverage = ai.coverage;
+            slideCount = ai.slides;
+        } else {
+            const seen = x.tk.length ? x.tk.filter((k) => all.has(k)).length / x.tk.length : 0;
+            const expected = Math.max(2, fair * 0.6);
+            coverage = Math.round(100 * seen * Math.min(1, mentions[i] / expected));
+            slideCount = primary[i];
+        }
+        let status = coverage < C.missingBelow ? 'missing' : coverage < C.partialBelow ? 'partial' : 'covered';
+        if (status === 'covered' && slideCount > C.overShare * fair) status = 'over';
+        return {
+            name: x.t.name,
+            week: x.t.week || null,
+            taughtWeek: median(taught[i]),
+            coverage: coverage,
+            slides: slideCount,
+            status: status,
+            share: Math.round((100 * slideCount) / total),
+        };
+    });
+    return { list: list, unitTopic: unitTopic };
+}
+
+function designOf(docs, examplesPct) {
+    const f = {};
+    let runs = 0,
+        small = 0,
+        picSlides = 0,
+        slides = 0,
+        files = 0;
+    docs.forEach((d) => {
+        const g = d.design;
+        if (!g) return;
+        files++;
+        Object.keys(g.fonts || {}).forEach((k) => (f[k] = (f[k] || 0) + g.fonts[k]));
+        runs += g.runs || 0;
+        small += g.small || 0;
+        picSlides += g.picSlides || 0;
+        slides += g.slides || 0;
+    });
+    if (!files) return null;
+
+    const fonts = Object.keys(f)
+        .filter((k) => k[0] !== '+')
+        .sort((a, b) => f[b] - f[a]);
+    const smallPct = runs ? Math.round((small / runs) * 100) : 0;
+    const visualPct = slides ? Math.round((picSlides / slides) * 100) : 0;
+    let score = 100 - Math.max(0, fonts.length - 2) * 12 - Math.round(smallPct * 0.6);
+    if (visualPct < 15) score -= 15;
+    if (examplesPct < C.examplesMin) score -= 10;
+    return {
+        score: clamp(score, 0, 100),
+        files: files,
+        fonts: fonts.slice(0, 5),
+        fontCount: fonts.length,
+        smallTextPct: smallPct,
+        visualPct: visualPct,
+    };
+}
+
+function levelOf(course) {
+    const explicit = parseInt(course.level, 10);
+    if (explicit >= 1 && explicit <= 4) return explicit;
+    return clamp(parseInt((String(course.code).match(/\d/) || ['2'])[0], 10), 1, 4);
+}
+
+function buildLectureSet(input) {
+    const course = input.course;
+    const docs = input.docs;
+    const assessed = input.assessed;
+    const aiTopics = input.aiTopics || null;
+
+    const units = [];
+    docs.forEach((d) => (d.units || []).forEach((u) => units.push({ doc: d, t: u.t || '', w: u.w || 0, p: u.p || 0 })));
+    const total = units.length;
+    units.forEach((u) => (u.tok = new Set(tokens(u.t))));
+
+    const tr = evalTopics(
+        (course.topics || []).filter((t) => t && t.name),
+        units,
+        aiTopics,
+    );
+    const extra = [];
+    if (tr.list.length) {
+        docs.forEach((d) => {
+            const idx = [];
+            units.forEach((u, i) => {
+                if (u.doc === d) idx.push(i);
+            });
+            if (!idx.length) return;
+            const unmapped = idx.filter((i) => tr.unitTopic[i] < 0).length / idx.length;
+            if (unmapped >= C.extraShare) extra.push({ title: String(d.name).replace(/\.[^.]+$/, ''), share: pct(unmapped) });
+        });
+    }
+    units.forEach((u, i) => {
+        const ti = tr.unitTopic[i];
+        u.week = u.doc.week || (ti >= 0 ? tr.list[ti].week : null);
+        u.bloom = classify(u);
+        u.kind = kindOf(u);
+    });
+
+    const lvl = levelOf(course);
+    const prof = C.levels[lvl];
+    const sessionsPerWeek = clamp(parseInt(course.sessions_per_week, 10) || C.sessionsPerWeek, 1, 7);
+    const sessions = C.weeks * sessionsPerWeek;
+
+    const words = new Array(C.weeks).fill(0);
+    units.forEach((u) => {
+        if (u.week >= 1 && u.week <= C.weeks) words[u.week - 1] += u.w;
+    });
+    const capacity = sessionsPerWeek * (C.wordsPerSession || 3000);
+    const weeklyLoad = words.map((w) => clamp(Math.round((w / capacity) * 100), 0, 100));
+
+    const bloom = {};
+    BLOOM.forEach((b) => (bloom[b] = 0));
+    const aiDocs = new Set();
+    docs.forEach((d) => {
+        const b = d.summary && d.summary.bloom;
+        if (b && sum(BLOOM.map((k) => b[k] || 0)) > 0) {
+            aiDocs.add(d);
+            BLOOM.forEach((k) => (bloom[k] += Number(b[k]) || 0));
+        }
+    });
+    units.forEach((u) => {
+        if (!aiDocs.has(u.doc)) bloom[u.bloom]++;
+    });
+    const bloomTotal = sum(BLOOM.map((b) => bloom[b]));
+    const bloomSource = !aiDocs.size ? 'rules' : aiDocs.size === docs.length ? 'ai' : 'mixed';
+
+    const mix = ['Text', 'Diagrams', 'Code', 'Examples', 'Quizzes'].map((k) => ({
+        type: k,
+        count: units.filter((u) => u.kind === k).length,
+    }));
+
+    const matchers = (course.clos || []).map((c) => {
+        const n = (String(c.code).match(/\d+/) || [''])[0];
+        const re = n ? new RegExp('CLO\\s*-?\\s*0*' + n + '(?!\\d)', 'i') : null;
+        const tk = Array.from(new Set(tokens(c.text || '')));
+        const need = Math.max(1, Math.ceil(tk.length * 0.5));
+        return {
+            c: c,
+            test: (u) => (re && re.test(u.t)) || (tk.length > 0 && tk.filter((k) => u.tok.has(k)).length >= need),
+            testSet: (set) => tk.length > 0 && tk.filter((k) => set.has(k)).length >= need,
+        };
+    });
+
+    const docSets = docs.map((d) => {
+        const s = new Set();
+        units.forEach((u) => {
+            if (u.doc === d) u.tok.forEach((k) => s.add(k));
+        });
+        return s;
+    });
+
+    const clos = matchers.map((m) => {
+        let slideCount = 0;
+        docs.forEach((d, di) => {
+            const us = units.filter((u) => u.doc === d);
+            const direct = us.filter(m.test).length;
+            if (direct > 0) {
+                slideCount += direct;
+            } else if (m.testSet(docSets[di])) {
+                slideCount += us.length;
+            }
+        });
+        return {
+            code: m.c.code,
+            text: m.c.text || '',
+            slides: slideCount,
+            assessed: assessed.has(m.c.code),
+        };
+    });
+
+    const sections = docs.map((d) => {
+        const us = units.filter((u) => u.doc === d);
+        const w = sum(us.map((u) => u.w));
+        const wk = d.week || us.map((u) => u.week).filter(Boolean)[0] || null;
+        const secTok = new Set();
+        us.forEach((u) => u.tok.forEach((t) => secTok.add(t)));
+        return {
+            id: 's' + d.id,
+            title: String(d.name).replace(/\.[^.]+$/, ''),
+            week: wk,
+            clos: matchers.filter((m) => us.some(m.test) || m.testSet(secTok)).map((m) => m.c.code),
+            slides: us.length,
+            density: us.length ? Math.round(w / us.length) : 0,
+            readability: readability(us.map((u) => u.t).join('\n'), w),
+        };
+    });
+
+    const examplesPct = total ? pct(units.filter((u) => EXAMPLE.test(u.t) || CODE.test(u.t)).length / total) : 0;
+    const suitability = {
+        level: lvl,
+        weeks: C.weeks,
+        sessions: sessions,
+        sessionsPerWeek: sessionsPerWeek,
+        slidesPerSession: Math.round((total / sessions) * 10) / 10,
+        range: [C.slidesPerSession.min, C.slidesPerSession.max],
+        avgWords: total ? Math.round(sum(units.map((u) => u.w)) / total) : 0,
+        maxWords: prof.maxWords,
+        avgReadability: Math.round(mean(sections.map((s) => s.readability))),
+        minRead: prof.minRead,
+        weeksCovered: words.filter((w) => w > 0).length,
+        examplesPct: examplesPct,
+    };
+    const design = designOf(docs, examplesPct);
+
+    const rec = [];
+    const bt = bloomTotal || 1;
+    const low = (bloom.Remember + bloom.Understand) / bt;
+    const apply = bloom.Apply / bt;
+    if (low > C.bloomLowMax) {
+        rec.push({
+            sev: 'medium',
+            title: 'Content is recall-heavy',
+            text: pct(low) + '% of the content is at Remember/Understand level. Add worked examples and practice problems at Apply level.',
+        });
+    } else if (bloomTotal && apply < C.bloomApplyMin) {
+        rec.push({
+            sev: 'medium',
+            title: 'Few application-level slides',
+            text: 'Only ' + pct(apply) + '% of the content is at Apply level. Add hands-on examples.',
+        });
+    }
+    if (bloomTotal && bloom.Analyze + bloom.Evaluate + bloom.Create === 0) {
+        rec.push({
+            sev: 'medium',
+            title: 'No analysis-level content',
+            text: 'Add case studies or compare/trade-off discussions so students practise analysis.',
+        });
+    }
+    if (total && examplesPct < C.examplesMin) {
+        rec.push({
+            sev: 'medium',
+            title: 'Too few examples',
+            text: 'Only ' + examplesPct + '% of slides contain an example or code. Aim for at least ' + C.examplesMin + '%.',
+        });
+    }
+    tr.list
+        .filter((t) => t.status === 'over')
+        .forEach((t) => {
+            rec.push({
+                sev: 'medium',
+                title: 'Over-emphasised: ' + t.name,
+                text: t.slides + ' slides (' + t.share + '% of the material). Consider trimming or merging to free time for weaker topics.',
+            });
+        });
+    if (suitability.slidesPerSession > C.slidesPerSession.max) {
+        rec.push({
+            sev: 'high',
+            title: 'Too much material per session',
+            text:
+                suitability.slidesPerSession + ' slides per session on average (max ' + C.slidesPerSession.max + '). Split or cut content.',
+        });
+    } else if (total && suitability.slidesPerSession < C.slidesPerSession.min) {
+        rec.push({
+            sev: 'medium',
+            title: 'Material may be too little for the term',
+            text:
+                suitability.slidesPerSession +
+                ' slides per session (min ' +
+                C.slidesPerSession.min +
+                '). Check that all weeks are covered.',
+        });
+    }
+    if (suitability.avgWords > prof.maxWords) {
+        rec.push({
+            sev: 'medium',
+            title: 'Slides are dense for a level-' + lvl + ' course',
+            text: suitability.avgWords + ' words per slide (max ' + prof.maxWords + ').',
+        });
+    }
+    if (total && suitability.avgReadability < prof.minRead) {
+        rec.push({
+            sev: 'medium',
+            title: 'Hard to read for this level',
+            text: 'Readability ' + suitability.avgReadability + ' (min ' + prof.minRead + '). Shorter sentences and simpler wording.',
+        });
+    }
+    if (design && design.fontCount > 2) {
+        rec.push({
+            sev: 'medium',
+            title: 'Inconsistent design',
+            text: design.fontCount + ' different fonts are used (' + design.fonts.join(', ') + '). Use one template.',
+        });
+    }
+    if (design && design.smallTextPct > 20) {
+        rec.push({ sev: 'medium', title: 'Small text', text: design.smallTextPct + '% of text is smaller than 14pt.' });
+    }
+
+    return {
+        slides: total,
+        topics: tr.list,
+        sections: sections,
+        weeklyLoad: weeklyLoad,
+        weeklyTime: [],
+        mix: mix,
+        bloom: bloom,
+        bloomSource: bloomSource,
+        clos: clos,
+        suitability: suitability,
+        design: design,
+        recommendations: rec,
+        extra: extra,
+    };
+}
+
+module.exports = { buildLectureSet, tokens, classify };

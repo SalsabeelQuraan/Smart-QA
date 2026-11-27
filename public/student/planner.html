@@ -1,0 +1,376 @@
+<!-- Smart QA - public/student/planner.html
+     Study planner: week navigation, 7-day grid, task list, add task, auto-plan week,
+     focus timer (25/5), daily load, planned time by course. Script: pages/student-planner.js -->
+<!doctype html>
+<html lang="en" dir="ltr">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Smart QA — Study Planner</title>
+
+    <link
+      href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@600;700&family=Inter:wght@400;500;600&family=Cairo:wght@400;600;700&display=swap"
+      rel="stylesheet"
+    />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=swap"
+      rel="stylesheet"
+    />
+
+    <link rel="stylesheet" href="../css/app.css" />
+
+    <script src="../js/theme-init.js"></script>
+
+    <link rel="stylesheet" href="../css/tailwind.css" />
+  </head>
+
+  <body class="bg-surface text-on" data-role="student" data-page="planner">
+    <aside
+      id="sidebar"
+      class="fixed start-0 top-0 h-full w-72 bg-card border-e border-high z-50 flex flex-col justify-between overflow-y-auto"
+    ></aside>
+
+    <div class="ps-72">
+      <header
+        id="topbar"
+        class="fixed top-0 start-72 end-0 h-16 bg-surface/85 backdrop-blur-xl border-b border-high z-40 px-6 flex items-center justify-between gap-3"
+      ></header>
+
+      <main class="dash pt-16 min-h-screen bg-low px-6 pb-6">
+        <div class="flex flex-col gap-6 pt-6">
+          <section
+            class="flex flex-col lg:flex-row lg:items-center justify-between gap-4 bg-card p-6 rounded-xl"
+          >
+            <div>
+              <h1 class="text-3xl font-bold text-pri" data-i18n="plannerTitle">
+                Study Planner
+              </h1>
+              <p id="meta" class="text-sm text-onv mt-1"></p>
+            </div>
+            <div class="flex flex-wrap gap-2">
+              <div class="inline-flex items-center rounded-lg bg-low">
+                <button
+                  id="prevWeek"
+                  class="p-2 rounded-s-lg hover:bg-high"
+                  aria-label="Previous week"
+                >
+                  <span class="material-symbols-outlined flip-rtl"
+                    >chevron_left</span
+                  >
+                </button>
+                <span id="weekLabel" class="px-3 text-sm font-semibold"></span>
+                <button
+                  id="nextWeek"
+                  class="p-2 rounded-e-lg hover:bg-high"
+                  aria-label="Next week"
+                >
+                  <span class="material-symbols-outlined flip-rtl"
+                    >chevron_right</span
+                  >
+                </button>
+              </div>
+              <button
+                id="todayBtn"
+                class="inline-flex items-center gap-1 px-4 py-2 rounded-lg bg-high text-pri text-sm font-semibold hover:opacity-80"
+              >
+                <span class="material-symbols-outlined">today</span
+                ><span data-i18n="today">Today</span>
+              </button>
+              <button
+                id="autoPlan"
+                class="inline-flex items-center gap-1 px-4 py-2 rounded-lg bg-high text-pri text-sm font-semibold hover:opacity-80"
+              >
+                <span class="material-symbols-outlined">auto_awesome</span
+                ><span data-i18n="autoPlan">Auto-Plan Week</span>
+              </button>
+              <button
+                id="addTaskBtn"
+                class="inline-flex items-center gap-1 px-4 py-2 rounded-lg bg-pri text-onpri text-sm font-semibold hover:opacity-90"
+              >
+                <span class="material-symbols-outlined">add_task</span
+                ><span data-i18n="addTask">Add Task</span>
+              </button>
+            </div>
+          </section>
+
+          <section
+            id="kpis"
+            class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3"
+          ></section>
+
+          <div class="grid grid-cols-1 xl:grid-cols-12 gap-6">
+            <div class="xl:col-span-8 flex flex-col gap-6">
+              <section class="bg-card p-6 rounded-xl flex flex-col gap-4">
+                <div class="flex flex-wrap justify-between gap-2">
+                  <div>
+                    <h2
+                      class="text-xl font-semibold text-pri flex items-center gap-1"
+                    >
+                      <span class="material-symbols-outlined text-sec"
+                        >calendar_view_week</span
+                      >
+                      <span data-i18n="week">This Week</span>
+                    </h2>
+                    <p class="text-xs text-onv" data-i18n="weekSub">
+                      Classes, deadlines, exams and your planned study sessions.
+                    </p>
+                  </div>
+                  <div
+                    class="flex flex-wrap items-center gap-3 p-1 bg-low rounded-lg text-[11px] font-semibold"
+                  >
+                    <span class="flex items-center gap-1"
+                      ><i class="w-2.5 h-2.5 rounded-sm bg-sec"></i>Study</span
+                    >
+                    <span class="flex items-center gap-1"
+                      ><i class="w-2.5 h-2.5 rounded-sm bg-amber-400"></i
+                      >Deadline</span
+                    >
+                    <span class="flex items-center gap-1"
+                      ><i class="w-2.5 h-2.5 rounded-sm bg-err"></i>Exam</span
+                    >
+                    <span class="flex items-center gap-1"
+                      ><i class="w-2.5 h-2.5 rounded-sm bg-emerald-500"></i
+                      >Done</span
+                    >
+                  </div>
+                </div>
+                <div class="overflow-x-auto">
+                  <div
+                    id="weekGrid"
+                    class="min-w-[760px] grid grid-cols-7 gap-2"
+                  ></div>
+                </div>
+                <div id="weekWarn"></div>
+              </section>
+
+              <section class="bg-card p-6 rounded-xl flex flex-col gap-4">
+                <div class="flex flex-wrap justify-between gap-3">
+                  <h2
+                    class="text-xl font-semibold text-pri flex items-center gap-1"
+                  >
+                    <span class="material-symbols-outlined text-sec"
+                      >checklist</span
+                    >
+                    <span data-i18n="tasks">My Tasks</span>
+                  </h2>
+                  <div class="flex flex-wrap gap-2">
+                    <input
+                      id="taskFilter"
+                      aria-label="Filter tasks"
+                      placeholder="Search tasks..."
+                      class="px-3 py-1.5 bg-low rounded-lg text-sm focus:outline-none focus:ring-1 focus:ring-sec w-48"
+                    />
+                    <select
+                      id="courseFilter"
+                      aria-label="Filter by course"
+                      class="bg-low rounded-lg px-3 py-1.5 text-sm font-semibold focus:outline-none max-w-[12rem] truncate"
+                    ></select>
+                  </div>
+                </div>
+                <div id="taskTabs" class="flex flex-wrap gap-2"></div>
+                <div id="taskList" class="flex flex-col gap-2"></div>
+                <div id="tfoot" class="text-xs text-onv"></div>
+              </section>
+            </div>
+
+            <div class="xl:col-span-4 flex flex-col gap-6">
+              <div
+                class="rounded-xl bg-gradient-to-br from-slate-900 to-slate-700 text-white p-5 flex flex-col gap-3"
+              >
+                <div class="flex justify-between text-[11px]">
+                  <span
+                    class="px-2 py-0.5 rounded-full bg-white/15 font-semibold"
+                    >Focus Timer</span
+                  >
+                  <span id="timerMode" class="text-slate-300"
+                    >Focus · 25 min</span
+                  >
+                </div>
+                <div
+                  id="timerDisplay"
+                  class="text-5xl font-bold text-center tabular-nums py-2"
+                >
+                  25:00
+                </div>
+                <select
+                  id="timerTask"
+                  aria-label="Task for study timer"
+                  class="bg-white/10 rounded-lg px-3 py-2 text-sm focus:outline-none"
+                ></select>
+                <div class="flex gap-2">
+                  <button
+                    id="timerStart"
+                    class="flex-1 px-3 py-2 rounded-lg bg-blue-600 hover:bg-blue-500 text-sm font-semibold"
+                  >
+                    Start
+                  </button>
+                  <button
+                    id="timerReset"
+                    class="px-3 py-2 rounded-lg bg-white/10 hover:bg-white/20 text-sm"
+                  >
+                    Reset
+                  </button>
+                </div>
+              </div>
+
+              <div
+                id="reco"
+                class="bg-card p-5 rounded-xl flex flex-col gap-3"
+              ></div>
+
+              <div class="bg-card p-5 rounded-xl flex flex-col gap-3">
+                <h3 class="font-semibold text-pri flex items-center gap-1">
+                  <span class="material-symbols-outlined text-sec"
+                    >bar_chart</span
+                  >
+                  <span data-i18n="load">Daily Study Load</span>
+                </h3>
+                <div id="loadBars" class="flex flex-col gap-2"></div>
+              </div>
+
+              <div class="bg-card p-5 rounded-xl flex flex-col gap-3">
+                <h3 class="font-semibold text-pri flex items-center gap-1">
+                  <span class="material-symbols-outlined text-sec"
+                    >donut_small</span
+                  >
+                  <span data-i18n="split">Planned Time by Course</span>
+                </h3>
+                <div class="flex justify-center">
+                  <div
+                    class="relative w-36 h-36 flex items-center justify-center"
+                  >
+                    <svg
+                      id="donut"
+                      role="img"
+                      aria-label="Planned time by course donut chart"
+                      class="w-full h-full -rotate-90"
+                      viewBox="0 0 36 36"
+                    ></svg>
+                    <div class="absolute text-center">
+                      <div
+                        id="hoursTotal"
+                        class="text-xl font-bold text-pri"
+                      ></div>
+                      <div class="text-[10px] uppercase text-out">Hours</div>
+                    </div>
+                  </div>
+                </div>
+                <div id="legend" class="flex flex-col gap-1.5 text-sm"></div>
+              </div>
+
+              <div class="bg-card p-5 rounded-xl flex flex-col gap-3">
+                <div class="flex justify-between items-center">
+                  <h3 class="font-semibold text-pri flex items-center gap-1">
+                    <span class="material-symbols-outlined text-err"
+                      >event_upcoming</span
+                    >
+                    <span data-i18n="deadlines">Upcoming Deadlines</span>
+                  </h3>
+                  <span
+                    id="deadlineCount"
+                    class="px-2 py-0.5 rounded bg-errc text-err text-[11px] font-bold"
+                  ></span>
+                </div>
+                <div id="deadlines" class="flex flex-col gap-2"></div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </main>
+    </div>
+
+    <div
+      id="taskModal"
+      class="hidden fixed inset-0 z-[70] flex items-center justify-center bg-black/50 p-4"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="modalTitle"
+    >
+      <div
+        class="bg-card rounded-xl w-full max-w-md p-6 flex flex-col gap-3 shadow-xl"
+      >
+        <div class="flex justify-between items-center">
+          <h3
+            id="modalTitle"
+            class="text-lg font-semibold text-pri"
+            data-i18n="newTask"
+          >
+            New Task
+          </h3>
+          <button
+            id="modalClose"
+            class="p-1 rounded-lg hover:bg-high"
+            aria-label="Close"
+          >
+            <span class="material-symbols-outlined">close</span>
+          </button>
+        </div>
+        <input
+          id="taskTitle"
+          aria-label="Task title"
+          placeholder="Task title"
+          class="px-3 py-2 bg-low rounded-lg text-sm focus:outline-none focus:ring-1 focus:ring-sec"
+        />
+        <select
+          id="taskCourse"
+          aria-label="Course for task"
+          class="bg-low rounded-lg px-3 py-2 text-sm font-semibold focus:outline-none"
+        ></select>
+        <div class="grid grid-cols-2 gap-3">
+          <input
+            id="taskDate"
+            type="date"
+            aria-label="Task date"
+            class="px-3 py-2 bg-low rounded-lg text-sm focus:outline-none focus:ring-1 focus:ring-sec"
+          />
+          <input
+            id="taskHours"
+            type="number"
+            min="0.5"
+            max="12"
+            step="0.5"
+            value="1"
+            class="px-3 py-2 bg-low rounded-lg text-sm focus:outline-none focus:ring-1 focus:ring-sec"
+            aria-label="Hours"
+          />
+        </div>
+        <select
+          id="taskType"
+          aria-label="Task type"
+          class="bg-low rounded-lg px-3 py-2 text-sm font-semibold focus:outline-none"
+        >
+          <option value="study">Study session</option>
+          <option value="deadline">Assignment deadline</option>
+          <option value="exam">Exam</option>
+        </select>
+        <div class="flex justify-end gap-2 pt-2">
+          <button
+            id="modalCancel"
+            class="px-4 py-2 rounded-lg bg-high text-pri text-sm font-semibold hover:opacity-80"
+          >
+            Cancel
+          </button>
+          <button
+            id="modalSave"
+            class="px-4 py-2 rounded-lg bg-pri text-onpri text-sm font-semibold hover:opacity-90"
+          >
+            Save Task
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <div
+      id="toast"
+      class="fixed bottom-6 start-1/2 -translate-x-1/2 bg-pri text-onpri px-4 py-2 rounded-lg text-sm shadow-lg opacity-0 transition-opacity pointer-events-none z-[60]"
+    ></div>
+
+    <script src="../js/toast.js"></script>
+    <script src="../js/api.js"></script>
+    <script src="../js/common.js"></script>
+    <script src="../js/layout.js"></script>
+    <script src="../js/i18n-ar.js"></script>
+
+    <script src="../js/pages/student-planner.js"></script>
+  </body>
+</html>

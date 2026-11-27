@@ -1,0 +1,103 @@
+name: test
+
+on:
+  push:
+    branches: [main, develop]
+  pull_request:
+    branches: [main, develop]
+
+concurrency:
+  group: test-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: pass
+          POSTGRES_DB: smartqa
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+
+    env:
+      NODE_ENV: test
+      PORT: 3000
+      DATABASE_URL: postgres://postgres:pass@localhost:5432/smartqa
+      JWT_SECRET: ci-secret-ci-secret-ci-secret-ci-secret
+      APP_URL: http://localhost:3000
+      MAIL_DRY_RUN: "true"
+      TZ: Asia/Amman
+
+    defaults:
+      run:
+        working-directory: server
+
+    steps:
+      - name: Get the code
+        uses: actions/checkout@v4
+
+      - name: Install Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22.12.0"
+          cache: npm
+          cache-dependency-path: server/package-lock.json
+
+      - name: Install packages
+        run: npm ci
+        env:
+          PUPPETEER_SKIP_DOWNLOAD: "true"
+
+      - name: Syntax check
+        run: |
+          set -e
+          for f in app.js config.js db.js routes/*.js services/*.js middleware/*.js scripts/*.js \
+                   ../public/js/*.js ../public/js/pages/*.js; do
+            [ -e "$f" ] && node --check "$f"
+          done
+
+      - name: Formatting check
+        run: npx prettier --check "routes/**/*.js" "services/**/*.js" "middleware/**/*.js" "../public/js/**/*.js" app.js config.js db.js
+
+      - name: Run migrations and seed
+        run: |
+          set -e
+          npm run migrate
+          npm run seed
+
+      - name: Run tests (with the server running)
+        run: |
+          set -e
+          node app.js > server.log 2>&1 &
+          SERVER_PID=$!
+          trap 'kill "$SERVER_PID" 2>/dev/null || true' EXIT
+
+          for i in $(seq 1 30); do
+            if curl -sf http://localhost:3000/api/health > /dev/null; then
+              break
+            fi
+            if [ "$i" -eq 30 ]; then
+              echo "Server failed to become healthy within 30s"
+              exit 1
+            fi
+            sleep 1
+          done
+
+          npm test
+
+      - name: Show the server log if something failed
+        if: failure()
+        run: cat server.log

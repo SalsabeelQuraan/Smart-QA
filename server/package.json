@@ -1,0 +1,50 @@
+{
+    "name": "smart-qa",
+    "version": "1.0.0",
+    "description": "Smart QA - Academic Governance Platform",
+    "main": "app.js",
+    "private": true,
+    "engines": {
+        "node": ">=22.12"
+    },
+    "scripts": {
+        "prestart": "node scripts/migrate.js",
+        "start": "node app.js",
+        "test": "node --test --test-concurrency=1",
+        "test:unit": "node --test \"test/unit/**/*.test.js\" \"test/frontend/**/*.test.js\"",
+        "test:api": "node --test --test-concurrency=1 \"test/api/**/*.test.js\" test/api.test.js",
+        "dev": "node --watch app.js",
+        "migrate": "node scripts/migrate.js",
+        "build:css": "tailwindcss -c tailwind.config.js -i styles/tailwind.input.css -o ../public/css/tailwind.css --minify",
+        "watch:css": "tailwindcss -c tailwind.config.js -i styles/tailwind.input.css -o ../public/css/tailwind.css --watch",
+        "format": "prettier --write \"../public/js/**/*.js\" \"routes/**/*.js\" \"services/**/*.js\" \"middleware/**/*.js\" app.js config.js db.js",
+        "seed": "node scripts/seed.js"
+    },
+    "dependencies": {
+        "@fontsource/cairo": "^5.3.0",
+        "@fontsource/inter": "^5.3.0",
+        "@fontsource/plus-jakarta-sans": "^5.3.0",
+        "bcryptjs": "^2.4.3",
+        "dotenv": "^16.6.1",
+        "exceljs": "^4.4.0",
+        "express": "^4.22.3",
+        "express-rate-limit": "^7.5.1",
+        "helmet": "^7.2.0",
+        "jsonwebtoken": "^9.0.3",
+        "jszip": "^3.10.2",
+        "mammoth": "^1.13.0",
+        "material-symbols": "^0.49.0",
+        "multer": "^2.5.0",
+        "nodemailer": "^10.6.0",
+        "pdf-parse": "^1.1.4",
+        "pdfkit": "^0.20.2",
+        "pg": "^8.23.1"
+    },
+    "optionalDependencies": {
+        "puppeteer": "^25.17.0"
+    },
+    "devDependencies": {
+        "prettier": "^3.10.0",
+        "tailwindcss": "^3.4.19"
+    }
+}
