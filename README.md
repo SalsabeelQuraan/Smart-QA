@@ -288,11 +288,3 @@ npm test
 ## 📜 License
 
 Add a license of your choice (for example MIT) in a `LICENSE` file.
-
----
-
-<div align="center">
-
-Built with ❤️ in Amman, Jordan
-
-</div>
