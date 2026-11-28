@@ -198,7 +198,10 @@ router.get(
     wrap(async (req, res) => {
         const token = String((req.query || {}).token || '');
         const ok = await verifyEmailToken(token);
-        res.redirect('/login.html?verified=' + (ok ? '1' : '0'));
+        if (!ok) {
+            return fail(res, 400, 'This verification link is invalid or has expired.', 'INVALID_VERIFICATION_TOKEN');
+        }
+        res.redirect('/login.html?verified=1');
     }),
 );
 
