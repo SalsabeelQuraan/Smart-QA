@@ -380,7 +380,7 @@
       esc(t("home")) +
       '">' +
       '<span class="material-symbols-outlined text-sec" style="font-size:32px">verified</span>' +
-      "<span class=\"font-bold text-pri text-lg font-display\">" +
+      '<span class="font-bold text-pri text-lg font-display">' +
       esc(t("brand")) +
       "</span></a>" +
       '<button type="button" data-close class="lg:hidden p-1.5 rounded-lg hover:bg-high" style="display:none" aria-label="' +
