@@ -22,55 +22,97 @@
 (function () {
   "use strict";
 
+  var LANG_KEY = "qa-lang";
+  var LOCALE_PATHS = {
+    en: "/i18n/en.json",
+    ar: "/i18n/ar.json",
+  };
+
   var CONFIG = {
     base: "/api/professor/recommendations",
+    msPerDay: 86400000,
+    priorityRank: { high: 0, medium: 1, low: 2 },
+    effortRank: { low: 0, medium: 1, high: 2 },
   };
 
   var CATEGORIES = {
-    workload: { label: "Workload", icon: "calendar_view_week", color: "sec" },
+    workload: {
+      fallbackLabel: "Workload",
+      icon: "calendar_view_week",
+      color: "sec",
+    },
     assessment: {
-      label: "Assessment",
+      fallbackLabel: "Assessment",
       icon: "assignment_turned_in",
       color: "emerald-500",
     },
-    content: { label: "Content", icon: "co_present", color: "amber-400" },
-    clo: { label: "CLO Alignment", icon: "checklist_rtl", color: "violet-500" },
-    support: { label: "Student Support", icon: "support_agent", color: "err" },
+    content: {
+      fallbackLabel: "Content",
+      icon: "co_present",
+      color: "amber-400",
+    },
+    clo: {
+      fallbackLabel: "CLO Alignment",
+      icon: "checklist_rtl",
+      color: "violet-500",
+    },
+    support: {
+      fallbackLabel: "Student Support",
+      icon: "support_agent",
+      color: "err",
+    },
   };
 
   var METRICS = [
     {
       key: "peakWorkload",
-      label: "Peak workload",
+      fallbackLabel: "Peak workload",
       scale: 100,
       lowerIsBetter: true,
       unit: "",
     },
     {
       key: "overloadWeeks",
-      label: "Overloaded weeks",
+      fallbackLabel: "Overloaded weeks",
       scale: 16,
       lowerIsBetter: true,
       unit: "",
     },
     {
       key: "atRisk",
-      label: "At-risk students",
+      fallbackLabel: "At-risk students",
       scale: null,
       lowerIsBetter: true,
       unit: "",
     },
     {
       key: "cloCoverage",
-      label: "CLO coverage",
+      fallbackLabel: "CLO coverage",
       scale: 100,
       lowerIsBetter: false,
       unit: "%",
     },
   ];
 
-  var PRIORITY_RANK = { high: 0, medium: 1, low: 2 };
-  var EFFORT_RANK = { low: 0, medium: 1, high: 2 };
+  var locales = {
+    en: {
+      categories: {},
+      metrics: {},
+      priorities: {},
+      efforts: {},
+      messages: {},
+      labels: {},
+    },
+    ar: {
+      categories: {},
+      metrics: {},
+      priorities: {},
+      efforts: {},
+      messages: {},
+      labels: {},
+    },
+  };
+  var localesPromise = null;
 
   var state = {
     recs: [],
@@ -89,22 +131,96 @@
   var notify = window.qa.notify;
   var kpi = window.qa.kpi;
 
-  function request(url, opts) {
-    opts = opts || {};
-    return window.api.request(url, {
-      method: opts.method,
-      body: opts.body,
-      headers: opts.headers,
+  function currentLang() {
+    var attr = document.documentElement.getAttribute("lang");
+    if (attr === "ar" || attr === "en") return attr;
+    try {
+      return localStorage.getItem(LANG_KEY) === "ar" ? "ar" : "en";
+    } catch (e) {
+      return "en";
+    }
+  }
+
+  function loadLocales() {
+    if (localesPromise) return localesPromise;
+    localesPromise = Promise.all(
+      ["en", "ar"].map(function (code) {
+        return fetch(LOCALE_PATHS[code], { cache: "no-store" })
+          .then(function (res) {
+            return res.ok ? res.json() : {};
+          })
+          .then(function (data) {
+            var d = (data && data.recommendations) || {};
+            locales[code] = {
+              categories: d.categories || {},
+              metrics: d.metrics || {},
+              priorities: d.priorities || {},
+              efforts: d.efforts || {},
+              messages: d.messages || {},
+              labels: d.labels || {},
+            };
+          })
+          .catch(function () {});
+      }),
+    );
+    return localesPromise;
+  }
+
+  function lookupSection(section, key) {
+    var lang = currentLang();
+    var secCur = (locales[lang] && locales[lang][section]) || {};
+    var secEn = (locales.en && locales.en[section]) || {};
+    if (Object.prototype.hasOwnProperty.call(secCur, key)) return secCur[key];
+    if (Object.prototype.hasOwnProperty.call(secEn, key)) return secEn[key];
+    return null;
+  }
+
+  function formatTemplate(str, args) {
+    if (!args || !args.length) return str;
+    return str.replace(/\{(\d+)\}/g, function (_, idx) {
+      var val = args[Number(idx)];
+      return val != null ? String(val) : "";
     });
+  }
+
+  function msg(key, args) {
+    var raw = lookupSection("messages", key);
+    return formatTemplate(raw != null ? String(raw) : key, args);
+  }
+
+  function lbl(key, args) {
+    var raw = lookupSection("labels", key);
+    return formatTemplate(raw != null ? String(raw) : key, args);
+  }
+
+  function categoryLabel(key) {
+    var val = lookupSection("categories", key);
+    if (val != null) return String(val);
+    return (CATEGORIES[key] && CATEGORIES[key].fallbackLabel) || key;
+  }
+
+  function metricLabel(m) {
+    var val = lookupSection("metrics", m.key);
+    return val != null ? String(val) : m.fallbackLabel || m.key;
+  }
+
+  function priorityLabel(p) {
+    var val = lookupSection("priorities", p);
+    return val != null ? String(val) : p || "";
+  }
+
+  function effortLabel(e) {
+    var val = lookupSection("efforts", e);
+    return val != null ? String(val) : e || "";
   }
 
   function formatDate(d) {
     var date = new Date(d);
     if (isNaN(date.getTime())) return "";
-    return date.toLocaleDateString(
-      document.documentElement.lang === "ar" ? "ar" : "en-GB",
-      { day: "2-digit", month: "short" },
-    );
+    return date.toLocaleDateString(currentLang() === "ar" ? "ar" : "en-GB", {
+      day: "2-digit",
+      month: "short",
+    });
   }
 
   function hasActionType(r) {
@@ -222,15 +338,16 @@
           effort: "low",
           course: "CS350",
           status: "applied",
-          appliedAt: new Date(Date.now() - 3 * 86400000).toISOString(),
+          appliedAt: new Date(Date.now() - 3 * CONFIG.msPerDay).toISOString(),
         },
       ],
     };
   }
 
   function load(keepSelection) {
-    return request(CONFIG.base)
-      .then(function (d) {
+    return Promise.all([loadLocales(), window.api.request(CONFIG.base)])
+      .then(function (results) {
+        var d = results[1] || {};
         adopt(d, !!keepSelection);
         state.demo = false;
       })
@@ -239,7 +356,7 @@
         if (!(window.api && window.api.demoEnabled())) throw err;
         adopt(sampleData(), !!keepSelection);
         state.demo = true;
-        notify("Demo mode: server not reachable.");
+        notify(msg("demoMode"));
       });
   }
 
@@ -286,30 +403,34 @@
 
     var list = (state.tab === "dismissed" ? dismissed() : open()).filter(
       function (r) {
-        if (state.tab === "dismissed")
+        if (state.tab === "dismissed") {
           return (
             !q || (r.title + " " + r.description).toLowerCase().indexOf(q) >= 0
           );
+        }
         if (state.tab !== "all" && r.category !== state.tab) return false;
         if (
           q &&
           (r.title + " " + r.description + " " + (r.course || ""))
             .toLowerCase()
             .indexOf(q) < 0
-        )
+        ) {
           return false;
+        }
         return true;
       },
     );
 
     list.sort(function (a, b) {
       if (sort === "impact") return b.impact - a.impact;
-      if (sort === "effort")
+      if (sort === "effort") {
         return (
-          EFFORT_RANK[a.effort] - EFFORT_RANK[b.effort] || b.impact - a.impact
+          CONFIG.effortRank[a.effort] - CONFIG.effortRank[b.effort] ||
+          b.impact - a.impact
         );
+      }
       return (
-        PRIORITY_RANK[a.priority] - PRIORITY_RANK[b.priority] ||
+        CONFIG.priorityRank[a.priority] - CONFIG.priorityRank[b.priority] ||
         b.impact - a.impact
       );
     });
@@ -345,14 +466,15 @@
 
   function renderHeader() {
     var meta = $("meta");
-    if (meta)
+    if (meta) {
       meta.textContent = [
         state.term,
-        open().length + " open actions",
-        applied().length + " applied",
+        lbl("openActionsMeta", [open().length]),
+        lbl("appliedMeta", [applied().length]),
       ]
         .filter(Boolean)
         .join(" · ");
+    }
     var btn = $("applyAll");
     if (btn) {
       var highTargets = open().filter(function (r) {
@@ -361,8 +483,8 @@
       var hasMoveHigh = highTargets.some(isMoveAssessment);
       btn.disabled = !highTargets.length;
       btn.textContent = hasMoveHigh
-        ? "Apply All High Priority"
-        : "Mark All High Priority as done";
+        ? lbl("applyAllHigh")
+        : lbl("markAllHighDone");
     }
   }
 
@@ -387,40 +509,40 @@
     el.innerHTML =
       kpi(
         "lightbulb",
-        "Open actions",
+        lbl("openActionsKpi"),
         o.length,
-        "Waiting for your decision",
+        lbl("waitingDecision"),
         "",
       ) +
       kpi(
         "priority_high",
-        "High priority",
+        lbl("highPriorityKpi"),
         high,
-        "Recommended first",
+        lbl("recommendedFirst"),
         high ? "bad" : "good",
       ) +
       kpi(
         "trending_down",
-        "Peak workload drop",
+        lbl("peakWorkloadDrop"),
         drop ? "−" + drop : "0",
         selectedActionRecs().length
-          ? "From selected automated actions"
-          : "Only for automated actions",
+          ? lbl("fromSelectedAutomated")
+          : lbl("onlyAutomatedActions"),
         drop ? "good" : "",
       ) +
-      kpi("bolt", "Avg. impact", avgImpact, "Score out of 100", "");
+      kpi("bolt", lbl("avgImpact"), avgImpact, lbl("scoreOutOf100"), "");
   }
 
   function renderTabs() {
     var el = $("recTabs");
     if (!el) return;
     var o = open();
-    var tabs = [{ key: "all", label: "All", count: o.length }]
+    var tabs = [{ key: "all", label: lbl("tabAll"), count: o.length }]
       .concat(
         Object.keys(CATEGORIES).map(function (k) {
           return {
             key: k,
-            label: CATEGORIES[k].label,
+            label: categoryLabel(k),
             count: o.filter(function (r) {
               return r.category === k;
             }).length,
@@ -428,7 +550,11 @@
         }),
       )
       .concat([
-        { key: "dismissed", label: "Dismissed", count: dismissed().length },
+        {
+          key: "dismissed",
+          label: lbl("tabDismissed"),
+          count: dismissed().length,
+        },
       ]);
 
     el.innerHTML = tabs
@@ -469,36 +595,31 @@
     if (!list.length) {
       el.innerHTML =
         '<div class="p-8 text-center text-onv text-sm">' +
-        (open().length
-          ? "No recommendations match your filters."
-          : "All recommendations are handled. Great work!") +
+        esc(open().length ? msg("noMatchingFilter") : msg("allHandled")) +
         "</div>";
     } else {
       var prioCls = {
         high: "bg-errc text-err",
-        medium: "bg-amber-100 text-amber-900",
+        medium: "bg-high text-pri",
         low: "bg-high text-onv",
       };
       var prioBorder = {
         high: "border-err",
-        medium: "border-amber-400",
+        medium: "border-acc",
         low: "border-out",
-      };
-      var effortLabel = {
-        low: "Low effort",
-        medium: "Medium effort",
-        high: "High effort",
       };
 
       el.innerHTML = list
         .map(function (r) {
-          var cat = CATEGORIES[r.category] || {
-            label: r.category,
-            icon: "lightbulb",
-          };
+          var catIcon =
+            (CATEGORIES[r.category] && CATEGORIES[r.category].icon) ||
+            "lightbulb";
+          var catText = categoryLabel(r.category);
           var hasAct = hasActionType(r);
           var checked = hasAct && state.selected[r.id] ? " checked" : "";
-          var actionLabel = isMoveAssessment(r) ? "Apply" : "Mark as done";
+          var actionLabel = isMoveAssessment(r)
+            ? lbl("apply")
+            : lbl("markAsDone");
 
           return (
             '<article class="p-4 rounded-xl bg-low border-s-4 ' +
@@ -508,13 +629,15 @@
             (hasAct
               ? '<input type="checkbox" data-sel="' +
                 esc(r.id) +
-                '" class="w-4 h-4 mt-1 accent-[rgb(var(--sec))]" aria-label="Include in projected impact"' +
+                '" class="w-4 h-4 mt-1 accent-[rgb(var(--sec))]" aria-label="' +
+                esc(lbl("includeInImpact")) +
+                '"' +
                 checked +
                 "/>"
               : "") +
             '<div class="flex-1 min-w-0"><div class="flex flex-wrap items-center gap-2">' +
             '<span class="material-symbols-outlined text-sec">' +
-            cat.icon +
+            catIcon +
             "</span>" +
             '<h3 class="font-semibold text-pri">' +
             esc(r.title) +
@@ -524,26 +647,30 @@
             "</p></div>" +
             '<div class="text-end shrink-0"><div class="text-2xl font-bold text-pri leading-none">' +
             esc(r.impact) +
-            '</div><div class="text-[10px] uppercase text-onv">Impact</div></div></div>' +
+            '</div><div class="text-[10px] uppercase text-onv">' +
+            esc(lbl("impactUpper")) +
+            "</div></div></div>" +
             '<div class="flex flex-wrap items-center justify-between gap-2"><div class="flex flex-wrap gap-1.5">' +
             chip(
-              (r.priority || "").charAt(0).toUpperCase() +
-                (r.priority || "").slice(1) +
-                " priority",
+              priorityLabel(r.priority),
               prioCls[r.priority] || "bg-high text-onv",
             ) +
-            chip(cat.label, "bg-high text-onv") +
+            chip(catText, "bg-high text-onv") +
             (r.course ? chip(r.course, "bg-high text-onv") : "") +
-            chip(effortLabel[r.effort] || r.effort, "bg-high text-onv") +
+            chip(effortLabel(r.effort), "bg-high text-onv") +
             "</div>" +
             (state.tab === "dismissed"
               ? '<div class="flex gap-2"><button data-restore="' +
                 esc(r.id) +
-                '" class="px-3 py-1.5 rounded-lg bg-pri text-onpri text-sm font-semibold hover:opacity-90">Restore</button></div>'
+                '" class="px-3 py-1.5 rounded-lg bg-pri text-onpri text-sm font-semibold hover:opacity-90">' +
+                esc(lbl("restore")) +
+                "</button></div>"
               : '<div class="flex gap-2">' +
                 '<button data-dismiss="' +
                 esc(r.id) +
-                '" class="px-3 py-1.5 rounded-lg bg-high text-pri text-sm font-semibold hover:opacity-80">Dismiss</button>' +
+                '" class="px-3 py-1.5 rounded-lg bg-high text-pri text-sm font-semibold hover:opacity-80">' +
+                esc(lbl("dismiss")) +
+                "</button>" +
                 '<button data-apply="' +
                 esc(r.id) +
                 '" class="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-pri text-onpri text-sm font-semibold hover:opacity-90"><span class="material-symbols-outlined" style="font-size:18px">check</span>' +
@@ -556,13 +683,9 @@
         .join("");
     }
     var foot = $("tfoot");
-    if (foot)
-      foot.textContent =
-        "Showing " +
-        list.length +
-        " of " +
-        open().length +
-        " open recommendations";
+    if (foot) {
+      foot.textContent = lbl("showingOpen", [list.length, open().length]);
+    }
   }
 
   function renderImpact() {
@@ -591,9 +714,9 @@
       var bar = better ? "bg-emerald-500" : worse ? "bg-err" : "bg-sec";
       return (
         '<div><div class="flex justify-between text-xs font-semibold mb-1"><span class="text-pri">' +
-        m.label +
+        esc(metricLabel(m)) +
         '</span><span class="' +
-        (better ? "text-emerald-600" : "text-onv") +
+        (better ? "text-sec" : "text-onv") +
         '">' +
         b +
         m.unit +
@@ -631,27 +754,30 @@
       var acc = 0;
       var html =
         '<circle cx="18" cy="18" r="15.915" fill="none" stroke="currentColor" class="text-high" stroke-width="4"></circle>';
-      keys.forEach(function (k) {
-        var n = o.filter(function (r) {
-          return r.category === k;
-        }).length;
-        var pct = (n / total) * 100;
-        html +=
-          '<circle cx="18" cy="18" r="15.915" fill="none" stroke="currentColor" class="text-' +
-          CATEGORIES[k].color +
-          '" stroke-width="4" stroke-dasharray="' +
-          pct.toFixed(2) +
-          " " +
-          (100 - pct).toFixed(2) +
-          '" stroke-dashoffset="' +
-          (-acc).toFixed(2) +
-          '"><title>' +
-          esc(CATEGORIES[k].label) +
-          ": " +
-          n +
-          "</title></circle>";
-        acc += pct;
-      });
+      if (total > 0) {
+        keys.forEach(function (k) {
+          var n = o.filter(function (r) {
+            return r.category === k;
+          }).length;
+          var pct = (n / total) * 100;
+          var label = categoryLabel(k);
+          html +=
+            '<circle cx="18" cy="18" r="15.915" fill="none" stroke="currentColor" class="text-' +
+            CATEGORIES[k].color +
+            '" stroke-width="4" stroke-dasharray="' +
+            pct.toFixed(2) +
+            " " +
+            (100 - pct).toFixed(2) +
+            '" stroke-dashoffset="' +
+            (-acc).toFixed(2) +
+            '"><title>' +
+            esc(label) +
+            ": " +
+            n +
+            "</title></circle>";
+          acc += pct;
+        });
+      }
       svg.innerHTML = html;
     }
 
@@ -667,14 +793,14 @@
                 '<div class="flex items-center justify-between"><span class="flex items-center gap-2"><i class="w-2.5 h-2.5 rounded-sm bg-' +
                 CATEGORIES[k].color +
                 '"></i>' +
-                esc(CATEGORIES[k].label) +
+                esc(categoryLabel(k)) +
                 '</span><span class="font-semibold text-pri">' +
                 n +
                 "</span></div>"
               );
             })
             .join("")
-        : '<p class="text-sm text-onv">No open actions.</p>';
+        : '<p class="text-sm text-onv">' + esc(msg("noOpenActions")) + "</p>";
     }
   }
 
@@ -687,7 +813,8 @@
     var el = $("history");
     if (!el) return;
     if (!list.length) {
-      el.innerHTML = '<p class="text-sm text-onv">Nothing applied yet.</p>';
+      el.innerHTML =
+        '<p class="text-sm text-onv">' + esc(msg("nothingAppliedYet")) + "</p>";
       return;
     }
 
@@ -695,7 +822,7 @@
       .map(function (r) {
         return (
           '<div class="flex items-center gap-2 p-3 rounded-lg bg-low text-sm">' +
-          '<span class="material-symbols-outlined text-emerald-600">check_circle</span>' +
+          '<span class="material-symbols-outlined text-sec">check_circle</span>' +
           '<div class="flex-1 min-w-0"><div class="font-semibold text-pri truncate">' +
           esc(r.title) +
           "</div>" +
@@ -705,7 +832,9 @@
           "</div></div>" +
           '<button data-undo="' +
           esc(r.id) +
-          '" class="px-2 py-1 rounded-lg bg-high text-pri text-xs font-semibold hover:opacity-80">Undo</button></div>'
+          '" class="px-2 py-1 rounded-lg bg-high text-pri text-xs font-semibold hover:opacity-80">' +
+          esc(lbl("undo")) +
+          "</button></div>"
         );
       })
       .join("");
@@ -743,12 +872,14 @@
       local();
       return Promise.resolve();
     }
-    return request(CONFIG.base + "/" + encodeURIComponent(id) + "/" + action, {
-      method: "POST",
-    }).then(function (res) {
-      local();
-      if (res && res.baseline) state.baseline = res.baseline;
-    });
+    return window.api
+      .request(CONFIG.base + "/" + encodeURIComponent(id) + "/" + action, {
+        method: "POST",
+      })
+      .then(function (res) {
+        local();
+        if (res && res.baseline) state.baseline = res.baseline;
+      });
   }
 
   function run(id, action, message) {
@@ -758,7 +889,7 @@
         return action === "apply" || action === "revert" ? load(true) : null;
       })
       .catch(function () {
-        notify("Action failed. Please try again.");
+        notify(msg("actionFailed"));
       })
       .then(renderAll);
   }
@@ -768,21 +899,21 @@
       return r.priority === "high";
     });
     if (!targets.length) {
-      notify("No high-priority recommendations.");
+      notify(msg("noHighPriority"));
       return;
     }
-    var verb = targets.some(isMoveAssessment) ? "Apply" : "Mark as done";
-    if (
-      !window.confirm(
-        verb +
-          " " +
-          targets.length +
-          " high-priority recommendation" +
-          (targets.length > 1 ? "s" : "") +
-          "?",
-      )
-    )
+    var verb = targets.some(isMoveAssessment)
+      ? lbl("apply")
+      : lbl("markAsDone");
+    var confirmText = msg(
+      targets.length > 1
+        ? "confirmApplyHighPlural"
+        : "confirmApplyHighSingular",
+      [verb, targets.length],
+    );
+    if (!window.confirm(confirmText)) {
       return;
+    }
 
     var btn = $("applyAll");
     if (btn) btn.disabled = true;
@@ -794,17 +925,20 @@
       }, Promise.resolve())
       .then(function () {
         notify(
-          targets.length +
-            " recommendation" +
-            (targets.length > 1 ? "s" : "") +
-            " updated.",
+          msg(
+            targets.length > 1 ? "updatedCountPlural" : "updatedCountSingular",
+            [targets.length],
+          ),
         );
         return load(true);
       })
       .catch(function () {
-        notify("Some actions failed. Please try again.");
+        notify(msg("someActionsFailed"));
       })
-      .then(renderAll);
+      .then(function () {
+        if (btn) btn.disabled = false;
+        renderAll();
+      });
   }
 
   function init() {
@@ -814,25 +948,27 @@
         var a = e.target.closest("[data-apply]");
         if (a) {
           var rec = byId(a.getAttribute("data-apply"));
-          var msg = isMoveAssessment(rec)
-            ? "Recommendation applied."
-            : "Marked as done.";
-          return run(a.getAttribute("data-apply"), "apply", msg);
+          var doneMsg = isMoveAssessment(rec)
+            ? msg("applied")
+            : msg("markedDone");
+          return run(a.getAttribute("data-apply"), "apply", doneMsg);
         }
         var d = e.target.closest("[data-dismiss]");
-        if (d)
+        if (d) {
           return run(
             d.getAttribute("data-dismiss"),
             "dismiss",
-            "Recommendation dismissed.",
+            msg("dismissed"),
           );
+        }
         var rs = e.target.closest("[data-restore]");
-        if (rs)
+        if (rs) {
           return run(
             rs.getAttribute("data-restore"),
             "revert",
-            "Recommendation restored.",
+            msg("restored"),
           );
+        }
       });
       list.addEventListener("change", function (e) {
         var cb = e.target.closest("[data-sel]");
@@ -850,7 +986,7 @@
     }
 
     var tabs = $("recTabs");
-    if (tabs)
+    if (tabs) {
       tabs.addEventListener("click", function (e) {
         var t = e.target.closest("[data-tab]");
         if (!t) return;
@@ -858,13 +994,15 @@
         renderTabs();
         renderList();
       });
+    }
 
     var hist = $("history");
-    if (hist)
+    if (hist) {
       hist.addEventListener("click", function (e) {
         var u = e.target.closest("[data-undo]");
-        if (u) run(u.getAttribute("data-undo"), "revert", "Change undone.");
+        if (u) run(u.getAttribute("data-undo"), "revert", msg("changeUndone"));
       });
+    }
 
     var f = $("recFilter");
     if (f) f.addEventListener("input", renderList);
@@ -874,10 +1012,15 @@
     var all = $("applyAll");
     if (all) all.addEventListener("click", applyAllHigh);
     var exp = $("export");
-    if (exp)
+    if (exp) {
       exp.addEventListener("click", function () {
         window.print();
       });
+    }
+
+    window.addEventListener("qa:prefs", function () {
+      loadLocales().then(renderAll);
+    });
 
     load(false)
       .then(renderAll)

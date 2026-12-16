@@ -47,6 +47,7 @@
     baseUrl: "",
     tokenKey: "qa-token",
     userKey: "qa-user",
+    langKey: "qa-lang",
     timeoutMs: 15000,
     loginPage: "login.html",
     dashboards: {
@@ -57,6 +58,15 @@
 
   remove(config.tokenKey);
   remove(config.tokenKey, sessionStorage);
+
+  function tApi(key, fallback) {
+    var i18n = global.qaI18n;
+    if (i18n && typeof i18n.t === "function") {
+      var val = i18n.t(key);
+      if (val && val !== key) return val;
+    }
+    return fallback;
+  }
 
   function getToken() {
     return read(config.tokenKey) || read(config.tokenKey, sessionStorage);
@@ -597,14 +607,16 @@
 
     var msg = document.createElement("span");
     msg.className = "font-semibold";
-    msg.textContent =
-      "Could not load data from the server. Please check your connection and try again.";
+    msg.textContent = tApi(
+      "api.loadErrorMsg",
+      "Could not load data from the server. Please check your connection and try again.",
+    );
 
     var btn = document.createElement("button");
     btn.type = "button";
     btn.className =
       "px-4 py-2 rounded-lg bg-err text-white font-semibold hover:opacity-90";
-    btn.textContent = "Retry";
+    btn.textContent = tApi("api.retryBtn", "Retry");
     btn.addEventListener("click", function () {
       if (typeof retry === "function") {
         box.remove();

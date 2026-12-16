@@ -113,6 +113,7 @@
 
     var acc = 0;
     var html =
+      '<g transform="rotate(-90 18 18)">' +
       '<circle cx="18" cy="18" r="15.915" fill="none" stroke="currentColor" class="text-high" stroke-width="4"></circle>';
 
     if (total > 0) {
@@ -137,6 +138,7 @@
       });
     }
 
+    html += "</g>";
     svg.innerHTML = html;
   }
 
@@ -145,9 +147,9 @@
       tone === "bad"
         ? "text-err"
         : tone === "warn"
-          ? "text-amber-600"
+          ? "text-acc"
           : tone === "good"
-            ? "text-emerald-600"
+            ? "text-sec"
             : "text-pri";
     return (
       '<div class="bg-card p-4 rounded-xl flex flex-col gap-1">' +

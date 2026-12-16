@@ -9,7 +9,7 @@
     <title>Smart QA — Create account</title>
 
     <link
-      href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@600;700;800&family=Inter:wght@400;500;600&family=Cairo:wght@400;600;700&display=swap"
+      href="https://fonts.googleapis.com/css2?family=Manrope:wght@600;700;800&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&display=swap"
       rel="stylesheet"
     />
     <link
@@ -33,13 +33,11 @@
           <span class="material-symbols-outlined" style="font-size: 32px"
             >verified</span
           >
-          <span class="font-bold text-lg font-['Plus_Jakarta_Sans']"
-            >Smart QA</span
-          >
+          <span class="font-bold text-lg font-display">Smart QA</span>
         </a>
         <div class="flex flex-col gap-4 max-w-md">
           <h2
-            class="text-4xl font-extrabold leading-tight font-['Plus_Jakarta_Sans']"
+            class="text-4xl font-extrabold leading-tight font-display"
             data-i18n="brandTitle"
           >
             Start auditing course quality today.
@@ -107,7 +105,7 @@
           >
             <div>
               <h1
-                class="text-3xl font-bold text-pri font-['Plus_Jakarta_Sans']"
+                class="text-3xl font-bold text-pri font-display"
                 data-i18n="title"
               >
                 Create your account
@@ -286,6 +284,13 @@
                       data-i18n-placeholder="inviteCodePh"
                       class="px-3 py-2.5 bg-low rounded-lg text-sm focus:outline-none focus:ring-1 focus:ring-sec"
                     />
+                    <button
+                      type="button"
+                      id="sendInviteBtn"
+                      class="self-start text-[11px] font-bold text-sec hover:underline"
+                    >
+                      Email me the invite code
+                    </button>
                   </div>
                 </div>
               </div>
@@ -419,7 +424,9 @@
 
     <script src="js/toast.js"></script>
     <script src="js/api.js"></script>
+    <script src="js/i18n-ar.js"></script>
     <script src="js/common.js"></script>
+    <script src="/js/password-policy.js"></script>
     <script src="js/pages/register.js"></script>
   </body>
 </html>

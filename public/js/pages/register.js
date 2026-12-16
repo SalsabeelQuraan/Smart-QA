@@ -1,7 +1,7 @@
 /* Smart QA - public/js/pages/register.js
-   Registration page (register.html): theme, language (EN/AR + RTL), role selector
-   (supports ?role=professor|student), password toggle + strength meter, validation,
-   POST to the API, session save and redirect.
+   Registration page (register.html): theme, language (EN/AR + RTL via JSON locales),
+   role selector (supports ?role=professor|student), password toggle + strength meter,
+   validation, POST to the API, session save and redirect.
 
    Matches register.html (IDs: lang, langTxt, theme, themeIc, formError, formErrorText,
    registerForm, name, nameErr, email, emailErr, department, departmentErr, idField,
@@ -9,20 +9,39 @@
    togglePw, togglePwIc, pwStrength, confirm, confirmErr, terms, termsErr,
    submitBtn, submitSpin, submitTxt).
 
-   If the response has a token the user is signed in and sent to the dashboard,
+   If the response has a user session the user is sent to the dashboard,
    otherwise they are sent to login.html.
 */
 (function () {
   "use strict";
 
+  var sharedPolicy = window.qaPasswordPolicy || {};
+  var PASSWORD_POLICY = sharedPolicy.policy || {
+    minLength: 10,
+    maxBytes: 72,
+    hasLetter: /[A-Za-z]/,
+    hasDigit: /\d/,
+  };
+
+  function strongEnough(pw) {
+    if (typeof sharedPolicy.strongEnough === "function") {
+      return sharedPolicy.strongEnough(pw);
+    }
+    if (typeof pw !== "string") return false;
+    return (
+      pw.length >= PASSWORD_POLICY.minLength &&
+      PASSWORD_POLICY.hasLetter.test(pw) &&
+      PASSWORD_POLICY.hasDigit.test(pw)
+    );
+  }
+
   var CONFIG = {
     endpoint: "/api/auth/register",
     meEndpoint: "/api/auth/me",
-    tokenKey: "qa-token",
+    inviteEndpoint: "/api/auth/request-invite",
     userKey: "qa-user",
     themeKey: "qa-theme",
     langKey: "qa-lang",
-    minPassword: 10,
     redirect: {
       professor: "professor/dashboard.html",
       student: "student/dashboard.html",
@@ -30,124 +49,34 @@
     },
   };
 
-  var I18N = {
-    en: {
-      brandTitle: "Start auditing course quality today.",
-      brandSub:
-        "Create a free account as a professor or a student and get your dashboard in under a minute.",
-      b1: "Workload heatmaps and early warnings",
-      b2: "CLO alignment and exam analysis",
-      b3: "Study planner, grades and achievements",
-      brandFoot: "Academic Governance Platform",
-      back: "Back to home",
-      title: "Create your account",
-      sub: "Join Smart QA to get started.",
-      roleLabel: "I am a",
-      roleStudent: "Student",
-      roleProfessor: "Professor",
-      name: "Full name",
-      namePh: "Your full name",
-      email: "Email",
-      emailPh: "name@university.edu",
-      department: "Department",
-      departmentPh: "e.g. Computer Science",
-      universityId: "University ID",
-      universityIdPh: "e.g. 20231234",
-      inviteCode: "Professor invite code",
-      inviteCodePh: "e.g. PROF-2026",
-      password: "Password",
-      passwordPh: "At least 10 characters with letters & numbers",
-      confirm: "Confirm password",
-      confirmPh: "Repeat your password",
-      showPw: "Show password",
-      hidePw: "Hide password",
-      toggleTheme: "Toggle theme",
-      terms: "I agree to the Terms of Service and Privacy Policy",
-      submit: "Create account",
-      haveAccount: "Already have an account?",
-      login: "Log in",
-      msgNameReq: "Please enter your full name.",
-      msgEmailReq: "Please enter your email.",
-      msgEmailBad: "Please enter a valid email address.",
-      msgIdReq: "Please enter your university ID.",
-      msgPwReq: "Please enter a password.",
-      msgPwWeak:
-        "Password must be at least 10 characters and include both letters and numbers.",
-      msgConfirmReq: "Please confirm your password.",
-      msgConfirmBad: "Passwords do not match.",
-      msgTermsReq: "You must accept the terms to continue.",
-      msgExists: "An account with this email already exists.",
-      msgGeneric: "Could not create the account. Please try again.",
-      msgNetwork: "Could not reach the server. Please try again.",
-      msgSuccess: "Account created successfully.",
-      msgVerify: "Check your inbox to verify your email.",
-    },
-    ar: {
-      brandTitle: "ابدأ تدقيق جودة المقررات اليوم.",
-      brandSub:
-        "أنشئ حساباً مجانياً كأستاذ أو كطالب واحصل على لوحة التحكم في أقل من دقيقة.",
-      b1: "خرائط حرارية للعبء وإنذارات مبكرة",
-      b2: "مواءمة مخرجات التعلّم وتحليل الامتحانات",
-      b3: "مخطط الدراسة والدرجات والإنجازات",
-      brandFoot: "منصة الحوكمة الأكاديمية",
-      back: "العودة للرئيسية",
-      title: "أنشئ حسابك",
-      sub: "انضم إلى Smart QA للبدء.",
-      roleLabel: "أنا",
-      roleStudent: "طالب",
-      roleProfessor: "أستاذ",
-      name: "الاسم الكامل",
-      namePh: "اسمك الكامل",
-      email: "البريد الإلكتروني",
-      emailPh: "name@university.edu",
-      department: "القسم",
-      departmentPh: "مثال: علوم الحاسوب",
-      universityId: "الرقم الجامعي",
-      universityIdPh: "مثال: 20231234",
-      inviteCode: "رمز دعوة الأستاذ",
-      inviteCodePh: "مثال: PROF-2026",
-      password: "كلمة المرور",
-      passwordPh: "10 أحرف على الأقل وتشمل حروفاً وأرقاماً",
-      confirm: "تأكيد كلمة المرور",
-      confirmPh: "أعد إدخال كلمة المرور",
-      showPw: "إظهار كلمة المرور",
-      hidePw: "إخفاء كلمة المرور",
-      toggleTheme: "تبديل المظهر",
-      terms: "أوافق على شروط الخدمة وسياسة الخصوصية",
-      submit: "إنشاء الحساب",
-      haveAccount: "لديك حساب بالفعل؟",
-      login: "تسجيل الدخول",
-      msgNameReq: "يرجى إدخال الاسم الكامل.",
-      msgEmailReq: "يرجى إدخال البريد الإلكتروني.",
-      msgEmailBad: "يرجى إدخال بريد إلكتروني صحيح.",
-      msgIdReq: "يرجى إدخال الرقم الجامعي.",
-      msgPwReq: "يرجى إدخال كلمة المرور.",
-      msgPwWeak:
-        "يجب أن تتكون كلمة المرور من 10 أحرف على الأقل وتحتوي على حروف وأرقام.",
-      msgConfirmReq: "يرجى تأكيد كلمة المرور.",
-      msgConfirmBad: "كلمتا المرور غير متطابقتين.",
-      msgTermsReq: "يجب الموافقة على الشروط للمتابعة.",
-      msgExists: "يوجد حساب مسجّل بهذا البريد الإلكتروني.",
-      msgGeneric: "تعذّر إنشاء الحساب. حاول مرة أخرى.",
-      msgNetwork: "تعذّر الاتصال بالخادم. حاول مرة أخرى.",
-      msgSuccess: "تم إنشاء الحساب بنجاح.",
-      msgVerify: "تفقّد بريدك الإلكتروني لتوثيق الحساب.",
-    },
-  };
-
   var EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+  var i18n = null;
   var currentLang = "en";
 
   function $(id) {
     return document.getElementById(id);
   }
-  function t(key) {
-    return (I18N[currentLang] && I18N[currentLang][key]) || I18N.en[key] || key;
+
+  function t(key, params) {
+    if (!i18n || typeof i18n.t !== "function") return key;
+    return i18n.t(key, params);
+  }
+
+  function policyParams() {
+    return {
+      min: PASSWORD_POLICY.minLength,
+      maxBytes: PASSWORD_POLICY.maxBytes || 72,
+    };
   }
 
   var read = window.qaStore.read;
   var write = window.qaStore.write;
   var remove = window.qaStore.remove;
+
+  function val(id) {
+    var el = $(id);
+    return el ? el.value : "";
+  }
 
   function notify(msg) {
     if (typeof window.toast === "function") return window.toast(msg);
@@ -182,84 +111,6 @@
     });
   }
 
-  function syncAriaLabels() {
-    var togglePw = $("togglePw");
-    var pw = $("password");
-    if (togglePw && pw) {
-      togglePw.setAttribute(
-        "aria-label",
-        pw.type === "password" ? t("showPw") : t("hidePw"),
-      );
-    }
-    var themeBtn = $("theme");
-    if (themeBtn) {
-      themeBtn.setAttribute("aria-label", t("toggleTheme"));
-    }
-  }
-
-  function applyLang(lang) {
-    currentLang = I18N[lang] ? lang : "en";
-    document.documentElement.lang = currentLang;
-    document.documentElement.dir = currentLang === "ar" ? "rtl" : "ltr";
-
-    var nodes = document.querySelectorAll("[data-i18n]");
-    for (var i = 0; i < nodes.length; i++) {
-      var key = nodes[i].getAttribute("data-i18n");
-      if (I18N[currentLang][key] !== undefined)
-        nodes[i].textContent = I18N[currentLang][key];
-    }
-
-    var placeholders = document.querySelectorAll("[data-i18n-placeholder]");
-    for (var j = 0; j < placeholders.length; j++) {
-      var phKey = placeholders[j].getAttribute("data-i18n-placeholder");
-      if (I18N[currentLang][phKey] !== undefined)
-        placeholders[j].setAttribute("placeholder", I18N[currentLang][phKey]);
-    }
-
-    var langTxt = $("langTxt");
-    if (langTxt)
-      langTxt.textContent =
-        currentLang === "ar" ? "English / LTR" : "العربية / RTL";
-
-    document.title =
-      currentLang === "ar"
-        ? "Smart QA — إنشاء حساب"
-        : "Smart QA — Create account";
-
-    syncAriaLabels();
-    revalidateVisible();
-  }
-
-  function initLang() {
-    applyLang(read(CONFIG.langKey) === "ar" ? "ar" : "en");
-    var btn = $("lang");
-    if (!btn) return;
-    btn.addEventListener("click", function () {
-      var next = currentLang === "ar" ? "en" : "ar";
-      write(CONFIG.langKey, next);
-      applyLang(next);
-    });
-  }
-
-  function getRole() {
-    var checked = document.querySelector('input[name="role"]:checked');
-    return checked ? checked.value : "student";
-  }
-
-  function setRole(role) {
-    var radio = document.querySelector(
-      'input[name="role"][value="' + role + '"]',
-    );
-    if (radio) radio.checked = true;
-  }
-
-  function initRoleFromUrl() {
-    try {
-      var role = new URLSearchParams(window.location.search).get("role");
-      if (role === "professor" || role === "student") setRole(role);
-    } catch (e) {}
-  }
-
   function setFieldError(id, msg) {
     var el = $(id);
     if (!el) return;
@@ -285,16 +136,136 @@
     }
   }
 
+  function initInviteRequest() {
+    var btn = $("sendInviteBtn");
+    if (!btn) return;
+    btn.addEventListener("click", function () {
+      var email = val("email").trim();
+      if (!EMAIL_RE.test(email)) {
+        setFieldError("emailErr", t("register.msgEmailBad"));
+        return;
+      }
+      btn.disabled = true;
+      fetch(CONFIG.inviteEndpoint, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        credentials: "same-origin",
+        body: JSON.stringify({ email: email }),
+      })
+        .then(function () {
+          notify(t("register.msgInviteSent"));
+        })
+        .catch(function () {
+          notify(t("common.networkError"));
+        })
+        .then(function () {
+          btn.disabled = false;
+        });
+    });
+  }
+
+  function syncAriaLabels() {
+    var togglePw = $("togglePw");
+    var pw = $("password");
+    if (togglePw && pw) {
+      togglePw.setAttribute(
+        "aria-label",
+        pw.type === "password" ? t("register.showPw") : t("register.hidePw"),
+      );
+    }
+    var themeBtn = $("theme");
+    if (themeBtn) {
+      themeBtn.setAttribute("aria-label", t("common.toggleTheme"));
+    }
+  }
+
+  function resolveLocaleKey(rawKey) {
+    if (!rawKey) return "";
+    return rawKey.indexOf(".") === -1 ? "register." + rawKey : rawKey;
+  }
+
+  function applyLang(lang) {
+    currentLang = lang === "ar" ? "ar" : "en";
+    document.documentElement.lang = currentLang;
+    document.documentElement.dir = currentLang === "ar" ? "rtl" : "ltr";
+
+    var nodes = document.querySelectorAll("[data-i18n]");
+    for (var i = 0; i < nodes.length; i++) {
+      var key = resolveLocaleKey(nodes[i].getAttribute("data-i18n"));
+      var translated = t(key);
+      if (translated !== key) {
+        nodes[i].textContent = translated;
+      }
+    }
+
+    var placeholders = document.querySelectorAll("[data-i18n-placeholder]");
+    for (var j = 0; j < placeholders.length; j++) {
+      var phKey = resolveLocaleKey(
+        placeholders[j].getAttribute("data-i18n-placeholder"),
+      );
+      var needsPolicy =
+        phKey === "register.passwordPh" || phKey === "register.msgPwWeak";
+      var phText = t(phKey, needsPolicy ? policyParams() : undefined);
+      if (phText !== phKey) {
+        placeholders[j].setAttribute("placeholder", phText);
+      }
+    }
+
+    var langTxt = $("langTxt");
+    if (langTxt) {
+      langTxt.textContent =
+        currentLang === "ar"
+          ? t("common.toEnglishLtr")
+          : t("common.toArabicRtl");
+    }
+
+    document.title = t("register.pageTitle");
+
+    syncAriaLabels();
+    revalidateVisible();
+  }
+
+  async function initLang() {
+    var saved = read(CONFIG.langKey) === "ar" ? "ar" : "en";
+    i18n = await window.qaI18n.init(saved);
+    applyLang(saved);
+
+    var btn = $("lang");
+    if (!btn) return;
+    btn.addEventListener("click", async function () {
+      var next = currentLang === "ar" ? "en" : "ar";
+      write(CONFIG.langKey, next);
+      if (i18n && typeof i18n.setLang === "function") {
+        await i18n.setLang(next);
+      }
+      applyLang(next);
+    });
+  }
+
+  function getRole() {
+    var checked = document.querySelector('input[name="role"]:checked');
+    return checked ? checked.value : "student";
+  }
+
+  function setRole(role) {
+    var radio = document.querySelector(
+      'input[name="role"][value="' + role + '"]',
+    );
+    if (radio) radio.checked = true;
+  }
+
+  function initRoleFromUrl() {
+    try {
+      var role = new URLSearchParams(window.location.search).get("role");
+      if (role === "professor" || role === "student") setRole(role);
+    } catch (e) {}
+  }
+
   function setLoading(loading) {
     var btn = $("submitBtn");
     var spin = $("submitSpin");
     if (btn) btn.disabled = loading;
     if (spin) spin.classList.toggle("hidden", !loading);
-  }
-
-  function val(id) {
-    var el = $(id);
-    return el ? el.value : "";
   }
 
   function initPasswordToggle() {
@@ -308,22 +279,19 @@
       input.type = show ? "text" : "password";
       if (confirm) confirm.type = show ? "text" : "password";
       if (ic) ic.textContent = show ? "visibility_off" : "visibility";
-      btn.setAttribute("aria-label", show ? t("hidePw") : t("showPw"));
+      btn.setAttribute(
+        "aria-label",
+        show ? t("register.hidePw") : t("register.showPw"),
+      );
     });
   }
-
-  var strongEnough = function (pw) {
-    return (
-      pw.length >= CONFIG.minPassword && /[A-Za-z]/.test(pw) && /\d/.test(pw)
-    );
-  };
 
   function passwordScore(pw) {
     var score = 0;
     if (strongEnough(pw)) score++;
-    if (pw.length >= 12) score++;
+    if (pw.length >= PASSWORD_POLICY.minLength + 2) score++;
     if (/[a-z]/.test(pw) && /[A-Z]/.test(pw)) score++;
-    if (/\d/.test(pw)) score++;
+    if (PASSWORD_POLICY.hasDigit.test(pw)) score++;
     if (/[^A-Za-z0-9]/.test(pw)) score++;
     return Math.min(score, 4);
   }
@@ -344,30 +312,30 @@
 
   var RULES = {
     name: function () {
-      return val("name").trim() ? "" : t("msgNameReq");
+      return val("name").trim() ? "" : t("register.msgNameReq");
     },
     email: function () {
       var v = val("email").trim();
-      if (!v) return t("msgEmailReq");
-      return EMAIL_RE.test(v) ? "" : t("msgEmailBad");
+      if (!v) return t("register.msgEmailReq");
+      return EMAIL_RE.test(v) ? "" : t("register.msgEmailBad");
     },
     universityId: function () {
       if (getRole() !== "student") return "";
-      return val("universityId").trim() ? "" : t("msgIdReq");
+      return val("universityId").trim() ? "" : t("register.msgIdReq");
     },
     password: function () {
       var v = val("password");
-      if (!v) return t("msgPwReq");
-      return strongEnough(v) ? "" : t("msgPwWeak");
+      if (!v) return t("register.msgPwReq");
+      return strongEnough(v) ? "" : t("register.msgPwWeak", policyParams());
     },
     confirm: function () {
       var v = val("confirm");
-      if (!v) return t("msgConfirmReq");
-      return v === val("password") ? "" : t("msgConfirmBad");
+      if (!v) return t("register.msgConfirmReq");
+      return v === val("password") ? "" : t("register.msgConfirmBad");
     },
     terms: function () {
       var el = $("terms");
-      return el && el.checked ? "" : t("msgTermsReq");
+      return el && el.checked ? "" : t("register.msgTermsReq");
     },
   };
 
@@ -410,9 +378,7 @@
   }
 
   function saveSession(data) {
-    remove(CONFIG.tokenKey, sessionStorage);
     remove(CONFIG.userKey, sessionStorage);
-    if (data && data.token) write(CONFIG.tokenKey, data.token);
     if (data && data.user) write(CONFIG.userKey, JSON.stringify(data.user));
   }
 
@@ -479,24 +445,27 @@
         .then(function (r) {
           if (!r.ok) {
             var serverMsg = r.data && (r.data.message || r.data.error);
-            if (r.status === 409) setFormError(serverMsg || t("msgExists"));
-            else if (r.status === 400 || r.status === 422)
-              setFormError(serverMsg || t("msgGeneric"));
-            else setFormError(serverMsg || t("msgNetwork"));
+            if (r.status === 409) {
+              setFormError(serverMsg || t("register.msgExists"));
+            } else if (r.status === 400 || r.status === 422) {
+              setFormError(serverMsg || t("register.msgGeneric"));
+            } else {
+              setFormError(serverMsg || t("common.networkError"));
+            }
             setLoading(false);
             return;
           }
 
-          var needsVerify = !(
-            r.data &&
-            r.data.user &&
-            r.data.user.emailVerified
+          var resData = r.data || {};
+          var user = resData.user || null;
+          var needsVerify = !(user && user.emailVerified);
+          notify(
+            t("register.msgSuccess") +
+              (needsVerify ? " " + t("register.msgVerify") : ""),
           );
-          notify(t("msgSuccess") + (needsVerify ? " " + t("msgVerify") : ""));
 
-          if (r.data && r.data.user) {
-            saveSession(r.data);
-            var user = r.data.user || {};
+          if (user) {
+            saveSession(resData);
             setTimeout(function () {
               goToDashboard(user.role || role);
             }, 2200);
@@ -507,7 +476,7 @@
           }
         })
         .catch(function () {
-          setFormError(t("msgNetwork"));
+          setFormError(t("common.networkError"));
           setLoading(false);
         });
     });
@@ -528,10 +497,11 @@
 
     ["name", "email", "password", "confirm"].forEach(function (key) {
       var input = $(key);
-      if (input)
+      if (input) {
         input.addEventListener("blur", function () {
           if (input.value) validateField(key);
         });
+      }
     });
 
     var radios = document.querySelectorAll('input[name="role"]');
@@ -545,7 +515,6 @@
 
   function clearSession() {
     [localStorage, sessionStorage].forEach(function (area) {
-      remove(CONFIG.tokenKey, area);
       remove(CONFIG.userKey, area);
     });
   }
@@ -571,11 +540,12 @@
       .catch(function () {});
   }
 
-  document.addEventListener("DOMContentLoaded", function () {
+  document.addEventListener("DOMContentLoaded", async function () {
     initTheme();
     initRoleFromUrl();
-    initLang();
+    await initLang();
     initPasswordToggle();
+    initInviteRequest();
     initForm();
     syncInvite();
     updateStrength();

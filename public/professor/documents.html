@@ -9,7 +9,7 @@
     <title>Smart QA — Course Documents</title>
 
     <link
-      href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@600;700&family=Inter:wght@400;500;600&family=Cairo:wght@400;600;700&display=swap"
+      href="https://fonts.googleapis.com/css2?family=Manrope:wght@600;700;800&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&display=swap"
       rel="stylesheet"
     />
     <link
@@ -42,10 +42,8 @@
             class="flex flex-col lg:flex-row lg:items-center justify-between gap-4 bg-card p-6 rounded-xl"
           >
             <div>
-              <h1 class="text-3xl font-bold text-pri" data-i18n="docsTitle">
-                Course Documents
-              </h1>
-              <p id="meta" class="text-sm text-onv mt-1" data-i18n="docsSub">
+              <h1 class="text-3xl font-bold text-pri">Course Documents</h1>
+              <p id="meta" class="text-sm text-onv mt-1">
                 Upload syllabi, lectures, exams and assignments for automated
                 quality analysis.
               </p>
@@ -56,14 +54,14 @@
                 class="inline-flex items-center gap-1 px-4 py-2 rounded-lg bg-high text-pri text-sm font-semibold hover:opacity-80"
               >
                 <span class="material-symbols-outlined">auto_awesome</span
-                ><span data-i18n="analyzeAll">Analyze Pending</span>
+                ><span>Analyze Pending</span>
               </button>
               <button
                 id="uploadBtn"
                 class="inline-flex items-center gap-1 px-4 py-2 rounded-lg bg-pri text-onpri text-sm font-semibold hover:opacity-90"
               >
                 <span class="material-symbols-outlined">upload_file</span
-                ><span data-i18n="upload">Upload Document</span>
+                ><span>Upload Document</span>
               </button>
             </div>
           </section>
@@ -82,7 +80,7 @@
                   <span class="material-symbols-outlined text-sec"
                     >cloud_upload</span
                   >
-                  <span data-i18n="dropTitle">Upload Center</span>
+                  <span>Upload Center</span>
                 </h2>
                 <label
                   id="dropzone"
@@ -94,10 +92,10 @@
                     style="font-size: 40px"
                     >upload_file</span
                   >
-                  <span class="font-semibold text-pri" data-i18n="dropMain"
+                  <span class="font-semibold text-pri"
                     >Drag &amp; drop files here, or click to browse</span
                   >
-                  <span class="text-xs text-onv" data-i18n="dropHint"
+                  <span class="text-xs text-onv"
                     >PDF, DOCX, PPTX — up to 20 MB each</span
                   >
                   <input
@@ -159,7 +157,7 @@
                     <span class="material-symbols-outlined text-sec"
                       >folder_open</span
                     >
-                    <span data-i18n="library">Document Library</span>
+                    <span>Document Library</span>
                   </h2>
                   <div class="flex flex-wrap gap-2">
                     <input
@@ -218,7 +216,7 @@
                   <span class="material-symbols-outlined text-sec"
                     >description</span
                   >
-                  <span data-i18n="details">Document Details</span>
+                  <span>Document Details</span>
                 </h3>
                 <div id="docDetails" class="flex flex-col gap-3 text-sm">
                   <p class="text-onv text-sm">
@@ -232,7 +230,7 @@
                   <span class="material-symbols-outlined text-sec"
                     >donut_small</span
                   >
-                  <span data-i18n="coverage">Coverage by Type</span>
+                  <span>Coverage by Type</span>
                 </h3>
                 <div id="typeBreakdown" class="flex flex-col gap-2"></div>
               </div>
@@ -242,7 +240,7 @@
                   <span class="material-symbols-outlined text-err"
                     >crisis_alert</span
                   >
-                  <span data-i18n="issues">Document Issues</span>
+                  <span>Document Issues</span>
                 </h3>
                 <div id="docIssues" class="flex flex-col gap-2"></div>
               </div>

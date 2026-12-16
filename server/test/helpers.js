@@ -1,6 +1,21 @@
 // Smart QA - server/test/helpers.js
 // Shared helpers for the API tests (they talk to a running server).
+const path = require('path');
+require('dotenv').config({ path: path.join(__dirname, '..', '.env') });
+
 const BASE = process.env.TEST_BASE_URL || 'http://localhost:3000';
+const OFFICIAL_EMAIL_DOMAIN = process.env.OFFICIAL_EMAIL_DOMAIN || 'gmail.com';
+const TEST_EMAIL_DOMAIN = process.env.TEST_EMAIL_DOMAIN || 'smartqa.test';
+
+function testEmail(prefix = 'user') {
+    const clean = String(prefix || 'user')
+        .trim()
+        .toLowerCase()
+        .replace(/[^a-z0-9._+-]/g, '');
+    const localPart = clean || 'user';
+    const address = localPart.includes('@') ? localPart.split('@')[0] : localPart;
+    return `${address}@${TEST_EMAIL_DOMAIN}`;
+}
 
 async function serverUp() {
     try {
@@ -20,7 +35,7 @@ async function needServer(t) {
 
 // Sends one request and returns { status, data, text, headers, cookie }.
 // cookie = the new "qa_session=..." value if the server set one, otherwise null.
-async function call(method, path, opts) {
+async function call(method, pathName, opts) {
     opts = opts || {};
     const headers = {};
     if (opts.cookie) headers.Cookie = opts.cookie;
@@ -31,7 +46,7 @@ async function call(method, path, opts) {
     }
     Object.assign(headers, opts.headers || {});
 
-    const res = await fetch(BASE + path, { method: method, headers: headers, body: body });
+    const res = await fetch(BASE + pathName, { method: method, headers: headers, body: body });
     const text = await res.text();
     let data = null;
     try {
@@ -40,21 +55,38 @@ async function call(method, path, opts) {
         data = text;
     }
     if (res.status === 429) {
-        throw new Error('Rate limited (429) on ' + method + ' ' + path + '. Wait 15 minutes or restart the server.');
+        throw new Error('Rate limited (429) on ' + method + ' ' + pathName + '. Wait 15 minutes or restart the server.');
     }
 
     const setCookies = res.headers.getSetCookie ? res.headers.getSetCookie() : [];
     const raw = setCookies.find((c) => c.indexOf('qa_session=') === 0);
     const value = raw ? raw.split(';')[0] : null;
-    return { status: res.status, data: data, text: text, headers: res.headers, cookie: value && value !== 'qa_session=' ? value : null };
+    return {
+        status: res.status,
+        data: data,
+        text: text,
+        headers: res.headers,
+        cookie: value && value !== 'qa_session=' ? value : null,
+    };
 }
 
 async function login(email, password) {
-    const r = await call('POST', '/api/auth/login', { body: { email: email, password: password || 'Password123', remember: false } });
+    const r = await call('POST', '/api/auth/login', {
+        body: { email: email, password: password || 'Password123', remember: false },
+    });
     if (r.status !== 200 || !r.cookie) {
         throw new Error('Login failed for ' + email + ' (status ' + r.status + '). Did you run "npm run seed"?');
     }
     return r.cookie;
 }
 
-module.exports = { BASE, serverUp, needServer, call, login };
+module.exports = {
+    BASE,
+    OFFICIAL_EMAIL_DOMAIN,
+    TEST_EMAIL_DOMAIN,
+    testEmail,
+    serverUp,
+    needServer,
+    call,
+    login,
+};

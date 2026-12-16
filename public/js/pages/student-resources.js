@@ -25,7 +25,7 @@
 
   var CONFIG = {
     base: "/api/student/resources",
-    tokenKey: "qa-token",
+    langKey: "qa-lang",
     viewKey: "qa-resources-view",
     stateKey: "qa-resources-state",
     recentMax: 5,
@@ -33,17 +33,34 @@
   };
 
   var TYPES = {
-    slides: { label: "Slides", icon: "co_present", color: "sec" },
-    video: { label: "Video", icon: "play_circle", color: "err" },
-    document: { label: "Document", icon: "description", color: "emerald-500" },
-    link: { label: "Link", icon: "link", color: "violet-500" },
+    slides: {
+      labelKey: "resources.typeSlides",
+      icon: "co_present",
+      color: "sec",
+    },
+    video: {
+      labelKey: "resources.typeVideo",
+      icon: "play_circle",
+      color: "err",
+    },
+    document: {
+      labelKey: "resources.typeDocument",
+      icon: "description",
+      color: "emerald-500",
+    },
+    link: {
+      labelKey: "resources.typeLink",
+      icon: "link",
+      color: "violet-500",
+    },
     exam: {
-      label: "Past Exam",
+      labelKey: "resources.typeExam",
       icon: "assignment_turned_in",
       color: "amber-400",
     },
   };
 
+  var i18n = null;
   var state = {
     data: null,
     course: "all",
@@ -60,18 +77,17 @@
   var esc = window.qa.esc;
   var notify = window.qa.notify;
   var kpi = window.qa.kpi;
+  var readStore = window.qaStore.read;
+  var writeStore = window.qaStore.write;
 
-  function readStore(key) {
-    try {
-      return localStorage.getItem(key) || sessionStorage.getItem(key);
-    } catch (e) {
-      return null;
-    }
+  function t(key, params) {
+    if (!i18n || typeof i18n.t !== "function") return key;
+    return i18n.t(key, params);
   }
-  function writeStore(key, value) {
-    try {
-      localStorage.setItem(key, value);
-    } catch (e) {}
+
+  function typeLabel(typeKey) {
+    var spec = TYPES[typeKey] || TYPES.document;
+    return t(spec.labelKey);
   }
 
   function formatDate(d) {
@@ -98,6 +114,7 @@
       };
     } catch (e) {}
   }
+
   function saveLocal() {
     writeStore(CONFIG.stateKey, JSON.stringify(state.local));
   }
@@ -105,6 +122,7 @@
   function isSaved(r) {
     return state.demo ? !!state.local.saved[r.id] : !!r.saved;
   }
+
   function isDone(r) {
     return state.demo ? !!state.local.done[r.id] : !!r.completed;
   }
@@ -286,7 +304,7 @@
       .catch(function (err) {
         if (err && err.message === "unauthorized") throw err;
         if (!CONFIG.useSampleOnError) throw err;
-        if (!state.demo) notify("Demo mode: server not reachable.");
+        if (!state.demo) notify(t("resources.demoMode"));
         state.demo = true;
         return normalize(sampleData());
       });
@@ -313,8 +331,9 @@
         (r.title + " " + r.description + " " + r.course)
           .toLowerCase()
           .indexOf(q) < 0
-      )
+      ) {
         return false;
+      }
       return true;
     });
     list.sort(function (a, b) {
@@ -335,17 +354,22 @@
 
   function meta(r) {
     var parts = [];
-    if (r.week) parts.push("Week " + r.week);
-    if (r.duration) parts.push(r.duration + " min");
+    if (r.week) parts.push(t("resources.metaWeek", { week: r.week }));
+    if (r.duration)
+      parts.push(t("resources.metaDuration", { min: r.duration }));
     if (r.size) parts.push(r.size);
     return parts.join(" · ");
   }
 
   function renderHeader() {
+    document.title = t("resources.pageTitle");
+
     var sel = $("courseSelect");
     if (sel) {
       sel.innerHTML =
-        '<option value="all">All courses</option>' +
+        '<option value="all">' +
+        esc(t("resources.allCourses")) +
+        "</option>" +
         state.data.courses
           .map(function (c) {
             return (
@@ -353,7 +377,7 @@
               esc(c.code) +
               '"' +
               (c.code === state.course ? " selected" : "") +
-              ">" +
+              " data-user>" +
               esc(c.code + " — " + c.name) +
               "</option>"
             );
@@ -363,14 +387,13 @@
     var list = state.data.resources.filter(inCourse);
     var done = list.filter(isDone).length;
     var m = $("meta");
-    if (m)
-      m.textContent =
-        list.length +
-        " resources · " +
-        done +
-        " completed · " +
-        list.filter(isSaved).length +
-        " saved";
+    if (m) {
+      m.textContent = t("resources.metaSummary", {
+        total: list.length,
+        done: done,
+        saved: list.filter(isSaved).length,
+      });
+    }
   }
 
   function renderKpis() {
@@ -383,34 +406,40 @@
     var fresh = list.filter(function (r) {
       return new Date(r.addedAt) >= week;
     }).length;
+    var cCount = state.data.courses.length;
 
     el.innerHTML =
       kpi(
         "library_books",
-        "Resources",
+        t("resources.kpiResourcesTitle"),
         list.length,
-        state.data.courses.length + " courses",
+        t(
+          cCount === 1
+            ? "resources.kpiResourcesSubSingular"
+            : "resources.kpiResourcesSubPlural",
+          { count: cCount },
+        ),
         "",
       ) +
       kpi(
         "task_alt",
-        "Completed",
+        t("resources.kpiDoneTitle"),
         pct + "%",
-        done + " of " + list.length,
+        t("resources.kpiDoneSub", { done: done, total: list.length }),
         pct >= 70 ? "good" : "",
       ) +
       kpi(
         "bookmark",
-        "Saved",
+        t("resources.kpiSavedTitle"),
         list.filter(isSaved).length,
-        "For quick access",
+        t("resources.kpiSavedSub"),
         "",
       ) +
       kpi(
         "fiber_new",
-        "New this week",
+        t("resources.kpiNewTitle"),
         fresh,
-        "Added in the last 7 days",
+        t("resources.kpiNewSub"),
         fresh ? "good" : "",
       );
   }
@@ -419,11 +448,13 @@
     var el = $("typeTabs");
     if (!el) return;
     var base = state.data.resources.filter(inCourse);
-    var tabs = [{ key: "all", label: "All", count: base.length }].concat(
+    var tabs = [
+      { key: "all", label: t("resources.tabAll"), count: base.length },
+    ].concat(
       Object.keys(TYPES).map(function (k) {
         return {
           key: k,
-          label: TYPES[k].label,
+          label: typeLabel(k),
           count: base.filter(function (r) {
             return r.type === k;
           }).length,
@@ -431,17 +462,17 @@
       }),
     );
     el.innerHTML = tabs
-      .map(function (t) {
-        var on = state.tab === t.key;
+      .map(function (tabItem) {
+        var on = state.tab === tabItem.key;
         return (
-          '<button data-tab="' +
-          t.key +
+          '<button type="button" data-tab="' +
+          tabItem.key +
           '" class="px-3 py-1.5 rounded-lg text-sm font-semibold ' +
           (on ? "bg-pri text-onpri" : "bg-low text-onv hover:bg-high") +
           '">' +
-          esc(t.label) +
+          esc(tabItem.label) +
           ' <span class="text-[11px] opacity-75">' +
-          t.count +
+          tabItem.count +
           "</span></button>"
         );
       })
@@ -450,15 +481,21 @@
 
   function applyView() {
     var el = $("resList");
-    if (el)
+    if (el) {
       el.className =
         state.view === "list"
           ? "grid grid-cols-1 gap-3"
           : "grid grid-cols-1 md:grid-cols-2 gap-3";
+    }
     var ic = $("viewIc");
     if (ic) ic.textContent = state.view === "list" ? "grid_view" : "view_list";
     var tx = $("viewTxt");
-    if (tx) tx.textContent = state.view === "list" ? "Grid View" : "List View";
+    if (tx) {
+      tx.textContent =
+        state.view === "list"
+          ? t("resources.viewGrid")
+          : t("resources.viewList");
+    }
   }
 
   function renderList() {
@@ -469,28 +506,30 @@
 
     if (!list.length) {
       el.innerHTML =
-        '<div class="col-span-full p-8 text-center text-onv text-sm">No resources match your filters.</div>';
+        '<div class="col-span-full p-8 text-center text-onv text-sm">' +
+        esc(t("resources.noMatchingResources")) +
+        "</div>";
     } else {
       el.innerHTML = list
         .map(function (r) {
-          var t = TYPES[r.type];
+          var spec = TYPES[r.type] || TYPES.document;
+          var label = typeLabel(r.type);
           var saved = isSaved(r),
             done = isDone(r);
           return (
             '<article class="p-4 rounded-xl bg-low flex flex-col gap-3">' +
             '<div class="flex items-start gap-3"><span class="w-11 h-11 rounded-xl bg-high flex items-center justify-center shrink-0 text-' +
-            t.color +
+            spec.color +
             '"><span class="material-symbols-outlined">' +
-            t.icon +
+            spec.icon +
             "</span></span>" +
             '<div class="min-w-0 flex-1"><div class="text-[11px] font-semibold text-onv">' +
             esc(r.course) +
             " · " +
-            esc(t.label) +
-            "</div>" +
-            '<h3 class="font-semibold text-pri truncate" title="' +
+            esc(label) +
+            '</div><h3 class="font-semibold text-pri truncate" title="' +
             esc(r.title) +
-            '">' +
+            '" data-user>' +
             esc(r.title) +
             "</h3>" +
             (meta(r)
@@ -498,78 +537,96 @@
               : "") +
             "</div>" +
             (done
-              ? '<span class="px-2 py-0.5 rounded-md text-[11px] font-semibold bg-emerald-100 text-emerald-900">Done</span>'
+              ? '<span class="px-2 py-0.5 rounded-md text-[11px] font-semibold bg-emerald-100 text-emerald-900">' +
+                esc(t("resources.badgeDone")) +
+                "</span>"
               : "") +
             "</div>" +
             (r.description
-              ? '<p class="text-xs text-onv">' + esc(r.description) + "</p>"
+              ? '<p class="text-xs text-onv" data-user>' +
+                esc(r.description) +
+                "</p>"
               : "") +
             '<div class="flex items-center justify-between gap-2"><span class="text-[11px] text-onv inline-flex items-center gap-1"><span class="material-symbols-outlined" style="font-size:16px">visibility</span>' +
             r.views +
             (r.addedAt ? " · " + formatDate(r.addedAt) : "") +
-            "</span>" +
-            '<div class="flex gap-1">' +
-            '<button data-done="' +
+            '</span><div class="flex gap-1">' +
+            '<button type="button" data-done="' +
             esc(r.id) +
             '" class="p-1.5 rounded-lg hover:bg-high ' +
             (done ? "text-emerald-600" : "") +
             '" title="' +
-            (done ? "Mark as not done" : "Mark as done") +
-            '" aria-label="Toggle done"><span class="material-symbols-outlined">' +
+            esc(
+              done
+                ? t("resources.markNotDoneTitle")
+                : t("resources.markDoneTitle"),
+            ) +
+            '" aria-label="' +
+            esc(t("resources.toggleDoneAria")) +
+            '"><span class="material-symbols-outlined">' +
             (done ? "check_circle" : "radio_button_unchecked") +
             "</span></button>" +
-            '<button data-save="' +
+            '<button type="button" data-save="' +
             esc(r.id) +
             '" class="p-1.5 rounded-lg hover:bg-high ' +
             (saved ? "text-sec" : "") +
             '" title="' +
-            (saved ? "Remove from saved" : "Save") +
-            '" aria-label="Toggle saved"><span class="material-symbols-outlined">' +
+            esc(
+              saved
+                ? t("resources.removeSavedTitle")
+                : t("resources.saveTitle"),
+            ) +
+            '" aria-label="' +
+            esc(t("resources.toggleSavedAria")) +
+            '"><span class="material-symbols-outlined">' +
             (saved ? "bookmark_added" : "bookmark") +
             "</span></button>" +
-            '<button data-open="' +
+            '<button type="button" data-open="' +
             esc(r.id) +
             '" class="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-pri text-onpri text-sm font-semibold hover:opacity-90"><span class="material-symbols-outlined" style="font-size:18px">' +
             (r.type === "video" ? "play_arrow" : "open_in_new") +
-            "</span>Open</button>" +
-            "</div></div></article>"
+            "</span>" +
+            esc(
+              r.type === "video"
+                ? t("resources.openPlayBtn")
+                : t("resources.openLinkBtn"),
+            ) +
+            "</button></div></div></article>"
           );
         })
         .join("");
     }
     var foot = $("tfoot");
-    if (foot)
-      foot.textContent =
-        "Showing " +
-        list.length +
-        " of " +
-        state.data.resources.filter(inCourse).length +
-        " resources";
+    if (foot) {
+      foot.textContent = t("resources.showingResources", {
+        shown: list.length,
+        total: state.data.resources.filter(inCourse).length,
+      });
+    }
     var sub = $("librarySub");
-    if (sub)
+    if (sub) {
       sub.textContent =
         state.course === "all"
-          ? "Materials from all your courses"
-          : "Materials for " + state.course;
+          ? t("resources.subAllCourses")
+          : t("resources.subForCourse", { course: state.course });
+    }
   }
 
   function miniRow(r, extra) {
-    var t = TYPES[r.type];
+    var spec = TYPES[r.type] || TYPES.document;
     return (
-      '<button data-open="' +
+      '<button type="button" data-open="' +
       esc(r.id) +
       '" class="w-full text-start flex items-center gap-2 p-3 rounded-lg bg-low hover:bg-high text-sm transition-colors">' +
       '<span class="material-symbols-outlined text-' +
-      t.color +
+      spec.color +
       '">' +
-      t.icon +
-      "</span>" +
-      '<span class="flex-1 min-w-0"><span class="block font-semibold text-pri truncate">' +
+      spec.icon +
+      '</span><span class="flex-1 min-w-0"><span class="block font-semibold text-pri truncate" data-user>' +
       esc(r.title) +
-      "</span>" +
-      '<span class="block text-[11px] text-onv">' +
+      '</span><span class="block text-[11px] text-onv">' +
       esc(r.course) +
-      (extra ? " · " + extra : "") +
+      (extra ? " · " + esc(extra) : "") +
       "</span></span></button>"
     );
   }
@@ -583,10 +640,12 @@
     el.innerHTML = list.length
       ? list
           .map(function (r) {
-            return miniRow(r, TYPES[r.type].label);
+            return miniRow(r, typeLabel(r.type));
           })
           .join("")
-      : '<p class="text-sm text-onv">Tap the bookmark on a resource to save it here.</p>';
+      : '<p class="text-sm text-onv">' +
+        esc(t("resources.emptySaved")) +
+        "</p>";
   }
 
   function renderRecent() {
@@ -596,10 +655,12 @@
     el.innerHTML = list.length
       ? list
           .map(function (r) {
-            return miniRow(r, TYPES[r.type].label);
+            return miniRow(r, typeLabel(r.type));
           })
           .join("")
-      : '<p class="text-sm text-onv">Resources you open will appear here.</p>';
+      : '<p class="text-sm text-onv">' +
+        esc(t("resources.emptyRecent")) +
+        "</p>";
   }
 
   function renderReco() {
@@ -622,29 +683,26 @@
       title = pick.title;
       text =
         pick.type === "exam"
-          ? "Practicing with a past exam is one of the fastest ways to find weak topics in " +
-            pick.course +
-            "."
-          : "Newest material you have not finished in " +
-            pick.course +
-            ". A short session today keeps you ahead.";
+          ? t("resources.recoExamText", { course: pick.course })
+          : t("resources.recoMaterialText", { course: pick.course });
     } else {
-      title = "All resources completed";
-      text = "Great work! Check back when your instructors add new material.";
+      title = t("resources.recoAllDoneTitle");
+      text = t("resources.recoAllDoneText");
     }
     el.innerHTML =
-      '<div class="flex justify-between text-[11px]"><span class="px-2 py-0.5 rounded-full bg-white/15 font-semibold">Recommended for you</span>' +
-      '<span class="material-symbols-outlined">auto_awesome</span></div>' +
-      '<div class="text-lg font-semibold">' +
+      '<div class="flex justify-between text-[11px]"><span class="px-2 py-0.5 rounded-full bg-white/15 font-semibold">' +
+      esc(t("resources.recoBadge")) +
+      '</span><span class="material-symbols-outlined">auto_awesome</span></div><div class="text-lg font-semibold" data-user>' +
       esc(title) +
-      "</div>" +
-      '<p class="text-sm text-slate-300">' +
+      '</div><p class="text-sm text-slate-300" data-user>' +
       esc(text) +
       "</p>" +
       (pick
-        ? '<button data-open="' +
+        ? '<button type="button" data-open="' +
           esc(pick.id) +
-          '" class="self-start px-4 py-2 rounded-lg bg-blue-600 hover:bg-blue-500 text-sm font-semibold">Open now</button>'
+          '" class="self-start px-4 py-2 rounded-lg bg-blue-600 hover:bg-blue-500 text-sm font-semibold">' +
+          esc(t("resources.openNowBtn")) +
+          "</button>"
         : "");
   }
 
@@ -664,10 +722,11 @@
         var n = list.filter(function (r) {
           return r.type === k;
         }).length;
+        var label = typeLabel(k);
         return {
           value: n,
           color: TYPES[k].color,
-          title: TYPES[k].label + ": " + n,
+          title: t("resources.donutPointTitle", { label: label, count: n }),
         };
       }),
     );
@@ -684,14 +743,16 @@
                 '<div class="flex items-center justify-between"><span class="flex items-center gap-2"><i class="w-2.5 h-2.5 rounded-sm bg-' +
                 TYPES[k].color +
                 '"></i>' +
-                esc(TYPES[k].label) +
+                esc(typeLabel(k)) +
                 '</span><span class="font-semibold text-pri">' +
                 n +
                 "</span></div>"
               );
             })
             .join("")
-        : '<p class="text-sm text-onv">No resources.</p>';
+        : '<p class="text-sm text-onv">' +
+          esc(t("resources.noResources")) +
+          "</p>";
     }
   }
 
@@ -702,7 +763,8 @@
       return state.course === "all" || c.code === state.course;
     });
     if (!courses.length) {
-      el.innerHTML = '<p class="text-sm text-onv">No courses.</p>';
+      el.innerHTML =
+        '<p class="text-sm text-onv">' + esc(t("resources.noCourses")) + "</p>";
       return;
     }
     el.innerHTML = courses
@@ -718,13 +780,14 @@
           '<div><div class="flex justify-between text-xs font-semibold mb-1"><span class="text-pri">' +
           esc(c.code) +
           '</span><span class="text-onv">' +
-          done +
-          "/" +
-          list.length +
-          " · " +
-          pct +
-          "%</span></div>" +
-          '<div class="h-2 rounded-full bg-high overflow-hidden"><div class="h-full rounded-full ' +
+          esc(
+            t("resources.progressRatio", {
+              done: done,
+              total: list.length,
+              pct: pct,
+            }),
+          ) +
+          '</span></div><div class="h-2 rounded-full bg-high overflow-hidden"><div class="h-full rounded-full ' +
           bar +
           '" style="width:' +
           window.qa.clamp(pct, 0, 100) +
@@ -761,13 +824,15 @@
     post("/" + encodeURIComponent(r.id) + "/view");
 
     if (r.url) window.open(r.url, "_blank", "noopener");
-    else if (state.demo)
-      notify('Demo mode: "' + r.title + '" has no file to open.');
-    else {
+    else if (state.demo) {
+      notify(t("resources.demoNoFileToast", { title: r.title }));
+    } else {
       window.api.student.resourceDownload(r.id, r.title).catch(function (err) {
-        if (err && err.status === 404) notify("This file is not available.");
-        else if (!err || err.message !== "unauthorized")
-          notify("Could not download the file.");
+        if (err && err.status === 404) {
+          notify(t("resources.errFileNotAvailable"));
+        } else if (!err || err.message !== "unauthorized") {
+          notify(t("resources.errDownloadFailed"));
+        }
       });
     }
     renderRecent();
@@ -782,7 +847,7 @@
     state.local.saved[r.id] = next;
     saveLocal();
     post("/" + encodeURIComponent(r.id) + "/save", { saved: next });
-    notify(next ? "Saved." : "Removed from saved.");
+    notify(next ? t("resources.savedToast") : t("resources.unsavedToast"));
     renderHeader();
     renderKpis();
     renderList();
@@ -798,7 +863,9 @@
     state.local.done[r.id] = next;
     saveLocal();
     post("/" + encodeURIComponent(r.id) + "/complete", { completed: next });
-    notify(next ? "Marked as done." : "Marked as not done.");
+    notify(
+      next ? t("resources.markedDoneToast") : t("resources.markedNotDoneToast"),
+    );
     renderHeader();
     renderKpis();
     renderList();
@@ -806,7 +873,12 @@
     renderProgress();
   }
 
-  function init() {
+  async function init() {
+    var savedLang = readStore(CONFIG.langKey) === "ar" ? "ar" : "en";
+    if (window.qaI18n && typeof window.qaI18n.init === "function") {
+      i18n = await window.qaI18n.init(savedLang);
+    }
+
     loadLocal();
     state.view = readStore(CONFIG.viewKey) === "list" ? "list" : "grid";
 
@@ -820,7 +892,7 @@
     });
 
     var tabs = $("typeTabs");
-    if (tabs)
+    if (tabs) {
       tabs.addEventListener("click", function (e) {
         var b = e.target.closest("[data-tab]");
         if (!b) return;
@@ -828,33 +900,46 @@
         renderTabs();
         renderList();
       });
+    }
 
     var sel = $("courseSelect");
-    if (sel)
+    if (sel) {
       sel.addEventListener("change", function () {
         state.course = sel.value;
         state.tab = "all";
         if (state.data) renderAll();
       });
+    }
 
     var search = $("resSearch");
-    if (search)
+    if (search) {
       search.addEventListener("input", function () {
         if (state.data) renderList();
       });
+    }
     var sort = $("sortSelect");
-    if (sort)
+    if (sort) {
       sort.addEventListener("change", function () {
         if (state.data) renderList();
       });
+    }
 
     var toggle = $("viewToggle");
-    if (toggle)
+    if (toggle) {
       toggle.addEventListener("click", function () {
         state.view = state.view === "list" ? "grid" : "list";
         writeStore(CONFIG.viewKey, state.view);
         if (state.data) renderList();
       });
+    }
+
+    window.addEventListener("qa:prefs", async function (e) {
+      var nextLang = e && e.detail && e.detail.lang;
+      if (nextLang && i18n && typeof i18n.setLang === "function") {
+        await i18n.setLang(nextLang);
+        if (state.data) renderAll();
+      }
+    });
 
     load()
       .then(function (d) {

@@ -736,10 +736,16 @@ router.post(
         const joinCode = String((req.body || {}).joinCode || '')
             .trim()
             .toUpperCase();
-        if (!joinCode) return fail(res, 400, 'Please enter the join code.', 'MISSING_JOIN_CODE');
+        if (!joinCode || joinCode === 'NULL') {
+            return fail(res, 400, 'Please enter the join code.', 'MISSING_JOIN_CODE');
+        }
 
         const course = await one(
-            `SELECT c.*, u.name AS professor_name FROM courses c JOIN users u ON u.id = c.professor_id WHERE c.join_code = $1`,
+            `SELECT c.*, u.name AS professor_name
+               FROM courses c
+               JOIN users u ON u.id = c.professor_id
+              WHERE c.join_code = $1
+                AND c.join_code IS NOT NULL`,
             [joinCode],
         );
         if (!course) return fail(res, 404, 'No course found with this join code.', 'JOIN_CODE_NOT_FOUND');

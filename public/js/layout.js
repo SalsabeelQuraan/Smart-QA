@@ -11,7 +11,7 @@
      - Works from /professor/, /student/ and the root folder (link prefixes are computed).
      - Language (qa-lang, EN/AR + RTL) and theme (qa-theme) are shared with every other page
        and synced with /api/auth/preferences when signed in.
-       Translates the shell itself (menus, titles); page content is translated by each page.
+       Translates the shell itself (menus, titles) from /i18n/en.json and /i18n/ar.json.
      - Under 1024px the sidebar becomes a slide-in drawer (RTL aware) with a backdrop.
      - Listens to the "qa:prefs" event sent by settings.js to refresh language / theme live.
      - Does not block unauthenticated users (so demo mode keeps working); call api.guard()
@@ -22,12 +22,16 @@
   "use strict";
 
   var CONFIG = {
-    tokenKey: "qa-token",
     userKey: "qa-user",
     themeKey: "qa-theme",
     langKey: "qa-lang",
     prefsEndpoint: "/api/auth/preferences",
     breakpoint: 1024,
+  };
+
+  var LOCALE_PATHS = {
+    en: "/i18n/en.json",
+    ar: "/i18n/ar.json",
   };
 
   var NAV = {
@@ -112,72 +116,11 @@
     ],
   };
 
-  var I18N = {
-    en: {
-      brand: "Smart QA",
-      professor: "Professor",
-      student: "Student",
-      navDashboard: "Dashboard",
-      navDocuments: "Documents",
-      navLectures: "Lecture Analysis",
-      navExams: "Exam Analysis",
-      navRisk: "Student Risk",
-      navReco: "Recommendations",
-      navReports: "Reports",
-      navCourses: "My Courses",
-      navPlanner: "Study Planner",
-      navCommunity: "Community",
-      navMyExams: "My Exams",
-      navGrades: "My Grades",
-      navResources: "Resources",
-      navAchievements: "Achievements",
-      settings: "Settings",
-      logout: "Log out",
-      home: "Back to home",
-      menu: "Menu",
-      closeMenu: "Close menu",
-      account: "Account",
-      toLang: "العربية / RTL",
-      toTheme: "Toggle theme",
-      guest: "Guest",
-      user: "User",
-      portalProfessor: "Professor Portal",
-      portalStudent: "Student Portal",
-      portalGeneral: "Smart QA",
-    },
-    ar: {
-      brand: "Smart QA",
-      professor: "أستاذ",
-      student: "طالب",
-      navDashboard: "لوحة التحكم",
-      navDocuments: "المستندات",
-      navLectures: "تحليل المحاضرات",
-      navExams: "تحليل الامتحانات",
-      navRisk: "مخاطر الطلاب",
-      navReco: "التوصيات",
-      navReports: "التقارير",
-      navCourses: "مقرراتي",
-      navPlanner: "مخطط الدراسة",
-      navCommunity: "المجتمع",
-      navMyExams: "امتحاناتي",
-      navGrades: "درجاتي",
-      navResources: "المصادر التعليمية",
-      navAchievements: "إنجازاتي",
-      settings: "الإعدادات",
-      logout: "تسجيل الخروج",
-      home: "العودة للرئيسية",
-      menu: "القائمة",
-      closeMenu: "إغلاق القائمة",
-      account: "الحساب",
-      toLang: "English / LTR",
-      toTheme: "تبديل المظهر",
-      guest: "زائر",
-      user: "مستخدم",
-      portalProfessor: "بوابة الأستاذ",
-      portalStudent: "بوابة الطالب",
-      portalGeneral: "Smart QA",
-    },
+  var locales = {
+    en: {},
+    ar: {},
   };
+  var localesPromise = null;
 
   var ctx = {
     role: "student",
@@ -191,11 +134,46 @@
 
   var els = {};
 
+  function resolveLocaleUrl(code) {
+    var rel = LOCALE_PATHS[code].replace(/^\//, "");
+    return rootPrefix() + rel;
+  }
+
+  function loadLocales() {
+    if (localesPromise) return localesPromise;
+    localesPromise = Promise.all(
+      ["en", "ar"].map(function (code) {
+        return fetch(resolveLocaleUrl(code), { cache: "no-store" })
+          .then(function (res) {
+            return res.ok ? res.json() : {};
+          })
+          .then(function (data) {
+            locales[code] = (data && data.layout) || {};
+          })
+          .catch(function () {});
+      }),
+    );
+    return localesPromise;
+  }
+
   function t(key) {
-    return (I18N[ctx.lang] && I18N[ctx.lang][key]) || I18N.en[key] || key;
+    if (window.qaI18n && typeof window.qaI18n.t === "function") {
+      var fromShared = window.qaI18n.t("layout." + key);
+      if (fromShared && fromShared !== "layout." + key) {
+        return fromShared;
+      }
+    }
+    var cur = locales[ctx.lang] || {};
+    var en = locales.en || {};
+    if (Object.prototype.hasOwnProperty.call(cur, key)) return cur[key];
+    if (Object.prototype.hasOwnProperty.call(en, key)) return en[key];
+    return key;
   }
 
   function esc(v) {
+    if (window.qa && typeof window.qa.esc === "function") {
+      return window.qa.esc(v);
+    }
     return String(v == null ? "" : v).replace(/[&<>"']/g, function (c) {
       return {
         "&": "&amp;",
@@ -243,8 +221,7 @@
   }
 
   function syncPrefsToServer(lang, theme) {
-    var token = read(CONFIG.tokenKey) || read(CONFIG.tokenKey, sessionStorage);
-    if (!token && !(ctx.user && ctx.user.email)) return;
+    if (!(ctx.user && ctx.user.email)) return;
     var existing = (ctx.user && ctx.user.preferences) || {};
     var body = {
       language: lang === "ar" ? "ar" : "en",
@@ -258,25 +235,25 @@
           existing.notifications && existing.notifications.deadlines != null
             ? !!existing.notifications.deadlines
             : true,
-        alerts: false,
-        weekly: false,
+        alerts:
+          existing.notifications && existing.notifications.alerts != null
+            ? !!existing.notifications.alerts
+            : false,
+        weekly:
+          existing.notifications && existing.notifications.weekly != null
+            ? !!existing.notifications.weekly
+            : false,
       },
     };
     if (typeof existing.leaderboard === "boolean") {
       body.leaderboard = existing.leaderboard;
     }
-    var headers = {
-      "Content-Type": "application/json",
-      Accept: "application/json",
-    };
-    if (token) headers.Authorization = "Bearer " + token;
 
     if (window.api && typeof window.api.request === "function") {
       window.api
         .request(CONFIG.prefsEndpoint, {
           method: "PUT",
           body: JSON.stringify(body),
-          headers: headers,
         })
         .catch(function () {});
       return;
@@ -284,7 +261,10 @@
 
     fetch(CONFIG.prefsEndpoint, {
       method: "PUT",
-      headers: headers,
+      headers: {
+        "Content-Type": "application/json",
+        Accept: "application/json",
+      },
       credentials: "same-origin",
       body: JSON.stringify(body),
     }).catch(function () {});
@@ -324,7 +304,7 @@
   }
 
   function applyLang(lang) {
-    ctx.lang = I18N[lang] ? lang : "en";
+    ctx.lang = lang === "ar" ? "ar" : "en";
     document.documentElement.lang = ctx.lang;
     document.documentElement.dir = ctx.lang === "ar" ? "rtl" : "ltr";
     render();
@@ -388,6 +368,7 @@
 
     var settingsActive = ctx.page === "settings";
     var u = ctx.user;
+    var hasIdentity = !!(u.name || u.email);
     var name = u.name || u.email || t("guest");
 
     els.sidebar.innerHTML =
@@ -399,7 +380,7 @@
       esc(t("home")) +
       '">' +
       '<span class="material-symbols-outlined text-sec" style="font-size:32px">verified</span>' +
-      "<span class=\"font-bold text-pri text-lg font-['Plus_Jakarta_Sans']\">" +
+      "<span class=\"font-bold text-pri text-lg font-display\">" +
       esc(t("brand")) +
       "</span></a>" +
       '<button type="button" data-close class="lg:hidden p-1.5 rounded-lg hover:bg-high" style="display:none" aria-label="' +
@@ -434,10 +415,14 @@
       '<span class="w-10 h-10 rounded-xl bg-sec text-onpri flex items-center justify-center font-bold shrink-0">' +
       esc(initials(name)) +
       "</span>" +
-      '<div class="min-w-0 flex-1"><div class="text-sm font-semibold text-pri truncate">' +
+      '<div class="min-w-0 flex-1"><div class="text-sm font-semibold text-pri truncate"' +
+      (hasIdentity ? " data-user" : "") +
+      ">" +
       esc(name) +
       "</div>" +
-      '<div class="text-[11px] text-onv truncate">' +
+      '<div class="text-[11px] text-onv truncate"' +
+      (!roleLabel(ctx.role) && u.email ? " data-user" : "") +
+      ">" +
       esc(roleLabel(ctx.role) || u.email || "") +
       "</div></div>" +
       '<button type="button" data-logout class="p-1.5 rounded-lg hover:bg-high text-onv" title="' +
@@ -454,6 +439,7 @@
     var title =
       ctx.page === "settings" ? t("settings") : item ? t(item.key) : t("brand");
     var u = ctx.user;
+    var hasIdentity = !!(u.name || u.email);
     var name = u.name || u.email || t("guest");
 
     els.topbar.innerHTML =
@@ -491,15 +477,21 @@
       '<span class="w-8 h-8 rounded-lg bg-sec text-onpri flex items-center justify-center text-sm font-bold">' +
       esc(initials(name)) +
       "</span>" +
-      '<span class="hidden md:block text-sm font-semibold text-pri max-w-[10rem] truncate">' +
+      '<span class="hidden md:block text-sm font-semibold text-pri max-w-[10rem] truncate"' +
+      (hasIdentity ? " data-user" : "") +
+      ">" +
       esc(name) +
       "</span>" +
       '<span class="material-symbols-outlined text-onv">expand_more</span></button>' +
       '<div id="userMenu" role="menu" class="hidden absolute end-0 mt-2 w-56 bg-card border border-high rounded-xl shadow-lg p-1.5 z-50">' +
-      '<div class="px-3 py-2"><div class="text-sm font-semibold text-pri truncate">' +
+      '<div class="px-3 py-2"><div class="text-sm font-semibold text-pri truncate"' +
+      (hasIdentity ? " data-user" : "") +
+      ">" +
       esc(name) +
       "</div>" +
-      '<div class="text-[11px] text-onv truncate">' +
+      '<div class="text-[11px] text-onv truncate"' +
+      (u.email ? " data-user" : "") +
+      ">" +
       esc(u.email || roleLabel(ctx.role)) +
       "</div></div>" +
       '<div class="h-px bg-high my-1"></div>' +
@@ -618,17 +610,13 @@
     }
     var done = function () {
       [localStorage, sessionStorage].forEach(function (area) {
-        remove(CONFIG.tokenKey, area);
         remove(CONFIG.userKey, area);
       });
       window.location.href = loginHref();
     };
-    var token = read(CONFIG.tokenKey) || read(CONFIG.tokenKey, sessionStorage);
-    var headers = { Accept: "application/json" };
-    if (token) headers.Authorization = "Bearer " + token;
     fetch("/api/auth/logout", {
       method: "POST",
-      headers: headers,
+      headers: { Accept: "application/json" },
       credentials: "same-origin",
     }).then(done, done);
   }
@@ -724,6 +712,18 @@
 
     render();
     applyResponsive();
+
+    var readyPromise =
+      window.qaI18n && typeof window.qaI18n.init === "function"
+        ? window.qaI18n.init(ctx.lang).then(function () {
+            return loadLocales();
+          })
+        : loadLocales();
+
+    readyPromise.then(function () {
+      render();
+      applyResponsive();
+    });
 
     window.addEventListener("resize", applyResponsive);
 

@@ -25,14 +25,21 @@
 
   var CONFIG = {
     endpoint: "/api/student/courses",
-    tokenKey: "qa-token",
     viewKey: "qa-courses-view",
+    langKey: "qa-lang",
     startHour: 8,
     endHour: 17,
     useSampleOnError: !!(window.api && window.api.demoEnabled()),
   };
 
-  var DAYS = ["Sun", "Mon", "Tue", "Wed", "Thu"];
+  var DAY_KEYS = [
+    { key: "courses.daySun", fallback: "Sun" },
+    { key: "courses.dayMon", fallback: "Mon" },
+    { key: "courses.dayTue", fallback: "Tue" },
+    { key: "courses.dayWed", fallback: "Wed" },
+    { key: "courses.dayThu", fallback: "Thu" },
+  ];
+
   var PALETTE = [
     "bg-sec",
     "bg-emerald-500",
@@ -50,6 +57,7 @@
     "text-white",
   ];
 
+  var i18n = null;
   var state = {
     data: null,
     term: "",
@@ -66,18 +74,19 @@
   var esc = window.qa.esc;
   var notify = window.qa.notify;
   var kpi = window.qa.kpi;
+  var read = window.qaStore.read;
+  var write = window.qaStore.write;
 
-  function readStore(key) {
-    try {
-      return localStorage.getItem(key) || sessionStorage.getItem(key);
-    } catch (e) {
-      return null;
-    }
+  function t(key, params) {
+    if (!i18n || typeof i18n.t !== "function") return key;
+    return i18n.t(key, params);
   }
-  function writeStore(key, value) {
-    try {
-      localStorage.setItem(key, value);
-    } catch (e) {}
+
+  function dayLabel(index) {
+    var d = DAY_KEYS[index];
+    if (!d) return "";
+    var val = t(d.key);
+    return val !== d.key ? val : d.fallback;
   }
 
   function mean(a) {
@@ -366,7 +375,7 @@
       .catch(function (err) {
         if (err && err.message === "unauthorized") throw err;
         if (!CONFIG.useSampleOnError) throw err;
-        if (!state.demo) notify("Demo mode: server not reachable.");
+        if (!state.demo) notify(t("courses.demoMode"));
         state.demo = true;
         return normalize(sampleData());
       });
@@ -414,17 +423,19 @@
   }
 
   function renderHeader() {
+    document.title = t("courses.pageTitle");
+
     var sel = $("termSelect");
     if (sel) {
       sel.innerHTML = state.data.terms
-        .map(function (t) {
+        .map(function (termItem) {
           return (
             '<option value="' +
-            esc(t) +
+            esc(termItem) +
             '"' +
-            (t === state.term ? " selected" : "") +
+            (termItem === state.term ? " selected" : "") +
             ">" +
-            esc(t) +
+            esc(termItem) +
             "</option>"
           );
         })
@@ -440,8 +451,10 @@
       }, 0);
       meta.textContent = [
         state.term,
-        active.length + " active courses",
-        credits + " credit hours",
+        t("courses.metaSummary", {
+          activeCount: active.length,
+          credits: credits,
+        }),
       ]
         .filter(Boolean)
         .join(" · ");
@@ -481,30 +494,32 @@
     el.innerHTML =
       kpi(
         "menu_book",
-        "Active courses",
+        t("courses.kpiActiveTitle"),
         active.length,
-        credits + " credit hours",
+        t("courses.kpiActiveSub", { credits: credits }),
         "",
       ) +
       kpi(
         "grade",
-        "Average grade",
+        t("courses.kpiGradeTitle"),
         grades.length ? avg + "%" : "—",
-        grades.length ? gradeLetter(avg) + " overall" : "No grades yet",
+        grades.length
+          ? t("courses.kpiGradeSub", { grade: gradeLetter(avg) })
+          : t("courses.kpiNoGrades"),
         avg >= 85 ? "good" : avg && avg < 70 ? "warn" : "",
       ) +
       kpi(
         "trending_up",
-        "Term progress",
+        t("courses.kpiProgressTitle"),
         progress + "%",
-        "Across active courses",
+        t("courses.kpiProgressSub"),
         "",
       ) +
       kpi(
         "event_upcoming",
-        "Due this week",
+        t("courses.kpiDueTitle"),
         due,
-        "Assignments, quizzes and exams",
+        t("courses.kpiDueSub"),
         due >= 3 ? "warn" : "",
       );
   }
@@ -514,36 +529,36 @@
     if (!el) return;
     var cs = state.data.courses;
     var tabs = [
-      { key: "all", label: "All", count: cs.length },
+      { key: "all", label: t("courses.tabAll"), count: cs.length },
       {
         key: "active",
-        label: "Active",
+        label: t("courses.tabActive"),
         count: cs.filter(function (c) {
           return c.status === "active";
         }).length,
       },
       {
         key: "completed",
-        label: "Completed",
+        label: t("courses.tabCompleted"),
         count: cs.filter(function (c) {
           return c.status === "completed";
         }).length,
       },
     ];
     el.innerHTML = tabs
-      .map(function (t) {
-        var on = state.tab === t.key;
+      .map(function (tabItem) {
+        var on = state.tab === tabItem.key;
         return (
           '<button type="button" data-tab="' +
-          t.key +
+          tabItem.key +
           '" aria-pressed="' +
           (on ? "true" : "false") +
           '" class="px-3 py-1.5 rounded-lg text-sm font-semibold ' +
           (on ? "bg-pri text-onpri" : "bg-low text-onv hover:bg-high") +
           '">' +
-          esc(t.label) +
+          esc(tabItem.label) +
           ' <span class="text-[11px] opacity-75">' +
-          t.count +
+          tabItem.count +
           "</span></button>"
         );
       })
@@ -551,42 +566,45 @@
   }
 
   function nextClassLabel(c) {
-    if (!c.schedule.length) return "No scheduled classes";
+    if (!c.schedule.length) return t("courses.noScheduledClasses");
     var s = c.schedule.slice().sort(function (a, b) {
       return a.day - b.day || toMinutes(a.start) - toMinutes(b.start);
     })[0];
-    return (
-      DAYS.slice(0, 5)
-        .filter(function (_, i) {
-          return c.schedule.some(function (x) {
-            return x.day === i;
-          });
+    var dayNames = [];
+    for (var i = 0; i < 5; i++) {
+      if (
+        c.schedule.some(function (x) {
+          return x.day === i;
         })
-        .join(" / ") +
-      " · " +
-      s.start +
-      "–" +
-      s.end
-    );
+      ) {
+        dayNames.push(dayLabel(i));
+      }
+    }
+    return dayNames.join(" / ") + " · " + s.start + "–" + s.end;
   }
 
   function applyViewToggle() {
     var grid = $("courseGrid");
-    if (grid)
+    if (grid) {
       grid.className =
         state.view === "list"
           ? "grid grid-cols-1 gap-3"
           : "grid grid-cols-1 md:grid-cols-2 gap-3";
+    }
     var ic = $("viewIc");
     if (ic) ic.textContent = state.view === "list" ? "grid_view" : "view_list";
     var tx = $("viewTxt");
-    if (tx) tx.textContent = state.view === "list" ? "Grid View" : "List View";
+    if (tx) {
+      tx.textContent =
+        state.view === "list" ? t("courses.gridView") : t("courses.listView");
+    }
     var btn = $("viewToggle");
-    if (btn)
+    if (btn) {
       btn.setAttribute(
         "aria-pressed",
         state.view === "list" ? "true" : "false",
       );
+    }
   }
 
   function renderCourses() {
@@ -597,7 +615,9 @@
 
     if (!list.length) {
       el.innerHTML =
-        '<div class="col-span-full p-8 text-center text-onv text-sm">No courses match your filters.</div>';
+        '<div class="col-span-full p-8 text-center text-onv text-sm">' +
+        esc(t("courses.noCoursesMatch")) +
+        "</div>";
     } else {
       el.innerHTML = list
         .map(function (c) {
@@ -632,9 +652,8 @@
             '<div class="min-w-0"><div class="text-[11px] font-semibold text-onv">' +
             esc(c.code) +
             " · " +
-            esc(c.credits) +
-            " cr</div>" +
-            '<div class="font-semibold text-pri truncate" data-user>' +
+            esc(t("courses.creditsShort", { credits: c.credits })) +
+            '</div><div class="font-semibold text-pri truncate" data-user>' +
             esc(c.name) +
             "</div></div></div>" +
             '<div class="text-end shrink-0"><div class="text-xl font-bold ' +
@@ -643,7 +662,7 @@
             (c.grade != null ? esc(Math.round(c.grade)) + "%" : "—") +
             "</div>" +
             '<div class="text-[10px] uppercase text-onv">' +
-            gradeLetter(c.grade) +
+            esc(gradeLetter(c.grade)) +
             "</div></div></div>" +
             '<div class="text-xs text-onv flex flex-col gap-0.5"><span class="flex items-center gap-1" data-user><span class="material-symbols-outlined" style="font-size:16px">person</span>' +
             esc(c.professor || "—") +
@@ -652,7 +671,9 @@
             esc(nextClassLabel(c)) +
             "</span></div>" +
             '<div><div class="flex justify-between text-[11px] font-semibold mb-1"><span class="text-onv">' +
-            (done ? "Completed" : "Progress") +
+            esc(
+              done ? t("courses.completedLabel") : t("courses.progressLabel"),
+            ) +
             '</span><span class="text-pri">' +
             c.progress +
             "%</span></div>" +
@@ -666,13 +687,12 @@
         .join("");
     }
     var foot = $("tfoot");
-    if (foot)
-      foot.textContent =
-        "Showing " +
-        list.length +
-        " of " +
-        state.data.courses.length +
-        " courses";
+    if (foot) {
+      foot.textContent = t("courses.showingCourses", {
+        shown: list.length,
+        total: state.data.courses.length,
+      });
+    }
   }
 
   function renderSchedule() {
@@ -683,7 +703,9 @@
     });
     if (!courses.length) {
       el.innerHTML =
-        '<div class="col-span-full p-6 text-center text-onv text-sm">No scheduled classes this term.</div>';
+        '<div class="col-span-full p-6 text-center text-onv text-sm">' +
+        esc(t("courses.noScheduleTerm")) +
+        "</div>";
       return;
     }
 
@@ -714,11 +736,16 @@
       });
     });
 
-    var html =
-      "<div></div>" +
-      DAYS.map(function (d) {
-        return '<div class="font-semibold text-onv py-1">' + d + "</div>";
-      }).join("");
+    var dayHeaders = [];
+    for (var dIdx = 0; dIdx < 5; dIdx++) {
+      dayHeaders.push(
+        '<div class="font-semibold text-onv py-1">' +
+          esc(dayLabel(dIdx)) +
+          "</div>",
+      );
+    }
+
+    var html = "<div></div>" + dayHeaders.join("");
     hours.forEach(function (h) {
       html +=
         '<div class="text-onv font-semibold flex items-start justify-center pt-1">' +
@@ -776,18 +803,25 @@
     var list = Array.isArray(courseObj.components) ? courseObj.components : [];
     var bodyHtml = list
       .map(function (comp, idx) {
-        var label = comp.title || comp.name || "Component " + (idx + 1);
+        var label =
+          comp.title ||
+          comp.name ||
+          t("courses.compDefaultName", { num: idx + 1 });
+        var suffix =
+          comp.weight != null
+            ? t("courses.compWeightLabel", { weight: comp.weight })
+            : t("courses.compScoreOnlyLabel");
         return (
           '<label class="flex flex-col gap-1 text-xs font-semibold text-onv">' +
           esc(label) +
-          (comp.weight != null
-            ? " (weight " + esc(comp.weight) + "% · score 0–100%)"
-            : " (score 0–100%)") +
+          esc(suffix) +
           '<input type="number" step="any" min="0" max="100" name="comp_' +
           idx +
           '" value="' +
           esc(comp.score != null ? comp.score : "") +
-          '" placeholder="0 - 100" class="' +
+          '" placeholder="' +
+          esc(t("courses.scorePlaceholder")) +
+          '" class="' +
           window.modal.INPUT +
           '"/></label>'
         );
@@ -795,8 +829,10 @@
       .join("");
 
     window.modal.open(
-      "Enter component scores (%) — " + courseObj.code,
-      '<p class="text-xs text-onv mb-2">Enter each component score as a percentage from 0 to 100.</p><div class="flex flex-col gap-3">' +
+      t("courses.scoresModalTitle", { code: courseObj.code }),
+      '<p class="text-xs text-onv mb-2">' +
+        esc(t("courses.scoresModalHint")) +
+        '</p><div class="flex flex-col gap-3">' +
         bodyHtml +
         "</div>",
       function (m) {
@@ -813,11 +849,11 @@
             { components: updated },
           )
           .then(function () {
-            notify("Scores updated.");
+            notify(t("courses.scoresUpdated"));
             return fetchAndRender(state.term);
           });
       },
-      { saveText: "Save" },
+      { saveText: t("courses.saveBtn") },
     );
   }
 
@@ -828,7 +864,10 @@
     var rowsInit = existing.length
       ? existing.map(function (comp, idx) {
           return {
-            name: comp.title || comp.name || "Component " + (idx + 1),
+            name:
+              comp.title ||
+              comp.name ||
+              t("courses.compDefaultName", { num: idx + 1 }),
             weight: comp.weight != null ? comp.weight : "",
             score: comp.score != null ? comp.score : "",
           };
@@ -838,40 +877,53 @@
     function rowTemplate(r, idx) {
       return (
         '<div data-comprow class="grid grid-cols-12 gap-2 items-end p-2 rounded-lg bg-low">' +
-        '<label class="col-span-5 flex flex-col gap-1 text-[11px] font-semibold text-onv">Name' +
+        '<label class="col-span-5 flex flex-col gap-1 text-[11px] font-semibold text-onv">' +
+        esc(t("courses.compNameLabel")) +
         '<input type="text" data-cname value="' +
         esc(r.name) +
-        '" placeholder="e.g. Midterm" class="' +
+        '" placeholder="' +
+        esc(t("courses.compNamePlaceholder")) +
+        '" class="' +
         window.modal.INPUT +
         ' !py-1.5 text-xs"/></label>' +
-        '<label class="col-span-3 flex flex-col gap-1 text-[11px] font-semibold text-onv">Weight %' +
+        '<label class="col-span-3 flex flex-col gap-1 text-[11px] font-semibold text-onv">' +
+        esc(t("courses.compWeightField")) +
         '<input type="number" step="any" min="1" max="100" data-cweight value="' +
         esc(r.weight) +
-        '" placeholder="30" class="' +
+        '" placeholder="' +
+        esc(t("courses.compWeightPlaceholder")) +
+        '" class="' +
         window.modal.INPUT +
         ' !py-1.5 text-xs"/></label>' +
-        '<label class="col-span-3 flex flex-col gap-1 text-[11px] font-semibold text-onv">Score %' +
+        '<label class="col-span-3 flex flex-col gap-1 text-[11px] font-semibold text-onv">' +
+        esc(t("courses.compScoreField")) +
         '<input type="number" step="any" min="0" max="100" data-cscore value="' +
         esc(r.score) +
-        '" placeholder="0-100" class="' +
+        '" placeholder="' +
+        esc(t("courses.compScorePlaceholder")) +
+        '" class="' +
         window.modal.INPUT +
         ' !py-1.5 text-xs"/></label>' +
         '<button type="button" data-rmcomp="' +
         idx +
-        '" class="col-span-1 py-1.5 rounded-lg bg-errc text-err text-xs font-bold" title="Remove">×</button>' +
+        '" class="col-span-1 py-1.5 rounded-lg bg-errc text-err text-xs font-bold" title="' +
+        esc(t("courses.removeTitle")) +
+        '">×</button>' +
         "</div>"
       );
     }
 
     var content =
-      '<p class="text-xs text-onv">Create grading components for this standalone course (total weight up to 100%, scores from 0 to 100%).</p>' +
-      '<div data-compcontainer class="flex flex-col gap-2">' +
+      '<p class="text-xs text-onv">' +
+      esc(t("courses.manageCompsHint")) +
+      '</p><div data-compcontainer class="flex flex-col gap-2">' +
       rowsInit.map(rowTemplate).join("") +
-      "</div>" +
-      '<button type="button" data-addcomp class="mt-2 px-3 py-1.5 rounded-lg bg-high text-pri text-xs font-semibold hover:opacity-80">+ Add component</button>';
+      '</div><button type="button" data-addcomp class="mt-2 px-3 py-1.5 rounded-lg bg-high text-pri text-xs font-semibold hover:opacity-80">' +
+      esc(t("courses.addComponent")) +
+      "</button>";
 
     var w = window.modal.open(
-      "Manage components — " + courseObj.code,
+      t("courses.manageCompsTitle", { code: courseObj.code }),
       content,
       function (m) {
         var rowEls = Array.prototype.slice.call(
@@ -884,9 +936,7 @@
           var sRaw = rowEls[i].querySelector("[data-cscore]").value;
           if (!nameVal && wRaw === "" && sRaw === "") continue;
           if (!nameVal) {
-            return Promise.reject(
-              new Error("Each component must have a name."),
-            );
+            return Promise.reject(new Error(t("courses.errCompName")));
           }
           var weightNum = Number(wRaw);
           if (
@@ -894,17 +944,13 @@
             weightNum <= 0 ||
             weightNum > 100
           ) {
-            return Promise.reject(
-              new Error("Weight must be between 1 and 100."),
-            );
+            return Promise.reject(new Error(t("courses.errCompWeight")));
           }
           var scoreNum = null;
           if (sRaw !== "") {
             scoreNum = Number(sRaw);
             if (!Number.isFinite(scoreNum) || scoreNum < 0 || scoreNum > 100) {
-              return Promise.reject(
-                new Error("Score must be between 0 and 100."),
-              );
+              return Promise.reject(new Error(t("courses.errCompScore")));
             }
           }
           built.push({
@@ -915,15 +961,13 @@
           });
         }
         if (!built.length) {
-          return Promise.reject(
-            new Error("Add at least one component before saving."),
-          );
+          return Promise.reject(new Error(t("courses.errCompEmpty")));
         }
         var totalWeight = built.reduce(function (acc, item) {
           return acc + item.weight;
         }, 0);
         if (Math.round(totalWeight * 100) / 100 > 100) {
-          return Promise.reject(new Error("Total weight cannot exceed 100%."));
+          return Promise.reject(new Error(t("courses.errCompWeightSum")));
         }
 
         return window.api
@@ -934,11 +978,11 @@
             { components: built },
           )
           .then(function () {
-            notify("Components saved.");
+            notify(t("courses.compsSaved"));
             return fetchAndRender(state.term);
           });
       },
-      { saveText: "Save" },
+      { saveText: t("courses.saveBtn") },
     );
 
     w.addEventListener("click", function (e) {
@@ -969,14 +1013,16 @@
     var c = findCourse(state.selected);
     if (!c) {
       el.innerHTML =
-        '<p class="text-onv text-sm">Select a course to see its details.</p>';
+        '<p class="text-onv text-sm">' +
+        esc(t("courses.selectCourseHint")) +
+        "</p>";
       return;
     }
 
     var row = function (k, v, isUserData) {
       return (
         '<div class="flex justify-between gap-3"><span class="text-onv">' +
-        k +
+        esc(k) +
         '</span><span class="font-semibold text-pri text-end"' +
         (isUserData ? " data-user" : "") +
         ">" +
@@ -992,15 +1038,21 @@
         actionButtonsHtml +=
           '<button type="button" data-scores="' +
           esc(c.id) +
-          '" class="px-3 py-2 rounded-lg bg-low text-pri text-sm font-semibold hover:bg-high">Enter component scores</button>' +
+          '" class="px-3 py-2 rounded-lg bg-low text-pri text-sm font-semibold hover:bg-high">' +
+          esc(t("courses.enterScoresBtn")) +
+          "</button>" +
           '<button type="button" data-managecomps="' +
           esc(c.id) +
-          '" class="px-3 py-2 rounded-lg bg-low text-pri text-xs font-semibold hover:bg-high">Edit / add components</button>';
+          '" class="px-3 py-2 rounded-lg bg-low text-pri text-xs font-semibold hover:bg-high">' +
+          esc(t("courses.editCompsBtn")) +
+          "</button>";
       } else {
         actionButtonsHtml +=
           '<button type="button" data-managecomps="' +
           esc(c.id) +
-          '" class="px-3 py-2 rounded-lg bg-low text-pri text-sm font-semibold hover:bg-high">Create components</button>';
+          '" class="px-3 py-2 rounded-lg bg-low text-pri text-sm font-semibold hover:bg-high">' +
+          esc(t("courses.createCompsBtn")) +
+          "</button>";
       }
     }
 
@@ -1013,29 +1065,41 @@
       (c.description
         ? '<p class="text-xs text-onv" data-user>' + esc(c.description) + "</p>"
         : "") +
-      row("Instructor", esc(c.professor || "—"), true) +
-      row("Credits", esc(c.credits)) +
-      row("Room", esc(c.room || "—")) +
-      row("Schedule", esc(nextClassLabel(c))) +
+      row(t("courses.detailInstructor"), esc(c.professor || "—"), true) +
+      row(t("courses.detailCredits"), esc(c.credits)) +
+      row(t("courses.detailRoom"), esc(c.room || "—")) +
+      row(t("courses.detailSchedule"), esc(nextClassLabel(c))) +
       (c.attendanceRate != null
-        ? row("Attendance", esc(Math.round(c.attendanceRate)) + "%")
+        ? row(
+            t("courses.detailAttendance"),
+            esc(Math.round(c.attendanceRate)) + "%",
+          )
         : "") +
       row(
-        "Current grade",
+        t("courses.detailCurrentGrade"),
         c.grade != null
-          ? esc(Math.round(c.grade)) + "% (" + gradeLetter(c.grade) + ")"
+          ? esc(
+              t("courses.gradeWithLetter", {
+                pct: Math.round(c.grade),
+                letter: gradeLetter(c.grade),
+              }),
+            )
           : "—",
       ) +
       actionButtonsHtml +
       '<div class="flex gap-2 pt-1"><a href="resources.html?course=' +
       encodeURIComponent(c.id) +
-      '" class="flex-1 text-center px-3 py-2 rounded-lg bg-high text-pri text-sm font-semibold hover:opacity-80">Resources</a>' +
-      '<a href="grades.html?course=' +
+      '" class="flex-1 text-center px-3 py-2 rounded-lg bg-high text-pri text-sm font-semibold hover:opacity-80">' +
+      esc(t("courses.resourcesLink")) +
+      '</a><a href="grades.html?course=' +
       encodeURIComponent(c.id) +
-      '" class="flex-1 text-center px-3 py-2 rounded-lg bg-pri text-onpri text-sm font-semibold hover:opacity-90">Grades</a></div>' +
-      '<button type="button" data-leave="' +
+      '" class="flex-1 text-center px-3 py-2 rounded-lg bg-pri text-onpri text-sm font-semibold hover:opacity-90">' +
+      esc(t("courses.gradesLink")) +
+      '</a></div><button type="button" data-leave="' +
       esc(c.id) +
-      '" class="px-3 py-2 rounded-lg bg-errc text-err text-sm font-semibold hover:opacity-80">Leave course</button>';
+      '" class="px-3 py-2 rounded-lg bg-errc text-err text-sm font-semibold hover:opacity-80">' +
+      esc(t("courses.leaveCourseBtn")) +
+      "</button>";
   }
 
   function renderClos() {
@@ -1070,7 +1134,7 @@
     }
     if (!list.length) {
       el.innerHTML =
-        '<p class="text-sm text-onv">No learning outcome data yet.</p>';
+        '<p class="text-sm text-onv">' + esc(t("courses.noClosData")) + "</p>";
       return;
     }
 
@@ -1102,8 +1166,7 @@
 
   function renderDeadlines() {
     var c = findCourse(state.selected);
-    var isAr = document.documentElement.lang === "ar";
-    var awaitingLabel = isAr ? "بانتظار الرصد" : "Awaiting grade";
+    var awaitingLabel = t("courses.awaitingGrade");
 
     var overdueList = (state.data.overdue || [])
       .filter(function (d) {
@@ -1128,7 +1191,10 @@
     var el = $("deadlines");
     if (!el) return;
     if (!overdueList.length && !upcomingList.length) {
-      el.innerHTML = '<p class="text-sm text-onv">No upcoming deadlines.</p>';
+      el.innerHTML =
+        '<p class="text-sm text-onv">' +
+        esc(t("courses.noUpcomingDeadlines")) +
+        "</p>";
       return;
     }
 
@@ -1163,7 +1229,11 @@
         var n = daysUntil(d.due);
         var urgent = n <= 2;
         var when =
-          n === 0 ? "Today" : n === 1 ? "Tomorrow" : "In " + n + " days";
+          n === 0
+            ? t("courses.dueToday")
+            : n === 1
+              ? t("courses.dueTomorrow")
+              : t("courses.dueInDays", { days: n });
         return (
           '<div class="flex items-center gap-2 p-3 rounded-lg ' +
           (urgent ? "bg-errc text-err" : "bg-low") +
@@ -1187,7 +1257,7 @@
           (d.hours ? " · " + esc(d.hours) + "h" : "") +
           "</div></div>" +
           '<span class="text-[11px] font-bold whitespace-nowrap">' +
-          when +
+          esc(when) +
           "</span></div>"
         );
       })
@@ -1208,7 +1278,10 @@
         return new Date(b.date) - new Date(a.date);
       });
     if (!list.length) {
-      el.innerHTML = '<p class="text-sm text-onv">No announcements.</p>';
+      el.innerHTML =
+        '<p class="text-sm text-onv">' +
+        esc(t("courses.noAnnouncements")) +
+        "</p>";
       return;
     }
 
@@ -1262,15 +1335,21 @@
     });
   }
 
-  function init() {
-    state.view = readStore(CONFIG.viewKey) === "list" ? "list" : "grid";
+  async function init() {
+    var savedLang = read(CONFIG.langKey) === "ar" ? "ar" : "en";
+    if (window.qaI18n && typeof window.qaI18n.init === "function") {
+      i18n = await window.qaI18n.init(savedLang);
+    }
+
+    state.view = read(CONFIG.viewKey) === "list" ? "list" : "grid";
 
     var join = $("joinCourse");
-    if (join)
+    if (join) {
       join.addEventListener("click", function () {
         window.modal.open(
-          "Join a course",
-          '<label class="flex flex-col gap-1 text-xs font-semibold text-onv">Join code (from your professor)' +
+          t("courses.joinModalTitle"),
+          '<label class="flex flex-col gap-1 text-xs font-semibold text-onv">' +
+            esc(t("courses.joinCodeLabel")) +
             '<input name="code" autocomplete="off" class="' +
             window.modal.INPUT +
             ' uppercase"/></label>',
@@ -1280,16 +1359,17 @@
                 joinCode: m.querySelector("[name=code]").value,
               })
               .then(function () {
-                notify("You joined the course.");
+                notify(t("courses.joinedToast"));
                 return fetchAndRender(state.term);
               });
           },
-          { saveText: "Join" },
+          { saveText: t("courses.joinModalSave") },
         );
       });
+    }
 
     var det = $("courseDetails");
-    if (det)
+    if (det) {
       det.addEventListener("click", function (e) {
         var sc = e.target.closest("[data-scores]");
         if (sc) {
@@ -1298,8 +1378,9 @@
             !courseObj ||
             !courseObj.componentsEditable ||
             !courseObj.components.length
-          )
+          ) {
             return;
+          }
           openComponentScoresModal(courseObj);
           return;
         }
@@ -1317,24 +1398,25 @@
         var c = findCourse(b.getAttribute("data-leave"));
         if (!c) return;
         window.modal.open(
-          "Leave course",
-          '<p class="text-sm text-onv">Leave <b>' +
-            esc(c.code) +
-            "</b>? Your grades, attendance and tasks for this course will be removed.</p>",
+          t("courses.leaveModalTitle"),
+          '<p class="text-sm text-onv">' +
+            t("courses.leaveModalBody", { code: esc(c.code) }) +
+            "</p>",
           function () {
             return window.api
               .del("/api/student/enroll/" + encodeURIComponent(c.id))
               .then(function () {
-                notify("You left the course.");
+                notify(t("courses.leftCourseToast"));
                 return fetchAndRender(state.term);
               });
           },
-          { saveText: "Leave", danger: true },
+          { saveText: t("courses.leaveModalSave"), danger: true },
         );
       });
+    }
 
     var grid = $("courseGrid");
-    if (grid)
+    if (grid) {
       grid.addEventListener("click", function (e) {
         var b = e.target.closest("[data-course]");
         if (!b) return;
@@ -1343,9 +1425,10 @@
           course && state.selected !== course.id ? course.id : null;
         renderSelection();
       });
+    }
 
     var tabs = $("courseTabs");
-    if (tabs)
+    if (tabs) {
       tabs.addEventListener("click", function (e) {
         var b = e.target.closest("[data-tab]");
         if (!b) return;
@@ -1353,28 +1436,40 @@
         renderTabs();
         renderCourses();
       });
+    }
 
     var search = $("courseSearch");
-    if (search)
+    if (search) {
       search.addEventListener("input", function () {
         if (state.data) renderCourses();
       });
+    }
 
     var toggle = $("viewToggle");
-    if (toggle)
+    if (toggle) {
       toggle.addEventListener("click", function () {
         state.view = state.view === "list" ? "grid" : "list";
-        writeStore(CONFIG.viewKey, state.view);
+        write(CONFIG.viewKey, state.view);
         if (state.data) renderCourses();
       });
+    }
 
     var term = $("termSelect");
-    if (term)
+    if (term) {
       term.addEventListener("change", function () {
         fetchAndRender(term.value).catch(function (err) {
           window.api.showLoadError(err);
         });
       });
+    }
+
+    window.addEventListener("qa:prefs", async function (e) {
+      var nextLang = e && e.detail && e.detail.lang;
+      if (nextLang && i18n && typeof i18n.setLang === "function") {
+        await i18n.setLang(nextLang);
+        if (state.data) renderAll();
+      }
+    });
 
     fetchAndRender("").catch(function (err) {
       window.api.showLoadError(err);

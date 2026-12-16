@@ -15,6 +15,12 @@ const pool = new Pool({
     connectionTimeoutMillis: 5000,
 });
 
+pool.on('connect', (client) => {
+    client.query("SET TIME ZONE 'Asia/Amman'").catch((err) => {
+        console.error('[db] failed to set time zone:', err.message);
+    });
+});
+
 pool.on('error', (err) => console.error('[db] idle client error:', err.message));
 
 pool.tx = async function (fn) {

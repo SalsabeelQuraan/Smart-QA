@@ -52,7 +52,14 @@ const CATALOG = [
         points: 300,
         target: 30,
     },
-    { name: 'Straight A', description: 'Reach 90% in three courses at once.', category: 'academic', icon: 'grade', points: 250, target: 3 },
+    {
+        name: 'Straight A',
+        description: 'Reach 90% in three courses at once.',
+        category: 'academic',
+        icon: 'grade',
+        points: 250,
+        target: 3,
+    },
     {
         name: 'Focus Master',
         description: 'Complete 50 focus-timer sessions.',

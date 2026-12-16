@@ -25,7 +25,7 @@
 
   var CONFIG = {
     endpoint: "/api/student/grades",
-    tokenKey: "qa-token",
+    langKey: "qa-lang",
     passMark: 60,
     maxGpa: 4,
     useSampleOnError: !!(window.api && window.api.demoEnabled()),
@@ -52,7 +52,6 @@
   ];
 
   function applyScale(list) {
-    // keep the local colors, take letters / limits / points from the server
     SCALE = list.map(function (s) {
       return {
         letter: s.letter,
@@ -63,6 +62,7 @@
     });
   }
 
+  var i18n = null;
   var state = { data: null, term: "", course: null, demo: false };
 
   function $(id) {
@@ -72,16 +72,13 @@
   var esc = window.qa.esc;
   var notify = window.qa.notify;
   var kpi = window.qa.kpi;
-
-  function readStore(key) {
-    try {
-      return localStorage.getItem(key) || sessionStorage.getItem(key);
-    } catch (e) {
-      return null;
-    }
-  }
-
   var sum = window.qa.sum;
+  var read = window.qaStore.read;
+
+  function t(key, params) {
+    if (!i18n || typeof i18n.t !== "function") return key;
+    return i18n.t(key, params);
+  }
 
   function scaleOf(pct) {
     if (pct == null) return null;
@@ -107,14 +104,14 @@
     var graded = c.components.filter(function (x) {
       return x.score != null;
     });
-    var w = window.qa.sum(
+    var w = sum(
       graded.map(function (x) {
         return x.weight;
       }),
     );
     if (!w) return null;
     return (
-      window.qa.sum(
+      sum(
         graded.map(function (x) {
           return x.weight * x.score;
         }),
@@ -123,7 +120,7 @@
   }
 
   function earnedPoints(c) {
-    return window.qa.sum(
+    return sum(
       c.components
         .filter(function (x) {
           return x.score != null;
@@ -135,7 +132,7 @@
   }
 
   function gradedWeight(c) {
-    return window.qa.sum(
+    return sum(
       c.components
         .filter(function (x) {
           return x.score != null;
@@ -147,7 +144,7 @@
   }
 
   function remainingWeight(c) {
-    return window.qa.sum(
+    return sum(
       c.components
         .filter(function (x) {
           return x.score == null;
@@ -162,14 +159,14 @@
     var rated = courses.filter(function (c) {
       return currentPct(c) != null;
     });
-    var credits = window.qa.sum(
+    var credits = sum(
       rated.map(function (c) {
         return c.credits;
       }),
     );
     if (!credits) return null;
     return (
-      window.qa.sum(
+      sum(
         rated.map(function (c) {
           return scaleOf(currentPct(c)).points * c.credits;
         }),
@@ -181,7 +178,7 @@
     var rated = courses.filter(function (c) {
       return currentPct(c) != null;
     });
-    return window.qa.sum(
+    return sum(
       rated.map(function (c) {
         return c.credits;
       }),
@@ -192,14 +189,14 @@
     var weighted = points.filter(function (p) {
       return p.gpa != null && Number(p.credits) > 0;
     });
-    var totalCredits = window.qa.sum(
+    var totalCredits = sum(
       weighted.map(function (p) {
         return Number(p.credits);
       }),
     );
     if (totalCredits > 0) {
       return (
-        window.qa.sum(
+        sum(
           weighted.map(function (p) {
             return Number(p.gpa) * Number(p.credits);
           }),
@@ -372,7 +369,7 @@
       .catch(function (err) {
         if (err && err.message === "unauthorized") throw err;
         if (!CONFIG.useSampleOnError) throw err;
-        if (!state.demo) notify("Demo mode: server not reachable.");
+        if (!state.demo) notify(t("grades.demoMode"));
         state.demo = true;
         return normalize(sampleData());
       });
@@ -390,17 +387,19 @@
   }
 
   function renderHeader() {
+    document.title = t("grades.pageTitle");
+
     var sel = $("termSelect");
     if (sel) {
       sel.innerHTML = state.data.terms
-        .map(function (t) {
+        .map(function (termItem) {
           return (
             '<option value="' +
-            esc(t) +
+            esc(termItem) +
             '"' +
-            (t === state.term ? " selected" : "") +
+            (termItem === state.term ? " selected" : "") +
             ">" +
-            esc(t) +
+            esc(termItem) +
             "</option>"
           );
         })
@@ -409,16 +408,20 @@
     var meta = $("meta");
     if (meta) {
       var gpa = gpaOf(state.data.courses);
-      var credits = window.qa.sum(
+      var credits = sum(
         state.data.courses.map(function (c) {
           return c.credits;
         }),
       );
       meta.textContent = [
         state.term,
-        state.data.courses.length + " courses",
-        credits + " credit hours",
-        gpa != null ? "GPA " + window.qa.round(gpa, 2).toFixed(2) : "",
+        t("grades.metaSummary", {
+          courses: state.data.courses.length,
+          credits: credits,
+        }),
+        gpa != null
+          ? t("grades.metaGpa", { gpa: window.qa.round(gpa, 2).toFixed(2) })
+          : "",
       ]
         .filter(Boolean)
         .join(" · ");
@@ -439,7 +442,7 @@
     var best = rated.slice().sort(function (a, b) {
       return currentPct(b) - currentPct(a);
     })[0];
-    var credits = window.qa.sum(
+    var credits = sum(
       cs.map(function (c) {
         return c.credits;
       }),
@@ -451,49 +454,58 @@
     el.innerHTML =
       kpi(
         "school",
-        "Term GPA",
+        t("grades.kpiGpaTitle"),
         gpa != null ? window.qa.round(gpa, 2).toFixed(2) : "—",
-        (provisional ? "Provisional · " : "") +
-          "Out of " +
-          CONFIG.maxGpa.toFixed(1),
+        (provisional ? t("grades.kpiProvisional") : "") +
+          t("grades.kpiOutOf", { max: CONFIG.maxGpa.toFixed(1) }),
         gpa >= 3.5 ? "good" : gpa != null && gpa < 2 ? "bad" : "",
       ) +
       kpi(
         "percent",
-        "Average",
+        t("grades.kpiAvgTitle"),
         avg != null ? avg + "%" : "—",
-        avg != null ? letter(avg) + " overall" : "No grades yet",
+        avg != null
+          ? t("grades.kpiAvgSub", { letter: letter(avg) })
+          : t("grades.kpiNoGrades"),
         avg != null && avg < 70 ? "warn" : "",
       ) +
       kpi(
         "workspace_premium",
-        "Best course",
+        t("grades.kpiBestTitle"),
         best ? best.code : "—",
         best
-          ? Math.round(currentPct(best)) + "% · " + letter(currentPct(best))
-          : "No grades yet",
+          ? t("grades.kpiBestSub", {
+              pct: Math.round(currentPct(best)),
+              letter: letter(currentPct(best)),
+            })
+          : t("grades.kpiNoGrades"),
         best ? "good" : "",
       ) +
       kpi(
         "menu_book",
-        "Credit hours",
+        t("grades.kpiCreditsTitle"),
         credits,
-        cs.length + " courses this term",
+        t(
+          cs.length === 1
+            ? "grades.kpiCreditsSubSingular"
+            : "grades.kpiCreditsSubPlural",
+          { count: cs.length },
+        ),
         "",
       );
   }
 
-  function trendCell(t) {
-    if (t > 0)
+  function trendCell(tr) {
+    if (tr > 0)
       return (
         '<span class="inline-flex items-center gap-0.5 text-emerald-600 font-semibold"><span class="material-symbols-outlined" style="font-size:18px">trending_up</span>+' +
-        t +
+        tr +
         "</span>"
       );
-    if (t < 0)
+    if (tr < 0)
       return (
         '<span class="inline-flex items-center gap-0.5 text-err font-semibold"><span class="material-symbols-outlined" style="font-size:18px">trending_down</span>' +
-        t +
+        tr +
         "</span>"
       );
     return '<span class="text-onv">—</span>';
@@ -512,7 +524,9 @@
 
     if (!list.length) {
       body.innerHTML =
-        '<tr><td colspan="7" class="p-6 text-center text-onv">No courses found.</td></tr>';
+        '<tr><td colspan="7" class="p-6 text-center text-onv">' +
+        esc(t("grades.noCoursesFound")) +
+        "</td></tr>";
     } else {
       body.innerHTML = list
         .map(function (c) {
@@ -526,7 +540,7 @@
             '" data-row="' +
             esc(c.id) +
             '">' +
-            '<td class="p-3"><div class="font-semibold text-pri">' +
+            '<td class="p-3"><div class="font-semibold text-pri" data-user>' +
             esc(c.name) +
             '</div><div class="text-[11px] text-onv">' +
             esc(c.code) +
@@ -545,7 +559,7 @@
             '<td class="p-3"><span class="px-2 py-0.5 rounded-md text-[11px] font-bold bg-high ' +
             gradeColor(p) +
             '">' +
-            letter(p) +
+            esc(letter(p)) +
             "</span></td>" +
             '<td class="p-3">' +
             (c.classAvg != null
@@ -563,18 +577,24 @@
             "</td>" +
             '<td class="p-3">' +
             trendCell(c.trend) +
-            "</td>" +
-            '<td class="p-3 text-end"><button data-open="' +
+            '</td><td class="p-3 text-end"><button data-open="' +
             esc(c.id) +
-            '" class="p-1.5 rounded-lg hover:bg-high" title="View breakdown" aria-label="View breakdown"><span class="material-symbols-outlined">stacked_bar_chart</span></button></td></tr>'
+            '" class="p-1.5 rounded-lg hover:bg-high" title="' +
+            esc(t("grades.viewBreakdownTitle")) +
+            '" aria-label="' +
+            esc(t("grades.viewBreakdownTitle")) +
+            '"><span class="material-symbols-outlined">stacked_bar_chart</span></button></td></tr>'
           );
         })
         .join("");
     }
     var foot = $("tfoot");
-    if (foot)
-      foot.textContent =
-        "Showing " + list.length + " of " + all.length + " courses";
+    if (foot) {
+      foot.textContent = t("grades.showingCourses", {
+        shown: list.length,
+        total: all.length,
+      });
+    }
   }
 
   function renderCourseSelect() {
@@ -587,7 +607,7 @@
           esc(c.id) +
           '"' +
           (c.id === state.course ? " selected" : "") +
-          ">" +
+          " data-user>" +
           esc(c.code + " — " + c.name) +
           "</option>"
         );
@@ -605,19 +625,26 @@
 
     if (!c) {
       body.innerHTML =
-        '<tr><td colspan="5" class="p-6 text-center text-onv">Select a course to see its breakdown.</td></tr>';
-      if (title) title.textContent = "Grade Breakdown";
+        '<tr><td colspan="5" class="p-6 text-center text-onv">' +
+        esc(t("grades.selectCourseBreakdown")) +
+        "</td></tr>";
+      if (title) title.textContent = t("grades.breakdownTitle");
       if (sub) sub.textContent = "";
       if (foot) foot.textContent = "";
       return;
     }
     var p = currentPct(c);
-    if (title) title.textContent = "Grade Breakdown";
-    if (sub) sub.textContent = c.code + " · " + c.name;
+    if (title) title.textContent = t("grades.breakdownTitle");
+    if (sub) {
+      sub.setAttribute("data-user", "");
+      sub.textContent = c.code + " · " + c.name;
+    }
 
     if (!c.components || !c.components.length) {
       body.innerHTML =
-        '<tr><td colspan="5" class="p-6 text-center text-onv">No assessment components configured for this course yet.</td></tr>';
+        '<tr><td colspan="5" class="p-6 text-center text-onv">' +
+        esc(t("grades.noComponents")) +
+        "</td></tr>";
       if (foot) foot.textContent = "";
       return;
     }
@@ -629,25 +656,31 @@
           ? window.qa.round((x.weight * x.score) / 100, 1)
           : null;
         var status = graded
-          ? '<span class="px-2 py-0.5 rounded-md text-[11px] font-semibold bg-emerald-100 text-emerald-900">Graded</span>'
-          : '<span class="px-2 py-0.5 rounded-md text-[11px] font-semibold bg-amber-100 text-amber-900">Pending</span>';
+          ? '<span class="px-2 py-0.5 rounded-md text-[11px] font-semibold bg-emerald-100 text-emerald-900">' +
+            esc(t("grades.statusGraded")) +
+            "</span>"
+          : '<span class="px-2 py-0.5 rounded-md text-[11px] font-semibold bg-amber-100 text-amber-900">' +
+            esc(t("grades.statusPending")) +
+            "</span>";
         return (
-          '<tr class="hover:bg-low">' +
-          '<td class="p-3 font-semibold text-pri">' +
+          '<tr class="hover:bg-low"><td class="p-3 font-semibold text-pri" data-user>' +
           esc(x.name) +
-          "</td>" +
-          '<td class="p-3">' +
+          '</td><td class="p-3">' +
           esc(x.weight) +
-          "%</td>" +
-          '<td class="p-3 font-semibold ' +
+          '%</td><td class="p-3 font-semibold ' +
           (graded ? gradeColor(x.score) : "text-onv") +
           '">' +
           (graded ? window.qa.round(x.score, 1) + "%" : "—") +
-          "</td>" +
-          '<td class="p-3">' +
-          (graded ? contrib + " / " + x.weight : "— / " + x.weight) +
-          "</td>" +
-          '<td class="p-3">' +
+          '</td><td class="p-3">' +
+          esc(
+            graded
+              ? t("grades.ptsOfPoints", {
+                  earned: contrib,
+                  weight: x.weight,
+                })
+              : t("grades.pendingPtsOfPoints", { weight: x.weight }),
+          ) +
+          '</td><td class="p-3">' +
           status +
           "</td></tr>"
         );
@@ -656,15 +689,16 @@
 
     if (foot) {
       foot.textContent =
-        "Earned " +
-        window.qa.round(earnedPoints(c), 1) +
-        " of " +
-        window.qa.round(gradedWeight(c), 0) +
-        " graded points · " +
-        window.qa.round(remainingWeight(c), 0) +
-        " points still to come" +
+        t("grades.breakdownFoot", {
+          earned: window.qa.round(earnedPoints(c), 1),
+          gradedW: window.qa.round(gradedWeight(c), 0),
+          remW: window.qa.round(remainingWeight(c), 0),
+        }) +
         (p != null
-          ? " · current " + window.qa.round(p, 1) + "% (" + letter(p) + ")"
+          ? t("grades.breakdownCurrentSuffix", {
+              pct: window.qa.round(p, 1),
+              letter: letter(p),
+            })
           : "");
     }
   }
@@ -709,7 +743,9 @@
           W / 2 +
           '" y="' +
           H / 2 +
-          '" text-anchor="middle" fill="currentColor" class="text-onv" font-size="14">No GPA history yet</text>';
+          '" text-anchor="middle" fill="currentColor" class="text-onv" font-size="14">' +
+          esc(t("grades.noGpaHistory")) +
+          "</text>";
       } else {
         var step = points.length > 1 ? (W - padX * 2) / (points.length - 1) : 0;
         var x = function (i) {
@@ -763,20 +799,26 @@
           '" fill="none" stroke="currentColor" class="text-sec" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"></polyline>' +
           points
             .map(function (p, i) {
+              var gFormatted = window.qa.round(p.gpa, 2).toFixed(2);
               return (
                 '<circle cx="' +
                 x(i).toFixed(1) +
                 '" cy="' +
                 y(p.gpa).toFixed(1) +
                 '" r="4.5" fill="currentColor" class="text-sec"><title>' +
-                esc(p.term + ": " + window.qa.round(p.gpa, 2).toFixed(2)) +
+                esc(
+                  t("grades.chartPointTitle", {
+                    term: p.term,
+                    gpa: gFormatted,
+                  }),
+                ) +
                 "</title></circle>" +
                 '<text x="' +
                 x(i).toFixed(1) +
                 '" y="' +
                 (y(p.gpa) - 10).toFixed(1) +
                 '" text-anchor="middle" fill="currentColor" class="text-pri" font-size="12" font-weight="600">' +
-                window.qa.round(p.gpa, 2).toFixed(2) +
+                gFormatted +
                 "</text>"
               );
             })
@@ -798,20 +840,20 @@
           ? window.qa.round(vals[vals.length - 1] - vals[vals.length - 2], 2)
           : null;
       stats.innerHTML = [
-        ["Cumulative GPA", cumulative],
+        [t("grades.statCumulativeGpa"), cumulative],
         [
-          "Best semester",
+          t("grades.statBestSemester"),
           best != null ? window.qa.round(best, 2).toFixed(2) : "—",
         ],
         [
-          "Last change",
+          t("grades.statLastChange"),
           change != null ? (change > 0 ? "+" : "") + change.toFixed(2) : "—",
         ],
       ]
         .map(function (s) {
           return (
             '<div class="p-3 rounded-lg bg-low"><div class="text-[11px] uppercase text-onv font-semibold">' +
-            s[0] +
+            esc(s[0]) +
             '</div><div class="text-lg font-bold text-pri">' +
             esc(s[1]) +
             "</div></div>"
@@ -827,28 +869,28 @@
     });
     var groups = [
       {
-        label: "A range",
+        label: t("grades.rangeA"),
         color: "emerald-500",
         test: function (p) {
           return p >= 90;
         },
       },
       {
-        label: "B range",
+        label: t("grades.rangeB"),
         color: "sec",
         test: function (p) {
           return p >= 80 && p < 90;
         },
       },
       {
-        label: "C range",
+        label: t("grades.rangeC"),
         color: "amber-400",
         test: function (p) {
           return p >= 70 && p < 80;
         },
       },
       {
-        label: "D or below",
+        label: t("grades.rangeD"),
         color: "err",
         test: function (p) {
           return p < 70;
@@ -874,7 +916,10 @@
         return {
           value: g.count,
           color: g.color,
-          title: g.label + ": " + g.count,
+          title: t("grades.donutPointTitle", {
+            label: g.label,
+            count: g.count,
+          }),
         };
       }),
     );
@@ -895,7 +940,9 @@
               );
             })
             .join("")
-        : '<p class="text-sm text-onv">No grades yet.</p>';
+        : '<p class="text-sm text-onv">' +
+          esc(t("grades.kpiNoGrades")) +
+          "</p>";
     }
   }
 
@@ -919,7 +966,7 @@
     list = list.slice(0, 6);
     if (!list.length) {
       el.innerHTML =
-        '<p class="text-sm text-onv">No learning outcome data yet.</p>';
+        '<p class="text-sm text-onv">' + esc(t("grades.noClosData")) + "</p>";
       return;
     }
 
@@ -934,7 +981,7 @@
         return (
           '<div><div class="flex justify-between gap-2 text-xs font-semibold mb-1"><span class="text-pri">' +
           esc(x.label) +
-          ' <span class="text-onv font-normal">' +
+          ' <span class="text-onv font-normal" data-user>' +
           esc(x.text) +
           '</span></span><span class="text-onv">' +
           x.pct +
@@ -954,33 +1001,41 @@
     state.data.courses.forEach(function (c) {
       var p = currentPct(c);
       if (p == null) return;
-      if (p < CONFIG.passMark + 5)
+      if (p < CONFIG.passMark + 5) {
         out.push({
           sev: "high",
-          title:
-            c.code + " is close to failing (" + window.qa.round(p, 1) + "%)",
-          text:
-            "Aim for strong scores on the remaining " +
-            window.qa.round(remainingWeight(c), 0) +
-            " points.",
+          title: t("grades.alertCloseFailTitle", {
+            code: c.code,
+            pct: window.qa.round(p, 1),
+          }),
+          text: t("grades.alertCloseFailText", {
+            rem: window.qa.round(remainingWeight(c), 0),
+          }),
         });
-      else if (c.trend <= -4)
+      } else if (c.trend <= -4) {
         out.push({
           sev: "medium",
-          title: c.code + " is dropping (" + c.trend + " pts)",
-          text: "Review your last assessments and plan extra study sessions.",
+          title: t("grades.alertDroppingTitle", {
+            code: c.code,
+            trend: c.trend,
+          }),
+          text: t("grades.alertDroppingText"),
         });
-      if (c.classAvg != null && p < c.classAvg - 5 && p >= CONFIG.passMark + 5)
+      }
+      if (
+        c.classAvg != null &&
+        p < c.classAvg - 5 &&
+        p >= CONFIG.passMark + 5
+      ) {
         out.push({
           sev: "medium",
-          title: c.code + " is below the class average",
-          text:
-            "You are " +
-            Math.round(c.classAvg - p) +
-            " points under " +
-            Math.round(c.classAvg) +
-            "%.",
+          title: t("grades.alertBelowAvgTitle", { code: c.code }),
+          text: t("grades.alertBelowAvgText", {
+            diff: Math.round(c.classAvg - p),
+            avg: Math.round(c.classAvg),
+          }),
         });
+      }
     });
     return out.sort(function (a, b) {
       return (a.sev === "high" ? 0 : 1) - (b.sev === "high" ? 0 : 1);
@@ -995,7 +1050,7 @@
     if (!el) return;
     if (!list.length) {
       el.innerHTML =
-        '<p class="text-sm text-onv">No grade alerts. Keep it up!</p>';
+        '<p class="text-sm text-onv">' + esc(t("grades.noAlerts")) + "</p>";
       return;
     }
     el.innerHTML = list
@@ -1004,11 +1059,9 @@
         return (
           '<div class="flex gap-2 p-3 rounded-lg ' +
           (high ? "bg-errc text-err" : "bg-amber-100 text-amber-900") +
-          ' text-sm">' +
-          '<span class="material-symbols-outlined">' +
+          ' text-sm"><span class="material-symbols-outlined">' +
           (high ? "error" : "warning") +
-          "</span>" +
-          "<div><b>" +
+          "</span><div><b>" +
           esc(a.title) +
           '</b><p class="text-xs">' +
           esc(a.text) +
@@ -1026,9 +1079,8 @@
       return (
         '<div class="flex items-center justify-between gap-2 p-2 rounded-lg bg-low"><span class="flex items-center gap-1.5"><i class="w-2.5 h-2.5 rounded-sm bg-' +
         s.color +
-        '"></i>' +
-        '<b class="text-pri">' +
-        s.letter +
+        '"></i><b class="text-pri">' +
+        esc(s.letter) +
         '</b></span><span class="text-onv">' +
         s.min +
         "–" +
@@ -1067,8 +1119,8 @@
     if (el) {
       el.className = "p-3 rounded-lg bg-low text-sm text-onv";
       el.textContent = state.course
-        ? "Enter a target and press Calculate."
-        : "Select a course and calculate.";
+        ? t("grades.whatIfEnterPrompt")
+        : t("grades.whatIfSelectPrompt");
     }
   }
 
@@ -1077,20 +1129,20 @@
     if (!el) return;
     var c = findCourse(state.course);
     if (!c) {
-      notify("Select a course first.");
+      notify(t("grades.errSelectCourse"));
       return;
     }
 
     var target = Number($("targetGrade") ? $("targetGrade").value : NaN);
     if (isNaN(target) || target < 0 || target > 100) {
-      notify("Enter a target between 0 and 100.");
+      notify(t("grades.errInvalidTarget"));
       return;
     }
 
     var rem = remainingWeight(c);
     var earned = earnedPoints(c);
     var total =
-      window.qa.sum(
+      sum(
         c.components.map(function (x) {
           return x.weight;
         }),
@@ -1100,12 +1152,10 @@
 
     if (rem <= 0) {
       var finalPct = (earned / total) * 100;
-      msg =
-        "All components are graded. Your final grade is " +
-        window.qa.round(finalPct, 1) +
-        "% (" +
-        letter(finalPct) +
-        ").";
+      msg = t("grades.whatIfAllGraded", {
+        pct: window.qa.round(finalPct, 1),
+        letter: letter(finalPct),
+      });
     } else {
       var needed = (((target * total) / 100 - earned) / rem) * 100;
       var pending = c.components
@@ -1119,37 +1169,27 @@
       if (needed > 100) {
         var maxPct = ((earned + rem) / total) * 100;
         tone = "bg-errc text-err";
-        msg =
-          "A target of " +
-          target +
-          "% is out of reach. Even with 100% on " +
-          pending +
-          ", the best you can reach is " +
-          window.qa.round(maxPct, 1) +
-          "%.";
+        msg = t("grades.whatIfOutOfReach", {
+          target: target,
+          pending: pending,
+          maxPct: window.qa.round(maxPct, 1),
+        });
       } else if (needed <= 0) {
         tone = "bg-emerald-100 text-emerald-900";
-        msg =
-          "You already secured " +
-          target +
-          "%. Even with 0% on " +
-          pending +
-          ", you finish at " +
-          window.qa.round((earned / total) * 100, 1) +
-          "% or higher.";
+        msg = t("grades.whatIfSecured", {
+          target: target,
+          pending: pending,
+          minPct: window.qa.round((earned / total) * 100, 1),
+        });
       } else {
         tone =
           needed >= 90 ? "bg-amber-100 text-amber-900" : "bg-high text-pri";
-        msg =
-          "You need an average of " +
-          window.qa.round(needed, 1) +
-          "% across " +
-          pending +
-          " (" +
-          window.qa.round(rem, 0) +
-          " points) to finish with " +
-          target +
-          "%.";
+        msg = t("grades.whatIfNeeded", {
+          needed: window.qa.round(needed, 1),
+          pending: pending,
+          rem: window.qa.round(rem, 0),
+          target: target,
+        });
       }
     }
     el.className = "p-3 rounded-lg text-sm " + tone;
@@ -1159,7 +1199,7 @@
   function exportTranscript() {
     var cs = state.data.courses;
     if (!cs.length) {
-      notify("Nothing to export.");
+      notify(t("grades.noExportData"));
       return;
     }
     var q =
@@ -1205,8 +1245,8 @@
         [
           state.term,
           "",
-          "Term GPA",
-          window.qa.sum(
+          t("grades.csvTermGpa"),
+          sum(
             cs.map(function (c) {
               return c.credits;
             }),
@@ -1237,7 +1277,7 @@
     setTimeout(function () {
       URL.revokeObjectURL(url);
     }, 1000);
-    notify("Exported grades CSV.");
+    notify(t("grades.exportedToast"));
   }
 
   function fetchAndRender(term, initialCourseId) {
@@ -1254,26 +1294,33 @@
     });
   }
 
-  function init() {
+  async function init() {
+    var savedLang = read(CONFIG.langKey) === "ar" ? "ar" : "en";
+    if (window.qaI18n && typeof window.qaI18n.init === "function") {
+      i18n = await window.qaI18n.init(savedLang);
+    }
+
     var params = new URLSearchParams(window.location.search);
     var requestedCourse = params.get("course");
 
     var termSel = $("termSelect");
-    if (termSel)
+    if (termSel) {
       termSel.addEventListener("change", function () {
         fetchAndRender(termSel.value).catch(function (err) {
           window.api.showLoadError(err);
         });
       });
+    }
 
     var filter = $("gradeFilter");
-    if (filter)
+    if (filter) {
       filter.addEventListener("input", function () {
         if (state.data) renderCourseTable();
       });
+    }
 
     var rows = $("gradeRows");
-    if (rows)
+    if (rows) {
       rows.addEventListener("click", function (e) {
         var btn = e.target.closest("[data-open]");
         var tr = e.target.closest("[data-row]");
@@ -1288,30 +1335,41 @@
         state.course = c.id;
         renderSelection();
       });
+    }
 
     var courseSel = $("courseSelect");
-    if (courseSel)
+    if (courseSel) {
       courseSel.addEventListener("change", function () {
         if (!state.data) return;
         var c = findCourse(courseSel.value);
         state.course = c ? c.id : null;
         renderSelection();
       });
+    }
 
     var calc = $("calcBtn");
     if (calc) calc.addEventListener("click", calculate);
 
     var targetInput = $("targetGrade");
-    if (targetInput)
+    if (targetInput) {
       targetInput.addEventListener("keydown", function (e) {
         if (e.key === "Enter") calculate();
       });
+    }
 
     var exp = $("export");
     if (exp) exp.addEventListener("click", exportTranscript);
 
     window.qa.onResize(function () {
       if (state.data) renderGpaChart();
+    });
+
+    window.addEventListener("qa:prefs", async function (e) {
+      var nextLang = e && e.detail && e.detail.lang;
+      if (nextLang && i18n && typeof i18n.setLang === "function") {
+        await i18n.setLang(nextLang);
+        if (state.data) renderAll();
+      }
     });
 
     fetchAndRender("", requestedCourse).catch(function (err) {

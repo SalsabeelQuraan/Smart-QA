@@ -16,7 +16,7 @@ require('dotenv').config({ path: require('path').join(__dirname, '.env') });
 const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
-
+const isTest = process.env.NODE_ENV === 'test';
 const env = process.env.NODE_ENV || 'development';
 const isProd = env === 'production';
 
@@ -31,6 +31,8 @@ function sslOptions() {
     if (process.env.PGSSL_CA) opts.ca = fs.readFileSync(process.env.PGSSL_CA, 'utf8');
     return opts;
 }
+
+const highAliBand = int(process.env.ALI_BAND_HIGH, 75);
 
 const config = {
     env: env,
@@ -57,7 +59,14 @@ const config = {
         examRevisionShare: 0.4,
         workloadBase: 10,
         workloadPerHour: 7,
-        risk: { grade: 1.5, drop: 1.5, attendance: 0.5, attendanceTarget: 85 },
+        workloadHoursThreshold: int(process.env.WORKLOAD_HOURS_THRESHOLD, 24),
+        risk: {
+            grade: 1.5,
+            drop: 1.5,
+            attendance: 0.5,
+            attendanceTarget: 85,
+            highThreshold: int(process.env.HIGH_RISK_THRESHOLD, 70),
+        },
     },
 
     lecture: {
@@ -87,14 +96,18 @@ const config = {
         multiplierPerPoint: 0.25,
         defaultDifficulty: { assignment: 2.5, quiz: 2.5, exam: 3.5 },
         closeHours: 48,
-        bands: { low: 35, moderate: 55, high: 75 },
+        bands: { low: 35, moderate: 55, high: highAliBand },
+        overloadThreshold: int(process.env.OVERLOAD_THRESHOLD, highAliBand),
     },
 
     prediction: { intercept: -1.6, level: 0.25, difficulty: 0.45, ali: 0.03, grade: 0.05, atRisk: 2.0, history: 0.03 },
 
     rateLimit: {
         windowMs: 15 * 60 * 1000,
-        max: 30,
+        max: isTest ? 1000 : 30,
+        forgotMax: isTest ? 1000 : 5,
+        resetMax: isTest ? 1000 : 10,
+        enrollMax: isTest ? 1000 : 10,
     },
 
     uploads: {
@@ -105,6 +118,10 @@ const config = {
 
     invite: {
         professorCode: process.env.PROFESSOR_INVITE_CODE || '',
+        professorEmails: (process.env.PROFESSOR_EMAILS || '')
+            .split(',')
+            .map((e) => e.trim().toLowerCase())
+            .filter(Boolean),
         emailDomain: (process.env.ALLOWED_EMAIL_DOMAIN || '').trim().toLowerCase(),
     },
 

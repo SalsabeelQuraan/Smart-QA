@@ -9,7 +9,7 @@
     <title>Smart QA — My Grades</title>
 
     <link
-      href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@600;700&family=Inter:wght@400;500;600&family=Cairo:wght@400;600;700&display=swap"
+      href="https://fonts.googleapis.com/css2?family=Manrope:wght@600;700;800&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&display=swap"
       rel="stylesheet"
     />
     <link
@@ -42,9 +42,7 @@
             class="flex flex-col lg:flex-row lg:items-center justify-between gap-4 bg-card p-6 rounded-xl"
           >
             <div>
-              <h1 class="text-3xl font-bold text-pri" data-i18n="gradesTitle">
-                My Grades
-              </h1>
+              <h1 class="text-3xl font-bold text-pri">My Grades</h1>
               <p id="meta" class="text-sm text-onv mt-1"></p>
             </div>
             <div class="flex flex-wrap gap-2">
@@ -58,7 +56,7 @@
                 class="inline-flex items-center gap-1 px-4 py-2 rounded-lg bg-pri text-onpri text-sm font-semibold hover:opacity-90"
               >
                 <span class="material-symbols-outlined">download</span
-                ><span data-i18n="export">Export Transcript (CSV)</span>
+                ><span>Export Transcript (CSV)</span>
               </button>
             </div>
           </section>
@@ -78,7 +76,7 @@
                     <span class="material-symbols-outlined text-sec"
                       >table_chart</span
                     >
-                    <span data-i18n="courseGrades">Course Grades</span>
+                    <span>Course Grades</span>
                   </h2>
                   <input
                     id="gradeFilter"
@@ -117,9 +115,7 @@
                       <span class="material-symbols-outlined text-sec"
                         >stacked_bar_chart</span
                       >
-                      <span id="breakdownTitle" data-i18n="breakdown"
-                        >Grade Breakdown</span
-                      >
+                      <span id="breakdownTitle">Grade Breakdown</span>
                     </h2>
                     <p id="breakdownSub" class="text-xs text-onv"></p>
                   </div>
@@ -158,7 +154,7 @@
                   <span class="material-symbols-outlined text-sec"
                     >show_chart</span
                   >
-                  <span data-i18n="gpaTrend">GPA Trend by Semester</span>
+                  <span>GPA Trend by Semester</span>
                 </h2>
                 <div class="relative h-56 rounded-lg bg-low overflow-hidden">
                   <svg
@@ -183,9 +179,9 @@
                   <span class="material-symbols-outlined text-sec"
                     >calculate</span
                   >
-                  <span data-i18n="whatIf">What-If Calculator</span>
+                  <span>What-If Calculator</span>
                 </h3>
-                <p class="text-xs text-onv" data-i18n="whatIfSub">
+                <p class="text-xs text-onv">
                   Find the score you need on the remaining assessments to reach
                   your target grade.
                 </p>
@@ -205,7 +201,7 @@
                   class="inline-flex items-center justify-center gap-1 px-4 py-2 rounded-lg bg-pri text-onpri text-sm font-semibold hover:opacity-90"
                 >
                   <span class="material-symbols-outlined">calculate</span
-                  ><span data-i18n="calc">Calculate</span>
+                  ><span>Calculate</span>
                 </button>
                 <div
                   id="whatIfResult"
@@ -220,7 +216,7 @@
                   <span class="material-symbols-outlined text-sec"
                     >donut_small</span
                   >
-                  <span data-i18n="dist">Grade Distribution</span>
+                  <span>Grade Distribution</span>
                 </h3>
                 <div class="flex justify-center">
                   <div
@@ -250,7 +246,7 @@
                   <span class="material-symbols-outlined text-sec"
                     >checklist_rtl</span
                   >
-                  <span data-i18n="clos">Learning Outcomes Performance</span>
+                  <span>Learning Outcomes Performance</span>
                 </h3>
                 <div id="clos" class="flex flex-col gap-3"></div>
               </div>
@@ -261,7 +257,7 @@
                     <span class="material-symbols-outlined text-err"
                       >crisis_alert</span
                     >
-                    <span data-i18n="alerts">Grade Alerts</span>
+                    <span>Grade Alerts</span>
                   </h3>
                   <span
                     id="alertCount"
@@ -276,7 +272,7 @@
                   <span class="material-symbols-outlined text-sec"
                     >format_list_numbered</span
                   >
-                  <span data-i18n="scale">Grading Scale</span>
+                  <span>Grading Scale</span>
                 </h3>
                 <div id="scale" class="grid grid-cols-2 gap-1.5 text-xs"></div>
               </div>

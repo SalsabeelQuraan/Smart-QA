@@ -8,6 +8,8 @@ const { computeAli } = require('./academicLoad');
 const { insightsFor } = require('./courseInsights');
 
 const C = config.lecture;
+const HIGH_RISK = config.scoring.risk.highThreshold;
+const OVERLOAD_THRESHOLD = config.ali.overloadThreshold;
 const DAY = 86400000;
 const DENSE_WORDS = 120;
 const COOLDOWN_MS = 30000;
@@ -28,7 +30,7 @@ function moveRules(course, list) {
     const weekOf = (a) => Math.floor((new Date(a.due_at) - start) / (7 * DAY));
 
     before.weeks.forEach((v, w) => {
-        if (v < 75 || w + 1 >= 16) return;
+        if (v < OVERLOAD_THRESHOLD || w + 1 >= 16) return;
         const movable = list.filter((a) => weekOf(a) === w && a.type !== 'exam').sort((a, b) => Number(a.weight) - Number(b.weight));
         for (const a of movable) {
             const shifted = list.map((x) =>
@@ -211,14 +213,15 @@ async function generateRecommendations(uid, force = false) {
         return;
     }
     const ids = courses.map((c) => c.id);
-    const q = (text) => pool.query(text, [ids]).then((r) => r.rows);
+    const q = (text, params = [ids]) => pool.query(text, params).then((r) => r.rows);
 
     const [assessments, lectures, exams, risk] = await Promise.all([
         q('SELECT * FROM course_assessments WHERE course_id = ANY($1::int[])'),
         q('SELECT course_id, data FROM lectures WHERE course_id = ANY($1::int[]) ORDER BY id'),
         q('SELECT id, course_id, data FROM exams WHERE course_id = ANY($1::int[]) ORDER BY id'),
         q(
-            'SELECT course_id, COUNT(*) FILTER (WHERE risk >= 70)::int AS hi FROM risk_students WHERE course_id = ANY($1::int[]) GROUP BY course_id',
+            'SELECT course_id, COUNT(*) FILTER (WHERE risk >= $2)::int AS hi FROM risk_students WHERE course_id = ANY($1::int[]) GROUP BY course_id',
+            [ids, HIGH_RISK],
         ),
     ]);
     const ins = await insightsFor(courses);
@@ -240,7 +243,12 @@ async function generateRecommendations(uid, force = false) {
                 key: 'rule:support:' + c.id,
                 title: 'Reach out to ' + r.hi + ' at-risk student' + (r.hi > 1 ? 's' : ''),
                 description:
-                    r.hi + ' student(s) in ' + c.code + ' have a risk score of 70 or more. A short check-in can prevent withdrawals.',
+                    r.hi +
+                    ' student(s) in ' +
+                    c.code +
+                    ' have a risk score of ' +
+                    HIGH_RISK +
+                    ' or more. A short check-in can prevent withdrawals.',
                 category: 'support',
                 priority: r.hi >= 3 ? 'high' : 'medium',
                 impact: clamp(60 + r.hi * 5, 0, 100),

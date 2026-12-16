@@ -9,7 +9,7 @@
     <title>Smart QA — Reports</title>
 
     <link
-      href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@600;700&family=Inter:wght@400;500;600&family=Cairo:wght@400;600;700&display=swap"
+      href="https://fonts.googleapis.com/css2?family=Manrope:wght@600;700;800&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&display=swap"
       rel="stylesheet"
     />
     <link
@@ -42,10 +42,8 @@
             class="flex flex-col lg:flex-row lg:items-center justify-between gap-4 bg-card p-6 rounded-xl"
           >
             <div>
-              <h1 class="text-3xl font-bold text-pri" data-i18n="repTitle">
-                Reports
-              </h1>
-              <p id="meta" class="text-sm text-onv mt-1" data-i18n="repSub">
+              <h1 class="text-3xl font-bold text-pri">Reports</h1>
+              <p id="meta" class="text-sm text-onv mt-1">
                 Generate, schedule and download quality assurance reports for
                 accreditation and review.
               </p>
@@ -56,14 +54,14 @@
                 class="inline-flex items-center gap-1 px-4 py-2 rounded-lg bg-high text-pri text-sm font-semibold hover:opacity-80"
               >
                 <span class="material-symbols-outlined">schedule</span
-                ><span data-i18n="schedule">Schedule Report</span>
+                ><span>Schedule Report</span>
               </button>
               <button
                 id="newReport"
                 class="inline-flex items-center gap-1 px-4 py-2 rounded-lg bg-pri text-onpri text-sm font-semibold hover:opacity-90"
               >
                 <span class="material-symbols-outlined">add_chart</span
-                ><span data-i18n="newReport">New Report</span>
+                ><span>New Report</span>
               </button>
             </div>
           </section>
@@ -82,7 +80,7 @@
                   <span class="material-symbols-outlined text-sec"
                     >dashboard_customize</span
                   >
-                  <span data-i18n="templates">Report Templates</span>
+                  <span>Report Templates</span>
                 </h2>
                 <div
                   id="templates"
@@ -98,7 +96,7 @@
                     <span class="material-symbols-outlined text-sec"
                       >folder_open</span
                     >
-                    <span data-i18n="library">Generated Reports</span>
+                    <span>Generated Reports</span>
                   </h2>
                   <div class="flex flex-wrap gap-2">
                     <input
@@ -157,7 +155,7 @@
               <div class="bg-card p-5 rounded-xl flex flex-col gap-3">
                 <h3 class="font-semibold text-pri flex items-center gap-1">
                   <span class="material-symbols-outlined text-sec">tune</span>
-                  <span data-i18n="builder">Report Builder</span>
+                  <span>Report Builder</span>
                 </h3>
                 <select
                   id="repType"
@@ -198,7 +196,7 @@
                   class="inline-flex items-center justify-center gap-1 px-4 py-2 rounded-lg bg-pri text-onpri text-sm font-semibold hover:opacity-90"
                 >
                   <span class="material-symbols-outlined">play_circle</span
-                  ><span data-i18n="generate">Generate Report</span>
+                  ><span>Generate Report</span>
                 </button>
               </div>
 
@@ -208,7 +206,7 @@
                     <span class="material-symbols-outlined text-sec"
                       >event_repeat</span
                     >
-                    <span data-i18n="scheduled">Scheduled Reports</span>
+                    <span>Scheduled Reports</span>
                   </h3>
                   <span
                     id="schedCount"
@@ -223,7 +221,7 @@
                   <span class="material-symbols-outlined text-sec"
                     >verified</span
                   >
-                  <span data-i18n="readiness">Accreditation Readiness</span>
+                  <span>Accreditation Readiness</span>
                 </h3>
                 <div id="readiness" class="flex flex-col gap-3"></div>
               </div>

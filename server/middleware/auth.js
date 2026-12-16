@@ -178,15 +178,18 @@ async function revokeToken(token) {
     }
 }
 
-const audit = (req, action, target, userIdOverride) =>
-    pool
+const audit = (req, action, target, userIdOverride) => {
+    // undefined = use the logged-in user, null = explicitly no user
+    const uid = userIdOverride !== undefined ? userIdOverride : req && req.user ? req.user.id : null;
+    return pool
         .query('INSERT INTO audit_log (user_id, action, target, ip) VALUES ($1,$2,$3,$4)', [
-            userIdOverride != null ? userIdOverride : req && req.user ? req.user.id : null,
+            uid,
             action,
             target || null,
             req ? req.ip : null,
         ])
         .catch(() => {});
+};
 
 module.exports = {
     requireAuth,

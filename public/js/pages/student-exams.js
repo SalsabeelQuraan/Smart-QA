@@ -29,13 +29,12 @@
 
   var CONFIG = {
     endpoint: "/api/student/exams",
-    tokenKey: "qa-token",
+    langKey: "qa-lang",
     conflictHours: 48,
     useSampleOnError: !!(window.api && window.api.demoEnabled()),
   };
 
-  var TYPE_LABEL = { exam: "Exam", quiz: "Quiz" };
-
+  var i18n = null;
   var state = { data: null, course: "all", tab: "all", demo: false };
 
   function $(id) {
@@ -45,16 +44,16 @@
   var esc = window.qa.esc;
   var notify = window.qa.notify;
   var kpi = window.qa.kpi;
+  var read = window.qaStore.read;
 
-  function readStore(key) {
-    try {
-      return localStorage.getItem(key) || sessionStorage.getItem(key);
-    } catch (e) {
-      return null;
-    }
+  function t(key, params) {
+    if (!i18n || typeof i18n.t !== "function") return key;
+    return i18n.t(key, params);
   }
 
-  var sum = window.qa.sum;
+  function typeLabel(type) {
+    return type === "quiz" ? t("exams.typeQuiz") : t("exams.typeExam");
+  }
 
   function formatDate(d, withTime) {
     var date = new Date(d);
@@ -82,10 +81,10 @@
   function countdown(d) {
     var n = daysUntil(d);
     if (n == null) return "";
-    if (n < 0) return "Past";
-    if (n === 0) return "Today";
-    if (n === 1) return "Tomorrow";
-    return "In " + n + " days";
+    if (n < 0) return t("exams.countPast");
+    if (n === 0) return t("exams.countToday");
+    if (n === 1) return t("exams.countTomorrow");
+    return t("exams.countInDays", { days: n });
   }
 
   function sampleData() {
@@ -279,10 +278,10 @@
         hours: Number(e.hours) || 0,
         room: e.room || "",
         readiness: e.readiness != null ? Number(e.readiness) : null,
-        topics: (e.topics || []).map(function (t) {
+        topics: (e.topics || []).map(function (tp) {
           return {
-            name: t.name || "",
-            mastery: Number(t.mastery != null ? t.mastery : t.pct) || 0,
+            name: tp.name || "",
+            mastery: Number(tp.mastery != null ? tp.mastery : tp.pct) || 0,
           };
         }),
         score: e.score != null ? Number(e.score) : null,
@@ -311,7 +310,7 @@
       .catch(function (err) {
         if (err && err.message === "unauthorized") throw err;
         if (!CONFIG.useSampleOnError) throw err;
-        if (!state.demo) notify("Demo mode: server not reachable.");
+        if (!state.demo) notify(t("exams.demoMode"));
         state.demo = true;
         return normalize(sampleData());
       });
@@ -363,8 +362,8 @@
     return e.topics.length
       ? Math.round(
           window.qa.mean(
-            e.topics.map(function (t) {
-              return t.mastery;
+            e.topics.map(function (tp) {
+              return tp.mastery;
             }),
           ),
         )
@@ -372,15 +371,15 @@
   }
 
   function topicPool() {
-    var base = state.data.topics.filter(inCourse).map(function (t) {
-      return { name: t.name, course: t.course, pct: Number(t.pct) || 0 };
+    var base = state.data.topics.filter(inCourse).map(function (tp) {
+      return { name: tp.name, course: tp.course, pct: Number(tp.pct) || 0 };
     });
     if (base.length) return base;
     var map = {};
     upcomingAll().forEach(function (e) {
-      e.topics.forEach(function (t) {
-        var key = e.course + "|" + t.name;
-        map[key] = { name: t.name, course: e.course, pct: t.mastery };
+      e.topics.forEach(function (tp) {
+        var key = e.course + "|" + tp.name;
+        map[key] = { name: tp.name, course: e.course, pct: tp.mastery };
       });
     });
     return Object.keys(map).map(function (k) {
@@ -408,10 +407,14 @@
   }
 
   function renderHeader() {
+    document.title = t("exams.pageTitle");
+
     var sel = $("courseSelect");
     if (sel) {
       sel.innerHTML =
-        '<option value="all">All courses</option>' +
+        '<option value="all">' +
+        esc(t("exams.allCourses")) +
+        "</option>" +
         state.data.courses
           .map(function (c) {
             return (
@@ -419,7 +422,7 @@
               esc(c.code) +
               '"' +
               (c.code === state.course ? " selected" : "") +
-              ">" +
+              " data-user>" +
               esc(c.code + " — " + c.name) +
               "</option>"
             );
@@ -432,15 +435,14 @@
       var next = up[0];
       meta.textContent = [
         state.data.term,
-        up.length + " upcoming",
+        t("exams.metaSummary", { upcoming: up.length }),
         next
-          ? "Next: " +
-            next.title +
-            " (" +
-            next.course +
-            ") " +
-            countdown(next.date).toLowerCase()
-          : "Nothing scheduled",
+          ? t("exams.metaNext", {
+              title: next.title,
+              course: next.course,
+              when: countdown(next.date),
+            })
+          : t("exams.nothingScheduled"),
       ]
         .filter(Boolean)
         .join(" · ");
@@ -483,32 +485,39 @@
     el.innerHTML =
       kpi(
         "event_upcoming",
-        "Upcoming",
+        t("exams.kpiUpcomingTitle"),
         up.length,
         next
-          ? "Next " + countdown(next.date).toLowerCase()
-          : "Nothing scheduled",
+          ? t("exams.kpiNextWhen", { when: countdown(next.date) })
+          : t("exams.nothingScheduled"),
         "",
       ) +
       kpi(
         "percent",
-        "Average score",
+        t("exams.kpiAvgTitle"),
         avg != null ? avg + "%" : "—",
-        past.length + " past assessment" + (past.length === 1 ? "" : "s"),
+        t(
+          past.length === 1
+            ? "exams.kpiPastSubSingular"
+            : "exams.kpiPastSubPlural",
+          { count: past.length },
+        ),
         avg != null && avg < 65 ? "bad" : avg >= 85 ? "good" : "",
       ) +
       kpi(
         "compare_arrows",
-        "Vs. class average",
-        diff != null ? (diff > 0 ? "+" : "") + diff + " pts" : "—",
-        "Across past assessments",
+        t("exams.kpiDiffTitle"),
+        diff != null
+          ? t("exams.ptsSuffix", { val: (diff > 0 ? "+" : "") + diff })
+          : "—",
+        t("exams.kpiDiffSub"),
         diff != null && diff < 0 ? "warn" : diff > 0 ? "good" : "",
       ) +
       kpi(
         "task_alt",
-        "Readiness",
+        t("exams.kpiReadyTitle"),
         ready != null ? ready + "%" : "—",
-        "For upcoming assessments",
+        t("exams.kpiReadySub"),
         ready != null && ready < 60 ? "warn" : "",
       );
   }
@@ -524,18 +533,18 @@
               '<div class="flex gap-2 p-3 rounded-lg bg-errc text-err text-sm"><span class="material-symbols-outlined">warning</span>' +
               "<div><b>" +
               esc(
-                c[0].course +
-                  " " +
-                  c[0].title +
-                  " and " +
-                  c[1].course +
-                  " " +
-                  c[1].title,
+                t("exams.conflictTitle", {
+                  courseA: c[0].course,
+                  titleA: c[0].title,
+                  courseB: c[1].course,
+                  titleB: c[1].title,
+                  hours: c[2],
+                }),
               ) +
-              " are " +
-              c[2] +
-              " hours apart</b>" +
-              '<p class="text-xs">Start preparing early and plan separate study blocks in the planner.</p></div></div>'
+              "</b>" +
+              '<p class="text-xs">' +
+              esc(t("exams.conflictDesc")) +
+              "</p></div></div>"
             );
           })
           .join("")
@@ -547,36 +556,36 @@
     if (!el) return;
     var all = upcomingAll().concat(overdueAll());
     var tabs = [
-      { key: "all", label: "All", count: all.length },
+      { key: "all", label: t("exams.tabAll"), count: all.length },
       {
         key: "exam",
-        label: "Exams",
+        label: t("exams.tabExams"),
         count: all.filter(function (e) {
           return e.type === "exam";
         }).length,
       },
       {
         key: "quiz",
-        label: "Quizzes",
+        label: t("exams.tabQuizzes"),
         count: all.filter(function (e) {
           return e.type === "quiz";
         }).length,
       },
     ];
     el.innerHTML = tabs
-      .map(function (t) {
-        var on = state.tab === t.key;
+      .map(function (tabItem) {
+        var on = state.tab === tabItem.key;
         return (
           '<button type="button" data-tab="' +
-          t.key +
+          tabItem.key +
           '" aria-pressed="' +
           (on ? "true" : "false") +
           '" class="px-3 py-1.5 rounded-lg text-sm font-semibold ' +
           (on ? "bg-pri text-onpri" : "bg-low text-onv hover:bg-high") +
           '">' +
-          esc(t.label) +
+          esc(tabItem.label) +
           ' <span class="text-[11px] opacity-75">' +
-          t.count +
+          tabItem.count +
           "</span></button>"
         );
       })
@@ -590,12 +599,13 @@
     var list = upcomingShown();
     if (!ovList.length && !list.length) {
       el.innerHTML =
-        '<div class="p-8 text-center text-onv text-sm">No upcoming assessments.</div>';
+        '<div class="p-8 text-center text-onv text-sm">' +
+        esc(t("exams.noUpcomingAssessments")) +
+        "</div>";
       return;
     }
 
-    var isAr = document.documentElement.lang === "ar";
-    var awaitingLabel = isAr ? "بانتظار الرصد" : "Awaiting grade";
+    var awaitingLabel = t("exams.awaitingGrade");
 
     var overdueHtml = ovList
       .map(function (e) {
@@ -605,10 +615,11 @@
           '<div class="text-[11px] font-semibold opacity-90">' +
           esc(e.course) +
           " · " +
-          esc(TYPE_LABEL[e.type]) +
-          (e.weight ? " · " + e.weight + "% of grade" : "") +
-          "</div>" +
-          '<h3 class="font-semibold">' +
+          esc(typeLabel(e.type)) +
+          (e.weight
+            ? " · " + esc(t("exams.weightOfGrade", { weight: e.weight }))
+            : "") +
+          '</div><h3 class="font-semibold" data-user>' +
           esc(e.title) +
           "</h3>" +
           '<div class="text-xs opacity-90 flex flex-wrap gap-x-3 gap-y-0.5 mt-0.5">' +
@@ -617,13 +628,13 @@
           "</span>" +
           (e.duration
             ? '<span class="inline-flex items-center gap-1"><span class="material-symbols-outlined" style="font-size:16px">timer</span>' +
-              e.duration +
-              " min</span>"
+              esc(t("exams.durationMin", { min: e.duration })) +
+              "</span>"
             : "") +
           (e.hours
             ? '<span class="inline-flex items-center gap-1"><span class="material-symbols-outlined" style="font-size:16px">schedule</span>' +
-              e.hours +
-              " h prep</span>"
+              esc(t("exams.prepHours", { hours: e.hours })) +
+              "</span>"
             : "") +
           (e.room
             ? '<span class="inline-flex items-center gap-1"><span class="material-symbols-outlined" style="font-size:16px">location_on</span>' +
@@ -647,20 +658,20 @@
           r >= 75 ? "bg-emerald-500" : r >= 55 ? "bg-amber-400" : "bg-err";
         var chips = e.topics
           .slice(0, 5)
-          .map(function (t) {
+          .map(function (tp) {
             var cls =
-              t.mastery >= 75
+              tp.mastery >= 75
                 ? "bg-emerald-100 text-emerald-900"
-                : t.mastery >= 55
+                : tp.mastery >= 55
                   ? "bg-amber-100 text-amber-900"
                   : "bg-errc text-err";
             return (
               '<span class="px-2 py-0.5 rounded-md text-[11px] font-semibold ' +
               cls +
-              '" title="Mastery ' +
-              t.mastery +
-              '%">' +
-              esc(t.name) +
+              '" title="' +
+              esc(t("exams.masteryTitle", { pct: tp.mastery })) +
+              '" data-user>' +
+              esc(tp.name) +
               "</span>"
             );
           })
@@ -673,10 +684,11 @@
           '<div class="text-[11px] font-semibold text-onv">' +
           esc(e.course) +
           " · " +
-          esc(TYPE_LABEL[e.type]) +
-          (e.weight ? " · " + e.weight + "% of grade" : "") +
-          "</div>" +
-          '<h3 class="font-semibold text-pri">' +
+          esc(typeLabel(e.type)) +
+          (e.weight
+            ? " · " + esc(t("exams.weightOfGrade", { weight: e.weight }))
+            : "") +
+          '</div><h3 class="font-semibold text-pri" data-user>' +
           esc(e.title) +
           "</h3>" +
           '<div class="text-xs text-onv flex flex-wrap gap-x-3 gap-y-0.5 mt-0.5">' +
@@ -685,13 +697,13 @@
           "</span>" +
           (e.duration
             ? '<span class="inline-flex items-center gap-1"><span class="material-symbols-outlined" style="font-size:16px">timer</span>' +
-              e.duration +
-              " min</span>"
+              esc(t("exams.durationMin", { min: e.duration })) +
+              "</span>"
             : "") +
           (e.hours
             ? '<span class="inline-flex items-center gap-1"><span class="material-symbols-outlined" style="font-size:16px">schedule</span>' +
-              e.hours +
-              " h prep</span>"
+              esc(t("exams.prepHours", { hours: e.hours })) +
+              "</span>"
             : "") +
           (e.room
             ? '<span class="inline-flex items-center gap-1"><span class="material-symbols-outlined" style="font-size:16px">location_on</span>' +
@@ -702,12 +714,14 @@
           '<span class="px-2 py-1 rounded-lg text-xs font-bold whitespace-nowrap ' +
           (soon ? "bg-errc text-err" : "bg-high text-pri") +
           '">' +
-          countdown(e.date) +
+          esc(countdown(e.date)) +
           "</span></div>" +
           (chips
             ? '<div class="flex flex-wrap gap-1.5">' + chips + "</div>"
             : "") +
-          '<div><div class="flex justify-between text-[11px] font-semibold mb-1"><span class="text-onv">Readiness</span><span class="text-pri">' +
+          '<div><div class="flex justify-between text-[11px] font-semibold mb-1"><span class="text-onv">' +
+          esc(t("exams.readinessLabel")) +
+          '</span><span class="text-pri">' +
           r +
           "%</span></div>" +
           '<div class="h-2 rounded-full bg-high overflow-hidden"><div class="h-full rounded-full ' +
@@ -716,7 +730,9 @@
           r +
           '%"></div></div></div>' +
           '<div class="flex justify-end"><a href="planner.html" class="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-pri text-onpri text-sm font-semibold hover:opacity-90">' +
-          '<span class="material-symbols-outlined" style="font-size:18px">event_note</span>Plan study</a></div></article>'
+          '<span class="material-symbols-outlined" style="font-size:18px">event_note</span>' +
+          esc(t("exams.planStudyBtn")) +
+          "</a></div></article>"
         );
       })
       .join("");
@@ -727,16 +743,16 @@
   function resultBadge(p) {
     var r = resultOf(p);
     var map = {
-      above: ["bg-emerald-100 text-emerald-900", "Above average"],
-      near: ["bg-high text-onv", "Near average"],
-      below: ["bg-amber-100 text-amber-900", "Below average"],
+      above: ["bg-emerald-100 text-emerald-900", t("exams.resAbove")],
+      near: ["bg-high text-onv", t("exams.resNear")],
+      below: ["bg-amber-100 text-amber-900", t("exams.resBelow")],
       none: ["bg-high text-onv", "—"],
     };
     return (
       '<span class="px-2 py-0.5 rounded-md text-[11px] font-semibold ' +
       map[r][0] +
       '">' +
-      map[r][1] +
+      esc(map[r][1]) +
       "</span>"
     );
   }
@@ -749,7 +765,7 @@
     var list = all.filter(function (p) {
       return (
         !q ||
-        (p.title + " " + p.course + " " + TYPE_LABEL[p.type])
+        (p.title + " " + p.course + " " + typeLabel(p.type))
           .toLowerCase()
           .indexOf(q) >= 0
       );
@@ -757,7 +773,9 @@
 
     if (!list.length) {
       body.innerHTML =
-        '<tr><td colspan="8" class="p-6 text-center text-onv">No past results found.</td></tr>';
+        '<tr><td colspan="8" class="p-6 text-center text-onv">' +
+        esc(t("exams.noPastResults")) +
+        "</td></tr>";
     } else {
       body.innerHTML = list
         .map(function (p) {
@@ -771,10 +789,10 @@
                   : "text-err";
           return (
             '<tr class="hover:bg-low">' +
-            '<td class="p-3"><div class="font-semibold text-pri">' +
+            '<td class="p-3"><div class="font-semibold text-pri" data-user>' +
             esc(p.title) +
             '</div><div class="text-[11px] text-onv">' +
-            esc(TYPE_LABEL[p.type]) +
+            esc(typeLabel(p.type)) +
             "</div></td>" +
             '<td class="p-3">' +
             esc(p.course) +
@@ -795,18 +813,24 @@
             "</td>" +
             '<td class="p-3">' +
             resultBadge(p) +
-            "</td>" +
-            '<td class="p-3 text-end"><button type="button" data-past="' +
+            '</td><td class="p-3 text-end"><button type="button" data-past="' +
             esc(p.id) +
-            '" class="p-1.5 rounded-lg hover:bg-high" title="Summary" aria-label="Summary"><span class="material-symbols-outlined">insights</span></button></td></tr>'
+            '" class="p-1.5 rounded-lg hover:bg-high" title="' +
+            esc(t("exams.summaryTitle")) +
+            '" aria-label="' +
+            esc(t("exams.summaryTitle")) +
+            '"><span class="material-symbols-outlined">insights</span></button></td></tr>'
           );
         })
         .join("");
     }
     var foot = $("tfoot");
-    if (foot)
-      foot.textContent =
-        "Showing " + list.length + " of " + all.length + " results";
+    if (foot) {
+      foot.textContent = t("exams.showingResults", {
+        shown: list.length,
+        total: all.length,
+      });
+    }
   }
 
   function renderChart() {
@@ -827,7 +851,9 @@
           W / 2 +
           '" y="' +
           H / 2 +
-          '" text-anchor="middle" fill="currentColor" class="text-onv" font-size="14">No results yet</text>';
+          '" text-anchor="middle" fill="currentColor" class="text-onv" font-size="14">' +
+          esc(t("exams.noChartResults")) +
+          "</text>";
       } else {
         var step = list.length > 1 ? (W - pad * 2) / (list.length - 1) : 0;
         var xAt = function (i) {
@@ -883,6 +909,17 @@
                 p.classAvg != null && p.score < p.classAvg - 2
                   ? "text-amber-500"
                   : "text-sec";
+              var pointTitle =
+                t("exams.chartPointTitle", {
+                  course: p.course,
+                  title: p.title,
+                  score: Math.round(p.score),
+                }) +
+                (p.classAvg != null
+                  ? t("exams.chartClassAvgPart", {
+                      avg: Math.round(p.classAvg),
+                    })
+                  : "");
               return (
                 '<circle cx="' +
                 xAt(i).toFixed(1) +
@@ -891,17 +928,7 @@
                 '" r="4" fill="currentColor" class="' +
                 cls +
                 '"><title>' +
-                esc(
-                  p.course +
-                    " " +
-                    p.title +
-                    ": " +
-                    Math.round(p.score) +
-                    "%" +
-                    (p.classAvg != null
-                      ? " (class " + Math.round(p.classAvg) + "%)"
-                      : ""),
-                ) +
+                esc(pointTitle) +
                 "</title></circle>"
               );
             })
@@ -910,9 +937,13 @@
     }
     if (legend) {
       legend.innerHTML =
-        '<span class="flex items-center gap-1"><i class="w-4 h-0.5 bg-sec"></i>Your score</span>' +
-        '<span class="flex items-center gap-1"><i class="w-4 h-0.5 bg-out"></i>Class average</span>' +
-        '<span class="flex items-center gap-1"><i class="w-2.5 h-2.5 rounded-full bg-amber-400"></i>Below class average</span>';
+        '<span class="flex items-center gap-1"><i class="w-4 h-0.5 bg-sec"></i>' +
+        esc(t("exams.legendYourScore")) +
+        '</span><span class="flex items-center gap-1"><i class="w-4 h-0.5 bg-out"></i>' +
+        esc(t("exams.legendClassAvg")) +
+        '</span><span class="flex items-center gap-1"><i class="w-2.5 h-2.5 rounded-full bg-amber-400"></i>' +
+        esc(t("exams.legendBelowAvg")) +
+        "</span>";
     }
   }
 
@@ -922,40 +953,55 @@
     var e = upcomingAll()[0];
     if (!e) {
       el.innerHTML =
-        '<div class="flex justify-between text-[11px]"><span class="px-2 py-0.5 rounded-full bg-white/15 font-semibold">Next Exam</span>' +
+        '<div class="flex justify-between text-[11px]"><span class="px-2 py-0.5 rounded-full bg-white/15 font-semibold">' +
+        esc(t("exams.nextBadge", { type: t("exams.typeExam") })) +
+        "</span>" +
         '<span class="material-symbols-outlined">celebration</span></div>' +
-        '<div class="text-lg font-semibold">Nothing scheduled</div>' +
-        '<p class="text-sm text-slate-300">You have no upcoming exams or quizzes. Use the time to review weak topics.</p>';
+        '<div class="text-lg font-semibold">' +
+        esc(t("exams.nextNothingTitle")) +
+        "</div>" +
+        '<p class="text-sm text-slate-300">' +
+        esc(t("exams.nextNothingDesc")) +
+        "</p>";
       return;
     }
     var n = daysUntil(e.date);
     var weak = e.topics.slice().sort(function (a, b) {
       return a.mastery - b.mastery;
     })[0];
+    var dayText =
+      n === 0
+        ? t("exams.countToday")
+        : n === 1
+          ? t("exams.countSingleDay")
+          : t("exams.countInDays", { days: n });
     el.innerHTML =
-      '<div class="flex justify-between text-[11px]"><span class="px-2 py-0.5 rounded-full bg-white/15 font-semibold">Next ' +
-      esc(TYPE_LABEL[e.type]) +
+      '<div class="flex justify-between text-[11px]"><span class="px-2 py-0.5 rounded-full bg-white/15 font-semibold">' +
+      esc(t("exams.nextBadge", { type: typeLabel(e.type) })) +
       "</span>" +
       '<span class="material-symbols-outlined">alarm</span></div>' +
       '<div class="text-4xl font-bold">' +
-      (n === 0 ? "Today" : n === 1 ? "1 day" : n + " days") +
-      "</div>" +
-      '<div><div class="text-lg font-semibold">' +
+      esc(dayText) +
+      '</div><div><div class="text-lg font-semibold" data-user>' +
       esc(e.title) +
-      "</div>" +
-      '<div class="text-sm text-slate-300">' +
+      '</div><div class="text-sm text-slate-300">' +
       esc(e.course) +
       " · " +
       formatDate(e.date, true) +
       "</div></div>" +
       (weak
-        ? '<p class="text-sm text-slate-300">Focus on <b class="text-white">' +
-          esc(weak.name) +
-          "</b> (" +
-          weak.mastery +
-          "% mastery).</p>"
+        ? '<p class="text-sm text-slate-300">' +
+          esc(
+            t("exams.focusWeakTopic", {
+              name: weak.name,
+              pct: weak.mastery,
+            }),
+          ) +
+          "</p>"
         : "") +
-      '<a href="planner.html" class="self-start px-4 py-2 rounded-lg bg-blue-600 hover:bg-blue-500 text-sm font-semibold">Plan Study Time</a>';
+      '<a href="planner.html" class="self-start px-4 py-2 rounded-lg bg-blue-600 hover:bg-blue-500 text-sm font-semibold">' +
+      esc(t("exams.planStudyTimeBtn")) +
+      "</a>";
   }
 
   function renderTopics() {
@@ -965,7 +1011,8 @@
       return a.pct - b.pct;
     });
     if (!pool.length) {
-      el.innerHTML = '<p class="text-sm text-onv">No topic data yet.</p>';
+      el.innerHTML =
+        '<p class="text-sm text-onv">' + esc(t("exams.noTopicData")) + "</p>";
       return;
     }
 
@@ -973,36 +1020,40 @@
     var strong = pool
       .slice(-3)
       .reverse()
-      .filter(function (t) {
-        return weak.indexOf(t) < 0;
+      .filter(function (tp) {
+        return weak.indexOf(tp) < 0;
       });
-    var row = function (t) {
+    var row = function (tp) {
       var bar =
-        t.pct >= 75
+        tp.pct >= 75
           ? "bg-emerald-500"
-          : t.pct >= 55
+          : tp.pct >= 55
             ? "bg-amber-400"
             : "bg-err";
       return (
-        '<div><div class="flex justify-between gap-2 text-xs font-semibold mb-1"><span class="text-pri truncate">' +
-        esc(t.name) +
+        '<div><div class="flex justify-between gap-2 text-xs font-semibold mb-1"><span class="text-pri truncate" data-user>' +
+        esc(tp.name) +
         ' <span class="text-onv font-normal">' +
-        esc(t.course) +
+        esc(tp.course) +
         '</span></span><span class="text-onv">' +
-        Math.round(t.pct) +
+        Math.round(tp.pct) +
         "%</span></div>" +
         '<div class="h-2 rounded-full bg-high overflow-hidden"><div class="h-full rounded-full ' +
         bar +
         '" style="width:' +
-        window.qa.clamp(t.pct, 0, 100) +
+        window.qa.clamp(tp.pct, 0, 100) +
         '%"></div></div></div>'
       );
     };
     el.innerHTML =
-      '<div class="text-[11px] uppercase font-semibold text-err">Needs work</div>' +
+      '<div class="text-[11px] uppercase font-semibold text-err">' +
+      esc(t("exams.needsWorkLabel")) +
+      "</div>" +
       weak.map(row).join("") +
       (strong.length
-        ? '<div class="text-[11px] uppercase font-semibold text-emerald-600 pt-1">Strengths</div>' +
+        ? '<div class="text-[11px] uppercase font-semibold text-emerald-600 pt-1">' +
+          esc(t("exams.strengthsLabel")) +
+          "</div>" +
           strong.map(row).join("")
         : "");
   }
@@ -1026,7 +1077,7 @@
       .slice(0, 6);
     if (!list.length) {
       el.innerHTML =
-        '<p class="text-sm text-onv">No learning outcome data yet.</p>';
+        '<p class="text-sm text-onv">' + esc(t("exams.noClosData")) + "</p>";
       return;
     }
 
@@ -1041,7 +1092,7 @@
         return (
           '<div><div class="flex justify-between gap-2 text-xs font-semibold mb-1"><span class="text-pri">' +
           esc(c.course + " · " + c.code) +
-          ' <span class="text-onv font-normal">' +
+          ' <span class="text-onv font-normal" data-user>' +
           esc(c.text) +
           '</span></span><span class="text-onv">' +
           c.pct +
@@ -1058,8 +1109,8 @@
 
   function buildTips() {
     var server = state.data.tips
-      .map(function (t) {
-        return typeof t === "string" ? t : t.text;
+      .map(function (tp) {
+        return typeof tp === "string" ? tp : tp.text;
       })
       .filter(Boolean);
     if (server.length) return server;
@@ -1070,43 +1121,39 @@
     var pool = topicPool().sort(function (a, b) {
       return a.pct - b.pct;
     });
-    if (conflicts().length)
+    if (conflicts().length) tips.push(t("exams.tipConflict"));
+    if (pool[0] && pool[0].pct < 60) {
       tips.push(
-        "Two assessments are close together. Finish revising the first one a day early.",
+        t("exams.tipWeakTopic", {
+          name: pool[0].name,
+          course: pool[0].course,
+          pct: Math.round(pool[0].pct),
+        }),
       );
-    if (pool[0] && pool[0].pct < 60)
+    }
+    if (next && daysUntil(next.date) <= 3) {
       tips.push(
-        "Start with " +
-          pool[0].name +
-          " (" +
-          pool[0].course +
-          "): it is your weakest topic at " +
-          Math.round(pool[0].pct) +
-          "%.",
+        t("exams.tipSoonExam", {
+          course: next.course,
+          title: next.title,
+          when: countdown(next.date),
+        }),
       );
-    if (next && daysUntil(next.date) <= 3)
-      tips.push(
-        next.course +
-          " " +
-          next.title +
-          " is " +
-          countdown(next.date).toLowerCase() +
-          ". Do a timed practice run today.",
-      );
+    }
     var below = pastAll().filter(function (p) {
       return resultOf(p) === "below";
     });
-    if (below.length)
+    if (below.length) {
       tips.push(
-        "You scored below the class average in " +
-          below.length +
-          " past assessment" +
-          (below.length > 1 ? "s" : "") +
-          ". Review those mistakes first.",
+        t(
+          below.length === 1
+            ? "exams.tipBelowAvgSingular"
+            : "exams.tipBelowAvgPlural",
+          { count: below.length },
+        ),
       );
-    tips.push(
-      "Study in 25-minute focus sessions and test yourself instead of re-reading notes.",
-    );
+    }
+    tips.push(t("exams.tipStudyHabit"));
     return tips.slice(0, 5);
   }
 
@@ -1117,10 +1164,10 @@
     var el = $("tips");
     if (!el) return;
     el.innerHTML = tips
-      .map(function (t) {
+      .map(function (tipText) {
         return (
-          '<div class="flex gap-2 p-3 rounded-lg bg-low text-sm"><span class="material-symbols-outlined text-sec">lightbulb</span><span class="text-onv">' +
-          esc(t) +
+          '<div class="flex gap-2 p-3 rounded-lg bg-low text-sm"><span class="material-symbols-outlined text-sec">lightbulb</span><span class="text-onv" data-user>' +
+          esc(tipText) +
           "</span></div>"
         );
       })
@@ -1159,7 +1206,7 @@
   function exportSchedule() {
     var list = upcomingAll();
     if (!list.length) {
-      notify("No upcoming assessments to export.");
+      notify(t("exams.noExportItems"));
       return;
     }
     var now = icsDate(new Date());
@@ -1175,7 +1222,7 @@
       var durMs = (Number(e.duration) || 60) * 60000;
       var end = new Date(start.getTime() + durMs);
       var summary =
-        (e.course ? e.course + " " : "") + (e.title || TYPE_LABEL[e.type]);
+        (e.course ? e.course + " " : "") + (e.title || typeLabel(e.type));
       lines.push(
         "BEGIN:VEVENT",
         "UID:smart-qa-exam-" + (e.id != null ? e.id : i) + "@smartqa.local",
@@ -1187,7 +1234,8 @@
       if (e.room) lines.push("LOCATION:" + icsEscape(e.room));
       if (e.weight) {
         lines.push(
-          "DESCRIPTION:" + icsEscape("Weight: " + e.weight + "% of grade"),
+          "DESCRIPTION:" +
+            icsEscape(t("exams.icsWeightDesc", { weight: e.weight })),
         );
       }
       lines.push("END:VEVENT");
@@ -1210,19 +1258,25 @@
     setTimeout(function () {
       URL.revokeObjectURL(url);
     }, 1000);
-    notify("Exported " + list.length + " upcoming assessment(s) to .ics.");
+    notify(t("exams.exportedToast", { count: list.length }));
   }
 
-  function init() {
+  async function init() {
+    var savedLang = read(CONFIG.langKey) === "ar" ? "ar" : "en";
+    if (window.qaI18n && typeof window.qaI18n.init === "function") {
+      i18n = await window.qaI18n.init(savedLang);
+    }
+
     var courseSel = $("courseSelect");
-    if (courseSel)
+    if (courseSel) {
       courseSel.addEventListener("change", function () {
         state.course = courseSel.value || "all";
         if (state.data) renderAll();
       });
+    }
 
     var tabs = $("examTabs");
-    if (tabs)
+    if (tabs) {
       tabs.addEventListener("click", function (e) {
         var b = e.target.closest("[data-tab]");
         if (!b) return;
@@ -1230,18 +1284,20 @@
         renderTabs();
         renderUpcoming();
       });
+    }
 
     var filter = $("examFilter");
-    if (filter)
+    if (filter) {
       filter.addEventListener("input", function () {
         if (state.data) renderPast();
       });
+    }
 
     var exp = $("export");
     if (exp) exp.addEventListener("click", exportSchedule);
 
     var pastBody = $("pastRows");
-    if (pastBody)
+    if (pastBody) {
       pastBody.addEventListener("click", function (e) {
         var b = e.target.closest("[data-past]");
         if (!b || !state.data) return;
@@ -1253,26 +1309,39 @@
           item.score != null && item.classAvg != null
             ? Math.round(item.score - item.classAvg)
             : null;
+        var scoreStr = item.score != null ? Math.round(item.score) + "%" : "—";
+        var avgStr =
+          item.classAvg != null
+            ? t("exams.pastSummaryAvg", { pct: Math.round(item.classAvg) })
+            : "—";
+        var diffPart =
+          diff != null
+            ? t("exams.pastSummaryDiff", {
+                diff: (diff > 0 ? "+" : "") + diff,
+              })
+            : "";
         notify(
-          item.course +
-            " " +
-            item.title +
-            ": " +
-            (item.score != null ? Math.round(item.score) + "%" : "—") +
-            (item.classAvg != null
-              ? " vs. " +
-                Math.round(item.classAvg) +
-                "% avg" +
-                (diff != null
-                  ? " (" + (diff > 0 ? "+" : "") + diff + " pts)"
-                  : "")
-              : "") +
-            ".",
+          t("exams.pastSummaryToast", {
+            course: item.course,
+            title: item.title,
+            score: scoreStr,
+            avg: avgStr,
+            diffPart: diffPart,
+          }),
         );
       });
+    }
 
     window.qa.onResize(function () {
       if (state.data) renderChart();
+    });
+
+    window.addEventListener("qa:prefs", async function (e) {
+      var nextLang = e && e.detail && e.detail.lang;
+      if (nextLang && i18n && typeof i18n.setLang === "function") {
+        await i18n.setLang(nextLang);
+        if (state.data) renderAll();
+      }
     });
 
     load()

@@ -23,8 +23,8 @@
 
   var CONFIG = {
     endpoint: "/api/student/achievements",
-    tokenKey: "qa-token",
     userKey: "qa-user",
+    langKey: "qa-lang",
     weeks: 16,
     useSampleOnError: !!(window.api && window.api.demoEnabled()),
   };
@@ -39,14 +39,39 @@
   ];
 
   var CATEGORIES = {
-    academic: { label: "Academic", color: "sec" },
-    planning: { label: "Planning", color: "emerald-500" },
-    consistency: { label: "Consistency", color: "amber-400" },
-    community: { label: "Community", color: "violet-500" },
+    academic: {
+      key: "achievements.catAcademic",
+      fallback: "Academic",
+      color: "sec",
+    },
+    planning: {
+      key: "achievements.catPlanning",
+      fallback: "Planning",
+      color: "emerald-500",
+    },
+    consistency: {
+      key: "achievements.catConsistency",
+      fallback: "Consistency",
+      color: "amber-400",
+    },
+    community: {
+      key: "achievements.catCommunity",
+      fallback: "Community",
+      color: "violet-500",
+    },
   };
 
-  var DAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+  var DAY_KEYS = [
+    { key: "achievements.daySun", fallback: "Sun" },
+    { key: "achievements.dayMon", fallback: "Mon" },
+    { key: "achievements.dayTue", fallback: "Tue" },
+    { key: "achievements.dayWed", fallback: "Wed" },
+    { key: "achievements.dayThu", fallback: "Thu" },
+    { key: "achievements.dayFri", fallback: "Fri" },
+    { key: "achievements.daySat", fallback: "Sat" },
+  ];
 
+  var i18n = null;
   var state = { data: null, tab: "all", demo: false };
 
   function $(id) {
@@ -56,20 +81,33 @@
   var esc = window.qa.esc;
   var notify = window.qa.notify;
   var kpi = window.qa.kpi;
-
-  function readStore(key) {
-    try {
-      return localStorage.getItem(key) || sessionStorage.getItem(key);
-    } catch (e) {
-      return null;
-    }
-  }
-
+  var read = window.qaStore.read;
   var sum = window.qa.sum;
 
+  function t(key, params) {
+    if (!i18n || typeof i18n.t !== "function") return key;
+    return i18n.t(key, params);
+  }
+
+  function categoryLabel(catKey) {
+    var cfg = CATEGORIES[catKey];
+    if (!cfg) return catKey;
+    var val = t(cfg.key);
+    return val !== cfg.key ? val : cfg.fallback;
+  }
+
+  function dayLabel(index) {
+    var d = DAY_KEYS[index];
+    if (!d) return "";
+    var val = t(d.key);
+    return val !== d.key ? val : d.fallback;
+  }
+
   function currentUser() {
+    var raw = read(CONFIG.userKey) || read(CONFIG.userKey, sessionStorage);
+    if (!raw) return {};
     try {
-      return JSON.parse(readStore(CONFIG.userKey) || "null") || {};
+      return JSON.parse(raw) || {};
     } catch (e) {
       return {};
     }
@@ -269,7 +307,7 @@
       Number(raw.totalStudents) > 0
         ? Number(raw.totalStudents)
         : null;
-    var out = {
+    return {
       term: raw.term || "",
       badges: badges,
       streak: raw.streak || [],
@@ -284,7 +322,6 @@
       rank: rankNum,
       totalStudents: totalNum,
     };
-    return out;
   }
 
   function load() {
@@ -297,7 +334,7 @@
       .catch(function (err) {
         if (err && err.message === "unauthorized") throw err;
         if (!CONFIG.useSampleOnError) throw err;
-        if (!state.demo) notify("Demo mode: server not reachable.");
+        if (!state.demo) notify(t("achievements.demoMode"));
         state.demo = true;
         return normalize(sampleData());
       });
@@ -383,40 +420,53 @@
 
   function leaderboardRows() {
     var xp = totalXp();
+    var youName = t("achievements.defaultYou");
     var rows = state.data.leaderboard.map(function (l) {
-      return l.you ? { name: l.name || "You", points: xp, you: true } : l;
+      return l.you ? { name: l.name || youName, points: xp, you: true } : l;
     });
     if (
       !rows.some(function (r) {
         return r.you;
       })
-    )
-      rows.push({ name: "You", points: xp, you: true });
+    ) {
+      rows.push({ name: youName, points: xp, you: true });
+    }
     return rows.sort(function (a, b) {
       return b.points - a.points;
     });
   }
 
   function renderLevel() {
+    document.title = t("achievements.pageTitle");
     var xp = totalXp();
     var info = levelInfo(xp);
 
     var badge = $("levelBadge");
     if (badge) badge.textContent = info.level;
     var name = $("levelName");
-    if (name) name.textContent = "Level " + info.level + " · " + info.cur.name;
+    if (name) {
+      name.textContent = t("achievements.levelPrefix", {
+        level: info.level,
+        name: info.cur.name,
+      });
+    }
     var lx = $("levelXp");
-    if (lx)
+    if (lx) {
       lx.textContent = info.next
-        ? xp + " / " + info.next.min + " XP"
-        : xp + " XP";
+        ? t("achievements.xpProgress", { xp: xp, nextMin: info.next.min })
+        : t("achievements.xpOnly", { xp: xp });
+    }
     var bar = $("levelBar");
     if (bar) bar.style.width = info.pct + "%";
     var hint = $("levelHint");
-    if (hint)
+    if (hint) {
       hint.textContent = info.next
-        ? info.next.min - xp + " XP to reach " + info.next.name
-        : "Maximum level reached. Great work!";
+        ? t("achievements.xpToNext", {
+            remaining: info.next.min - xp,
+            nextName: info.next.name,
+          })
+        : t("achievements.maxLevel");
+    }
 
     var meta = $("meta");
     if (meta) {
@@ -425,7 +475,10 @@
       meta.textContent = [
         user.name,
         state.data.term,
-        e + " of " + state.data.badges.length + " badges earned",
+        t("achievements.metaEarned", {
+          count: e,
+          total: state.data.badges.length,
+        }),
       ]
         .filter(Boolean)
         .join(" · ");
@@ -456,24 +509,30 @@
     el.innerHTML =
       kpi(
         "military_tech",
-        "Badges earned",
+        t("achievements.kpiBadgesTitle"),
         e + "/" + badges.length,
-        inProg + " in progress",
+        t("achievements.kpiBadgesSub", { count: inProg }),
         e ? "good" : "",
       ) +
-      kpi("bolt", "Total XP", xp, "Level " + levelInfo(xp).level, "") +
+      kpi(
+        "bolt",
+        t("achievements.kpiXpTitle"),
+        xp,
+        t("achievements.kpiXpSub", { level: levelInfo(xp).level }),
+        "",
+      ) +
       kpi(
         "local_fire_department",
-        "Current streak",
-        s.current + " d",
-        "Best " + s.best + " days",
+        t("achievements.kpiStreakTitle"),
+        t("achievements.kpiStreakVal", { days: s.current }),
+        t("achievements.kpiStreakSub", { days: s.best }),
         s.current >= 7 ? "good" : "",
       ) +
       kpi(
         "leaderboard",
-        "Class rank",
+        t("achievements.kpiRankTitle"),
         "#" + rankVal,
-        "Among " + totalVal + " on the leaderboard",
+        t("achievements.kpiRankSub", { total: totalVal }),
         "",
       );
   }
@@ -482,11 +541,17 @@
     var el = $("badgeTabs");
     if (!el) return;
     var badges = state.data.badges;
-    var tabs = [{ key: "all", label: "All", count: badges.length }].concat(
+    var tabs = [
+      {
+        key: "all",
+        label: t("achievements.tabAll"),
+        count: badges.length,
+      },
+    ].concat(
       Object.keys(CATEGORIES).map(function (k) {
         return {
           key: k,
-          label: CATEGORIES[k].label,
+          label: categoryLabel(k),
           count: badges.filter(function (b) {
             return b.category === k;
           }).length,
@@ -494,19 +559,19 @@
       }),
     );
     el.innerHTML = tabs
-      .map(function (t) {
-        var active = state.tab === t.key;
+      .map(function (tabItem) {
+        var active = state.tab === tabItem.key;
         return (
           '<button type="button" data-tab="' +
-          t.key +
+          tabItem.key +
           '" aria-pressed="' +
           (active ? "true" : "false") +
           '" class="px-3 py-1.5 rounded-lg text-sm font-semibold ' +
           (active ? "bg-pri text-onpri" : "bg-low text-onv hover:bg-high") +
           '">' +
-          esc(t.label) +
+          esc(tabItem.label) +
           ' <span class="text-[11px] opacity-75">' +
-          t.count +
+          tabItem.count +
           "</span></button>"
         );
       })
@@ -539,7 +604,9 @@
 
     if (!list.length) {
       grid.innerHTML =
-        '<div class="col-span-full p-8 text-center text-onv text-sm">No badges match your filters.</div>';
+        '<div class="col-span-full p-8 text-center text-onv text-sm">' +
+        esc(t("achievements.noBadgesMatch")) +
+        "</div>";
     } else {
       grid.innerHTML = list
         .map(function (b) {
@@ -550,12 +617,16 @@
           var bar = st === "earned" ? "bg-emerald-500" : "bg-sec";
           var chip =
             st === "earned"
-              ? '<span class="px-2 py-0.5 rounded-md text-[11px] font-semibold bg-emerald-100 text-emerald-900">Earned</span>'
+              ? '<span class="px-2 py-0.5 rounded-md text-[11px] font-semibold bg-emerald-100 text-emerald-900">' +
+                esc(t("achievements.statusEarned")) +
+                "</span>"
               : st === "progress"
                 ? '<span class="px-2 py-0.5 rounded-md text-[11px] font-semibold bg-amber-100 text-amber-900">' +
                   pct +
                   "%</span>"
-                : '<span class="px-2 py-0.5 rounded-md text-[11px] font-semibold bg-high text-onv">Locked</span>';
+                : '<span class="px-2 py-0.5 rounded-md text-[11px] font-semibold bg-high text-onv">' +
+                  esc(t("achievements.statusLocked")) +
+                  "</span>";
           return (
             '<button type="button" data-badge="' +
             esc(b.id) +
@@ -586,31 +657,31 @@
             " / " +
             esc(b.target) +
             "</span>" +
-            '<span class="font-semibold text-pri">+' +
-            esc(b.points) +
-            " XP</span></div></button>"
+            '<span class="font-semibold text-pri">' +
+            esc(t("achievements.xpBonus", { points: b.points })) +
+            "</span></div></button>"
           );
         })
         .join("");
     }
 
     var foot = $("tfoot");
-    if (foot)
-      foot.textContent =
-        "Showing " +
-        list.length +
-        " of " +
-        state.data.badges.length +
-        " badges";
+    if (foot) {
+      foot.textContent = t("achievements.showingBadges", {
+        shown: list.length,
+        total: state.data.badges.length,
+      });
+    }
     var sum_ = $("badgeSummary");
-    if (sum_)
-      sum_.textContent =
-        earned().length +
-        " earned · " +
-        state.data.badges.filter(function (b) {
-          return statusOf(b) === "progress";
-        }).length +
-        " in progress";
+    if (sum_) {
+      var progCount = state.data.badges.filter(function (b) {
+        return statusOf(b) === "progress";
+      }).length;
+      sum_.textContent = t("achievements.badgeSummary", {
+        earned: earned().length,
+        progress: progCount,
+      });
+    }
   }
 
   function renderStreak() {
@@ -618,13 +689,15 @@
     if (el) {
       var weeks = state.data.streak || [];
       var html = "<div></div>";
-      for (var w = 1; w <= CONFIG.weeks; w++)
+      for (var w = 1; w <= CONFIG.weeks; w++) {
         html += '<div class="font-semibold text-onv">W' + w + "</div>";
+      }
 
       for (var d = 0; d < 7; d++) {
+        var dName = dayLabel(d);
         html +=
           '<div class="text-start font-semibold text-onv flex items-center">' +
-          DAYS[d] +
+          esc(dName) +
           "</div>";
         for (var i = 0; i < CONFIG.weeks; i++) {
           var v = weeks[i] ? weeks[i][d] : null;
@@ -636,19 +709,25 @@
                 : v === 1
                   ? "bg-sec/30"
                   : "bg-high";
-          var label =
+          var statusText =
             v == null
-              ? "Upcoming"
+              ? t("achievements.streakUpcoming")
               : v === 2
-                ? "Active"
+                ? t("achievements.streakActive")
                 : v === 1
-                  ? "Some activity"
-                  : "No activity";
+                  ? t("achievements.streakSome")
+                  : t("achievements.streakNone");
           html +=
             '<div class="h-5 rounded-sm ' +
             cls +
             '" title="' +
-            esc("Week " + (i + 1) + " · " + DAYS[d] + ": " + label) +
+            esc(
+              t("achievements.streakCellTitle", {
+                week: i + 1,
+                day: dName,
+                status: statusText,
+              }),
+            ) +
             '"></div>';
         }
       }
@@ -661,14 +740,23 @@
       var s = streakStats();
       var rate = s.total ? Math.round((s.active / s.total) * 100) : 0;
       stats.innerHTML = [
-        ["Current streak", s.current + " days"],
-        ["Longest streak", s.best + " days"],
-        ["Active days", s.active + " (" + rate + "%)"],
+        [
+          t("achievements.statCurrentStreak"),
+          t("achievements.daysCount", { days: s.current }),
+        ],
+        [
+          t("achievements.statLongestStreak"),
+          t("achievements.daysCount", { days: s.best }),
+        ],
+        [
+          t("achievements.statActiveDays"),
+          t("achievements.activeDaysVal", { days: s.active, rate: rate }),
+        ],
       ]
         .map(function (x) {
           return (
             '<div class="p-3 rounded-lg bg-low"><div class="text-[11px] uppercase text-onv font-semibold">' +
-            x[0] +
+            esc(x[0]) +
             '</div><div class="text-lg font-bold text-pri">' +
             esc(x[1]) +
             "</div></div>"
@@ -696,17 +784,23 @@
 
     if (!goal) {
       el.innerHTML =
-        '<div class="flex justify-between text-[11px]"><span class="px-2 py-0.5 rounded-full bg-white/15 font-semibold">Next Goal</span>' +
-        '<span class="material-symbols-outlined">emoji_events</span></div>' +
-        '<div class="text-lg font-semibold">All badges earned!</div>' +
-        '<p class="text-sm text-slate-300">You have unlocked everything available. New badges will appear next term.</p>';
+        '<div class="flex justify-between text-[11px]"><span class="px-2 py-0.5 rounded-full bg-white/15 font-semibold">' +
+        esc(t("achievements.nextGoalTag")) +
+        '</span><span class="material-symbols-outlined">emoji_events</span></div>' +
+        '<div class="text-lg font-semibold">' +
+        esc(t("achievements.allEarnedTitle")) +
+        "</div>" +
+        '<p class="text-sm text-slate-300">' +
+        esc(t("achievements.allEarnedBody")) +
+        "</p>";
       return;
     }
     var pct = pctOf(goal);
     var left = Math.max(goal.target - goal.current, 0);
     el.innerHTML =
-      '<div class="flex justify-between text-[11px]"><span class="px-2 py-0.5 rounded-full bg-white/15 font-semibold">Next Goal</span>' +
-      '<span class="material-symbols-outlined">' +
+      '<div class="flex justify-between text-[11px]"><span class="px-2 py-0.5 rounded-full bg-white/15 font-semibold">' +
+      esc(t("achievements.nextGoalTag")) +
+      '</span><span class="material-symbols-outlined">' +
       esc(goal.icon) +
       "</span></div>" +
       '<div class="text-lg font-semibold">' +
@@ -719,11 +813,13 @@
       pct +
       '%"></div></div>' +
       '<div class="flex justify-between text-xs text-slate-300"><span>' +
-      left +
-      " more to go</span><span>+" +
-      esc(goal.points) +
-      " XP</span></div>" +
-      '<a href="planner.html" class="self-start px-4 py-2 rounded-lg bg-blue-600 hover:bg-blue-500 text-sm font-semibold">Open Planner</a>';
+      esc(t("achievements.leftToGo", { left: left })) +
+      "</span><span>" +
+      esc(t("achievements.xpBonus", { points: goal.points })) +
+      "</span></div>" +
+      '<a href="planner.html" class="self-start px-4 py-2 rounded-lg bg-blue-600 hover:bg-blue-500 text-sm font-semibold">' +
+      esc(t("achievements.openPlanner")) +
+      "</a>";
   }
 
   function renderRecent() {
@@ -741,7 +837,9 @@
     if (!el) return;
     if (!list.length) {
       el.innerHTML =
-        '<p class="text-sm text-onv">No achievements yet. Your first badge is close!</p>';
+        '<p class="text-sm text-onv">' +
+        esc(t("achievements.noRecent")) +
+        "</p>";
       return;
     }
 
@@ -756,7 +854,7 @@
           esc(b.name) +
           "</div>" +
           '<div class="text-[11px] text-onv">' +
-          formatDate(b.earnedAt) +
+          esc(formatDate(b.earnedAt)) +
           "</div></div>" +
           '<span class="text-xs font-bold text-emerald-600">+' +
           esc(b.points) +
@@ -796,10 +894,11 @@
     window.qa.donut(
       $("donut"),
       items.map(function (x) {
+        var label = categoryLabel(x.key);
         return {
           value: x.points,
           color: CATEGORIES[x.key].color,
-          title: CATEGORIES[x.key].label + ": " + x.points,
+          title: label + ": " + x.points,
         };
       }),
     );
@@ -813,14 +912,16 @@
               '<div class="flex items-center justify-between"><span class="flex items-center gap-2"><i class="w-2.5 h-2.5 rounded-sm bg-' +
               CATEGORIES[x.key].color +
               '"></i>' +
-              esc(CATEGORIES[x.key].label) +
+              esc(categoryLabel(x.key)) +
               '</span><span class="font-semibold text-pri">' +
               x.points +
               "</span></div>"
             );
           })
           .join("")
-      : '<p class="text-sm text-onv">Earn badges to see your points here.</p>';
+      : '<p class="text-sm text-onv">' +
+        esc(t("achievements.noPointsLegend")) +
+        "</p>";
   }
 
   function renderLeaderboard() {
@@ -854,7 +955,11 @@
           rank +
           '<div class="flex-1 min-w-0"><div class="flex justify-between gap-2"><span class="font-semibold text-pri truncate">' +
           esc(r.name) +
-          (r.you ? ' <span class="text-[11px] text-sec">(you)</span>' : "") +
+          (r.you
+            ? ' <span class="text-[11px] text-sec">' +
+              esc(t("achievements.youLabel")) +
+              "</span>"
+            : "") +
           '</span><span class="font-bold text-pri">' +
           esc(r.points) +
           "</span></div>" +
@@ -878,9 +983,14 @@
     renderLeaderboard();
   }
 
-  function init() {
+  async function init() {
+    var savedLang = read(CONFIG.langKey) === "ar" ? "ar" : "en";
+    if (window.qaI18n && typeof window.qaI18n.init === "function") {
+      i18n = await window.qaI18n.init(savedLang);
+    }
+
     var tabs = $("badgeTabs");
-    if (tabs)
+    if (tabs) {
       tabs.addEventListener("click", function (e) {
         var b = e.target.closest("[data-tab]");
         if (!b) return;
@@ -888,42 +998,60 @@
         renderTabs();
         renderBadges();
       });
+    }
 
     var grid = $("badgeGrid");
-    if (grid)
+    if (grid) {
       grid.addEventListener("click", function (e) {
         var c = e.target.closest("[data-badge]");
-        if (!c) return;
+        if (!c || !state.data) return;
         var b = state.data.badges.filter(function (x) {
           return String(x.id) === c.getAttribute("data-badge");
         })[0];
         if (!b) return;
         var st = statusOf(b);
-        notify(
-          st === "earned"
-            ? b.name +
-                ": earned" +
-                (b.earnedAt ? " on " + formatDate(b.earnedAt) : "") +
-                "."
-            : b.name +
-                ": " +
-                Math.min(b.current, b.target) +
-                " of " +
-                b.target +
-                " done.",
-        );
+        if (st === "earned") {
+          var datePart = b.earnedAt
+            ? t("achievements.badgeEarnedOn", { date: formatDate(b.earnedAt) })
+            : "";
+          notify(
+            t("achievements.badgeEarnedToast", {
+              name: b.name,
+              datePart: datePart,
+            }),
+          );
+        } else {
+          notify(
+            t("achievements.badgeProgressToast", {
+              name: b.name,
+              current: Math.min(b.current, b.target),
+              target: b.target,
+            }),
+          );
+        }
       });
+    }
 
     var f = $("badgeFilter");
-    if (f)
+    if (f) {
       f.addEventListener("input", function () {
         if (state.data) renderBadges();
       });
+    }
     var s = $("badgeStatus");
-    if (s)
+    if (s) {
       s.addEventListener("change", function () {
         if (state.data) renderBadges();
       });
+    }
+
+    window.addEventListener("qa:prefs", async function (e) {
+      var nextLang = e && e.detail && e.detail.lang;
+      if (nextLang && i18n && typeof i18n.setLang === "function") {
+        await i18n.setLang(nextLang);
+        if (state.data) renderAll();
+      }
+    });
 
     load()
       .then(function (d) {

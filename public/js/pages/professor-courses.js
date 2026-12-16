@@ -1596,9 +1596,7 @@
                     var high = w.severity === "high";
                     return (
                       '<div class="p-3 rounded-lg text-sm ' +
-                      (high
-                        ? "bg-errc text-err"
-                        : "bg-amber-100 text-amber-900") +
+                      (high ? "bg-errc text-err" : "bg-high text-pri") +
                       '"><b>' +
                       esc(w.title) +
                       '</b><p class="text-xs">' +
@@ -1607,7 +1605,7 @@
                     );
                   })
                   .join("")
-              : '<div class="p-3 rounded-lg bg-emerald-100 text-emerald-900 text-sm">No problems found. The draft looks ready.</div>') +
+              : '<div class="p-3 rounded-lg bg-high text-pri text-sm">No problems found. The draft looks ready.</div>') +
             '<div class="text-[11px] text-onv">' +
             r.questions
               .map(function (q) {

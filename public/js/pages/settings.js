@@ -3,17 +3,37 @@
    notification toggles, account info, logout and delete account.
 
    Matches settings.html (IDs: meta, resetAll, saveAll, avatar, profileName, roleBadge,
-   profileForm, name, nameErr, email, emailErr, department, universityId, saveProfile,
-   pwError, pwErrorText, passwordForm, currentPassword, newPassword, confirmPassword,
-   savePassword, prefLang, prefTheme, prefLeaderboard, leaderboardWrap, notifEmail,
-   notifDeadlines, notifAlerts, notifWeekly, emailVerifyBadge, resendVerifyBtn,
-   accRole, accSince, accLast, logoutBtn, deleteBtn, deleteModal, deleteClose,
-   deletePassword, deleteCancel, deleteConfirm).
+   profileForm, name, nameErr, email, emailErr, department, universityId, profilePasswordWrap,
+   profilePassword, saveProfile, pwError, pwErrorText, passwordForm, currentPassword,
+   newPassword, confirmPassword, savePassword, prefLang, prefTheme, prefLeaderboard,
+   leaderboardWrap, notifEmail, notifDeadlines, notifAlerts, notifWeekly, emailVerifyBadge,
+   resendVerifyBtn, accRole, accSince, accLast, logoutBtn, deleteBtn, deleteModal,
+   deleteClose, deletePassword, deleteCancel, deleteConfirm).
 
    If the server is unreachable the page works on the locally saved user (qa-user).
 */
 (function () {
   "use strict";
+
+  var sharedPolicy = window.qaPasswordPolicy || {};
+  var PASSWORD_POLICY = sharedPolicy.policy || {
+    minLength: 10,
+    maxBytes: 72,
+    hasLetter: /[A-Za-z]/,
+    hasDigit: /\d/,
+  };
+
+  function strongEnough(pw) {
+    if (typeof sharedPolicy.strongEnough === "function") {
+      return sharedPolicy.strongEnough(pw);
+    }
+    if (typeof pw !== "string") return false;
+    return (
+      pw.length >= PASSWORD_POLICY.minLength &&
+      PASSWORD_POLICY.hasLetter.test(pw) &&
+      PASSWORD_POLICY.hasDigit.test(pw)
+    );
+  }
 
   var CONFIG = {
     me: "/api/auth/me",
@@ -23,19 +43,13 @@
     account: "/api/auth/account",
     logout: "/api/auth/logout",
     resendVerification: "/api/auth/resend-verification",
-    tokenKey: "qa-token",
     userKey: "qa-user",
     themeKey: "qa-theme",
     langKey: "qa-lang",
     notifKey: "qa-notifications",
     loginPage: "login.html",
-    minPassword: 10,
-  };
-
-  var strongEnough = function (pw) {
-    return (
-      pw.length >= CONFIG.minPassword && /[A-Za-z]/.test(pw) && /\d/.test(pw)
-    );
+    toastDurationMs: 2800,
+    deleteRedirectMs: 800,
   };
 
   var NOTIF_IDS = {
@@ -52,157 +66,7 @@
     weekly: false,
   };
 
-  var I18N = {
-    en: {
-      setTitle: "Settings",
-      setSub: "Manage your profile, security and preferences.",
-      reset: "Reset Changes",
-      saveAll: "Save Changes",
-      profile: "Profile",
-      name: "Full name",
-      email: "Email",
-      department: "Department",
-      universityId: "University ID",
-      saveProfile: "Save Profile",
-      security: "Change Password",
-      currentPw: "Current password",
-      newPw: "New password",
-      confirmPw: "Confirm new password",
-      updatePw: "Update Password",
-      prefs: "Preferences",
-      language: "Language",
-      theme: "Theme",
-      leaderboard: "Show me on the leaderboard",
-      leaderboardSub:
-        "Allow classmates in your courses to see your achievement points.",
-      notifs: "Notifications",
-      nEmail: "Email notifications",
-      nEmailSub: "Receive important updates by email.",
-      nDeadlines: "Deadline reminders",
-      nDeadlinesSub: "Get reminded before assignments and exams.",
-      nAlerts: "Early warning alerts",
-      nAlertsSub: "Workload, grade and risk alerts.",
-      nReports: "Weekly summary",
-      nReportsSub: "A weekly digest of your activity.",
-      soon: "(Coming soon)",
-      account: "Account",
-      emailStatus: "Email status",
-      verified: "Verified",
-      notVerified: "Not verified",
-      resend: "Resend",
-      role: "Role",
-      member: "Member since",
-      lastLogin: "Last login",
-      session: "Session",
-      sessionSub: "Sign out of Smart QA on this device.",
-      logout: "Log out",
-      danger: "Danger Zone",
-      dangerSub:
-        "Deleting your account permanently removes your data. This cannot be undone.",
-      deleteAcc: "Delete Account",
-      deleteTitle: "Delete account?",
-      deleteMsg:
-        "Enter your password to confirm. This action cannot be undone.",
-      cancel: "Cancel",
-      roleProfessor: "Professor",
-      roleStudent: "Student",
-      msgNameReq: "Please enter your full name.",
-      msgEmailReq: "Please enter your email.",
-      msgEmailBad: "Please enter a valid email address.",
-      msgCurrentReq: "Please enter your current password.",
-      msgNewWeak:
-        "New password must be at least 10 characters and include both letters and numbers.",
-      msgNewSame: "New password must be different from the current one.",
-      msgConfirmBad: "Passwords do not match.",
-      msgPwWrong: "Current password is incorrect.",
-      msgDeletePw: "Please enter your password.",
-      msgProfileSaved: "Profile saved.",
-      msgProfileLocal: "Profile saved on this device (server not reachable).",
-      msgPwSaved: "Password updated.",
-      msgPrefsSaved: "Changes saved.",
-      msgReset: "Changes reset.",
-      msgVerificationSent: "Verification email sent.",
-      msgAlreadyVerified: "Your email is already verified.",
-      msgFail: "Something went wrong. Please try again.",
-      msgNetwork: "Could not reach the server. Please try again.",
-      msgDeleted: "Account deleted.",
-      never: "Never",
-      member2: "Member",
-    },
-    ar: {
-      setTitle: "الإعدادات",
-      setSub: "أدِر ملفك الشخصي والأمان والتفضيلات.",
-      reset: "تراجع عن التغييرات",
-      saveAll: "حفظ التغييرات",
-      profile: "الملف الشخصي",
-      name: "الاسم الكامل",
-      email: "البريد الإلكتروني",
-      department: "القسم",
-      universityId: "الرقم الجامعي",
-      saveProfile: "حفظ الملف الشخصي",
-      security: "تغيير كلمة المرور",
-      currentPw: "كلمة المرور الحالية",
-      newPw: "كلمة المرور الجديدة",
-      confirmPw: "تأكيد كلمة المرور الجديدة",
-      updatePw: "تحديث كلمة المرور",
-      prefs: "التفضيلات",
-      language: "اللغة",
-      theme: "المظهر",
-      leaderboard: "إظهاري في لوحة الصدارة",
-      leaderboardSub: "السماح لزملائك في المقررات برؤية نقاط إنجازاتك.",
-      notifs: "الإشعارات",
-      nEmail: "إشعارات البريد الإلكتروني",
-      nEmailSub: "استلم التحديثات المهمة عبر البريد.",
-      nDeadlines: "تذكير بالمواعيد",
-      nDeadlinesSub: "تذكير قبل الواجبات والامتحانات.",
-      nAlerts: "تنبيهات الإنذار المبكر",
-      nAlertsSub: "تنبيهات العبء الدراسي والدرجات والمخاطر.",
-      nReports: "الملخص الأسبوعي",
-      nReportsSub: "ملخص أسبوعي لنشاطك.",
-      soon: "(قريباً)",
-      account: "الحساب",
-      emailStatus: "حالة البريد",
-      verified: "موثّق",
-      notVerified: "غير موثّق",
-      resend: "إعادة إرسال",
-      role: "الدور",
-      member: "عضو منذ",
-      lastLogin: "آخر تسجيل دخول",
-      session: "الجلسة",
-      sessionSub: "سجّل الخروج من Smart QA على هذا الجهاز.",
-      logout: "تسجيل الخروج",
-      danger: "منطقة الخطر",
-      dangerSub: "حذف حسابك يزيل بياناتك نهائياً ولا يمكن التراجع عنه.",
-      deleteAcc: "حذف الحساب",
-      deleteTitle: "حذف الحساب؟",
-      deleteMsg: "أدخل كلمة المرور للتأكيد. لا يمكن التراجع عن هذا الإجراء.",
-      cancel: "إلغاء",
-      roleProfessor: "أستاذ",
-      roleStudent: "طالب",
-      msgNameReq: "يرجى إدخال الاسم الكامل.",
-      msgEmailReq: "يرجى إدخال البريد الإلكتروني.",
-      msgEmailBad: "يرجى إدخال بريد إلكتروني صحيح.",
-      msgCurrentReq: "يرجى إدخال كلمة المرور الحالية.",
-      msgNewWeak:
-        "يجب أن تتكون كلمة المرور الجديدة من 10 أحرف على الأقل وتحتوي على حروف وأرقام.",
-      msgNewSame: "يجب أن تختلف كلمة المرور الجديدة عن الحالية.",
-      msgConfirmBad: "كلمتا المرور غير متطابقتين.",
-      msgPwWrong: "كلمة المرور الحالية غير صحيحة.",
-      msgDeletePw: "يرجى إدخال كلمة المرور.",
-      msgProfileSaved: "تم حفظ الملف الشخصي.",
-      msgProfileLocal: "تم حفظ الملف الشخصي على هذا الجهاز (الخادم غير متاح).",
-      msgPwSaved: "تم تحديث كلمة المرور.",
-      msgPrefsSaved: "تم حفظ التغييرات.",
-      msgReset: "تم التراجع عن التغييرات.",
-      msgVerificationSent: "تم إرسال رسالة التحقق إلى بريدك.",
-      msgAlreadyVerified: "بريدك الإلكتروني موثّق بالفعل.",
-      msgFail: "حدث خطأ. حاول مرة أخرى.",
-      msgNetwork: "تعذّر الاتصال بالخادم. حاول مرة أخرى.",
-      msgDeleted: "تم حذف الحساب.",
-      never: "أبداً",
-      member2: "عضو",
-    },
-  };
+  var i18n = null;
 
   var state = {
     user: {},
@@ -210,12 +74,7 @@
       language: "en",
       theme: "light",
       leaderboard: false,
-      notifications: {
-        email: true,
-        deadlines: true,
-        alerts: false,
-        weekly: false,
-      },
+      notifications: Object.assign({}, NOTIF_DEFAULTS),
     },
     lang: "en",
   };
@@ -223,8 +82,17 @@
   function $(id) {
     return document.getElementById(id);
   }
-  function t(key) {
-    return (I18N[state.lang] && I18N[state.lang][key]) || I18N.en[key] || key;
+
+  function t(key, params) {
+    if (!i18n || typeof i18n.t !== "function") return key;
+    return i18n.t(key, params);
+  }
+
+  function weakPasswordMessage() {
+    return t("settings.msgNewWeak", {
+      min: PASSWORD_POLICY.minLength,
+      maxBytes: PASSWORD_POLICY.maxBytes || 72,
+    });
   }
 
   var read = window.qaStore.read;
@@ -241,7 +109,7 @@
     clearTimeout(notify._t);
     notify._t = setTimeout(function () {
       el.classList.add("opacity-0");
-    }, 2800);
+    }, CONFIG.toastDurationMs);
   }
 
   function val(id) {
@@ -249,19 +117,22 @@
     return el ? el.value : "";
   }
 
-  function request(url, opts) {
-    opts = opts || {};
-    return window.api.request(url, {
-      method: opts.method,
-      body: opts.body,
-      // auth:false means "do not redirect to login on 401" (the session cookie is still sent)
-      auth: opts.allow401 ? false : true,
-    });
-  }
-
   function isNetworkError(err) {
     // api.request reports a network failure with status 0
     return !err || err.status == null || err.status === 0;
+  }
+
+  function authErrorMessage(err) {
+    if (
+      err &&
+      (err.status === 401 || err.status === 400 || err.status === 403)
+    ) {
+      return err.message && err.message.indexOf("HTTP") !== 0
+        ? err.message
+        : t("settings.msgPwWrong");
+    }
+    if (isNetworkError(err)) return t("common.networkError");
+    return (err && err.message) || t("settings.msgFail");
   }
 
   function storedUser() {
@@ -286,9 +157,18 @@
 
   function clearSession() {
     [localStorage, sessionStorage].forEach(function (area) {
-      remove(CONFIG.tokenKey, area);
       remove(CONFIG.userKey, area);
     });
+  }
+
+  function currentTheme() {
+    var sel = $("prefTheme");
+    if (sel && (sel.value === "dark" || sel.value === "light")) {
+      return sel.value;
+    }
+    return document.documentElement.classList.contains("dark")
+      ? "dark"
+      : "light";
   }
 
   function applyTheme(theme) {
@@ -300,19 +180,29 @@
     if (sel) sel.value = dark ? "dark" : "light";
   }
 
-  function applyLang(lang) {
-    state.lang = I18N[lang] ? lang : "en";
+  function resolveLocaleKey(rawKey) {
+    if (!rawKey) return "";
+    return rawKey.indexOf(".") === -1 ? "settings." + rawKey : rawKey;
+  }
+
+  async function applyLang(lang) {
+    state.lang = lang === "ar" ? "ar" : "en";
+    if (i18n && typeof i18n.setLang === "function") {
+      await i18n.setLang(state.lang);
+    }
+
     document.documentElement.lang = state.lang;
     document.documentElement.dir = state.lang === "ar" ? "rtl" : "ltr";
 
     var nodes = document.querySelectorAll("[data-i18n]");
     for (var i = 0; i < nodes.length; i++) {
-      var key = nodes[i].getAttribute("data-i18n");
-      if (I18N[state.lang][key] !== undefined)
-        nodes[i].textContent = I18N[state.lang][key];
+      var key = resolveLocaleKey(nodes[i].getAttribute("data-i18n"));
+      var translated = t(key);
+      if (translated !== key) {
+        nodes[i].textContent = translated;
+      }
     }
-    document.title =
-      state.lang === "ar" ? "Smart QA — الإعدادات" : "Smart QA — Settings";
+    document.title = t("settings.pageTitle");
 
     var sel = $("prefLang");
     if (sel) sel.value = state.lang;
@@ -335,10 +225,6 @@
     } catch (e) {}
   }
 
-  function currentTheme() {
-    return val("prefTheme") || "light";
-  }
-
   function collectLeaderboard() {
     var el = $("prefLeaderboard");
     return el ? !!el.checked : state.saved.leaderboard === true;
@@ -352,10 +238,6 @@
       parsed = JSON.parse(raw || "{}") || {};
     } catch (e) {}
     Object.keys(NOTIF_DEFAULTS).forEach(function (k) {
-      if (k === "alerts" || k === "weekly") {
-        out[k] = false;
-        return;
-      }
       out[k] = parsed[k] != null ? !!parsed[k] : NOTIF_DEFAULTS[k];
     });
     return out;
@@ -365,12 +247,8 @@
     var out = {};
     Object.keys(NOTIF_IDS).forEach(function (id) {
       var key = NOTIF_IDS[id];
-      if (key === "alerts" || key === "weekly") {
-        out[key] = false;
-        return;
-      }
       var el = $(id);
-      out[key] = el ? el.checked : NOTIF_DEFAULTS[key];
+      out[key] = el ? !!el.checked : NOTIF_DEFAULTS[key];
     });
     return out;
   }
@@ -380,10 +258,6 @@
       var key = NOTIF_IDS[id];
       var el = $(id);
       if (!el) return;
-      if (key === "alerts" || key === "weekly") {
-        el.checked = false;
-        return;
-      }
       el.checked = map[key] != null ? !!map[key] : NOTIF_DEFAULTS[key];
     });
   }
@@ -413,21 +287,28 @@
     }
   }
 
+  function resetProfilePassword() {
+    var pw = $("profilePassword");
+    if (pw) pw.value = "";
+    var wrap = $("profilePasswordWrap");
+    if (wrap) wrap.classList.add("hidden");
+  }
+
   function setBusy(id, busy) {
     var el = $(id);
     if (el) el.disabled = busy;
   }
 
   function roleLabel(role) {
-    if (role === "professor") return t("roleProfessor");
-    if (role === "student") return t("roleStudent");
-    return role || t("member2");
+    if (role === "professor") return t("settings.roleProfessor");
+    if (role === "student") return t("settings.roleStudent");
+    return role || t("settings.member2");
   }
 
   function formatDate(d, withTime) {
-    if (!d) return t("never");
+    if (!d) return t("settings.never");
     var date = new Date(d);
-    if (isNaN(date.getTime())) return t("never");
+    if (isNaN(date.getTime())) return t("settings.never");
     var opts = { day: "2-digit", month: "short", year: "numeric" };
     if (withTime) {
       opts.hour = "2-digit";
@@ -447,37 +328,40 @@
     var verified = isEmailVerified(state.user);
 
     if (badge) {
-      badge.textContent = verified ? t("verified") : t("notVerified");
+      badge.textContent = verified
+        ? t("settings.verified")
+        : t("settings.notVerified");
       badge.className = verified
         ? "inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-semibold bg-sec/15 text-sec"
         : "inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-semibold bg-errc text-err";
     }
 
     if (btn) {
-      btn.textContent = t("resend");
+      btn.textContent = t("settings.resend");
       btn.classList.toggle("hidden", verified);
     }
   }
 
   function resendVerification() {
     setBusy("resendVerifyBtn", true);
-    request(CONFIG.resendVerification, {
-      method: "POST",
-      allow401: true,
-    })
+    window.api
+      .request(CONFIG.resendVerification, {
+        method: "POST",
+        auth: false,
+      })
       .then(function (data) {
         if (data && data.alreadyVerified) {
           state.user = Object.assign({}, state.user, { emailVerified: true });
           saveUserLocally(state.user);
           renderVerification();
-          notify(t("msgAlreadyVerified"));
+          notify(t("settings.msgAlreadyVerified"));
         } else {
-          notify(t("msgVerificationSent"));
+          notify(t("settings.msgVerificationSent"));
         }
       })
       .catch(function (err) {
-        if (isNetworkError(err)) notify(t("msgNetwork"));
-        else notify(err.message || t("msgFail"));
+        if (isNetworkError(err)) notify(t("common.networkError"));
+        else notify((err && err.message) || t("settings.msgFail"));
       })
       .then(function () {
         setBusy("resendVerifyBtn", false);
@@ -487,9 +371,10 @@
   function renderProfile() {
     var u = state.user || {};
     var av = $("avatar");
-    if (av)
+    if (av) {
       av.textContent =
         (u.name || u.email || "?").trim().charAt(0).toUpperCase() || "?";
+    }
     var pn = $("profileName");
     if (pn) pn.textContent = u.name || u.email || "";
     var rb = $("roleBadge");
@@ -527,6 +412,7 @@
       var el = $(id);
       if (el) el.value = map[id] || "";
     });
+    resetProfilePassword();
     var lang = $("prefLang");
     if (lang) lang.value = state.saved.language;
     var theme = $("prefTheme");
@@ -542,22 +428,28 @@
     renderAccount();
   }
 
-  function load() {
+  async function load() {
     state.user = storedUser();
     var userPrefs = (state.user && state.user.preferences) || {};
 
+    var storedLang = read(CONFIG.langKey);
     var lang =
-      read(CONFIG.langKey) === "ar" || read(CONFIG.langKey) === "en"
-        ? read(CONFIG.langKey)
+      storedLang === "ar" || storedLang === "en"
+        ? storedLang
         : userPrefs.language === "ar"
           ? "ar"
           : "en";
+
+    i18n = await window.qaI18n.init(lang);
+
+    var storedTheme = read(CONFIG.themeKey);
     var theme =
-      read(CONFIG.themeKey) === "dark" || read(CONFIG.themeKey) === "light"
-        ? read(CONFIG.themeKey)
+      storedTheme === "dark" || storedTheme === "light"
+        ? storedTheme
         : userPrefs.theme === "dark"
           ? "dark"
           : "light";
+
     var lb = userPrefs.leaderboard === true;
 
     state.saved = {
@@ -566,13 +458,14 @@
       leaderboard: lb,
       notifications: readNotifications(),
     };
-    applyLang(lang);
+    await applyLang(lang);
     applyTheme(theme);
     renderAll();
 
-    return request(CONFIG.me, { allow401: false })
+    return window.api
+      .request(CONFIG.me)
       .then(function (d) {
-        var u = d.user || d;
+        var u = (d && d.user) || d || {};
         if (u && (u.email || u.name)) {
           state.user = Object.assign({}, state.user, u);
           saveUserLocally(state.user);
@@ -583,7 +476,7 @@
 
         if (localLang === "ar" || localLang === "en") {
           state.saved.language = localLang;
-        } else if (p.language && I18N[p.language]) {
+        } else if (p.language === "ar" || p.language === "en") {
           state.saved.language = p.language;
           write(CONFIG.langKey, p.language);
         }
@@ -600,17 +493,15 @@
 
         if (p.notifications) {
           Object.keys(NOTIF_DEFAULTS).forEach(function (k) {
-            if (k === "alerts" || k === "weekly") {
-              state.saved.notifications[k] = false;
-              return;
-            }
-            if (p.notifications[k] != null)
+            if (p.notifications[k] != null) {
               state.saved.notifications[k] = !!p.notifications[k];
+            }
           });
         }
-        applyLang(state.saved.language);
-        applyTheme(state.saved.theme);
-        renderAll();
+        return applyLang(state.saved.language).then(function () {
+          applyTheme(state.saved.theme);
+          renderAll();
+        });
       })
       .catch(function (err) {
         if (err && err.message === "unauthorized") throw err;
@@ -624,15 +515,15 @@
     setFieldError("nameErr", "");
     setFieldError("emailErr", "");
     if (!val("name").trim()) {
-      setFieldError("nameErr", t("msgNameReq"));
+      setFieldError("nameErr", t("settings.msgNameReq"));
       ok = false;
     }
     var email = val("email").trim();
     if (!email) {
-      setFieldError("emailErr", t("msgEmailReq"));
+      setFieldError("emailErr", t("settings.msgEmailReq"));
       ok = false;
     } else if (!EMAIL_RE.test(email)) {
-      setFieldError("emailErr", t("msgEmailBad"));
+      setFieldError("emailErr", t("settings.msgEmailBad"));
       ok = false;
     }
     return ok;
@@ -644,6 +535,7 @@
       email: val("email").trim(),
       department: val("department").trim(),
       universityId: val("universityId").trim(),
+      currentPassword: val("profilePassword"),
     };
   }
 
@@ -659,49 +551,55 @@
   }
 
   function saveProfile(silent) {
-    if (!validateProfile()) return Promise.reject(new Error("invalid"));
+    if (!validateProfile()) {
+      return Promise.reject({ code: "invalid", message: "invalid" });
+    }
     var payload = profilePayload();
+    var savedFields = {
+      name: payload.name,
+      email: payload.email,
+      department: payload.department,
+      universityId: payload.universityId,
+    };
     setBusy("saveProfile", true);
 
-    return request(CONFIG.profile, {
-      method: "PUT",
-      body: JSON.stringify(payload),
-    })
+    return window.api
+      .request(CONFIG.profile, {
+        method: "PUT",
+        body: JSON.stringify(payload),
+      })
       .then(function (d) {
         state.user = Object.assign(
           {},
           state.user,
-          payload,
+          savedFields,
           (d && d.user) || {},
         );
         saveUserLocally(state.user);
-        if (!silent) notify(t("msgProfileSaved"));
+        resetProfilePassword();
+        if (!silent) notify(t("settings.msgProfileSaved"));
       })
       .catch(function (err) {
         if (err && err.message === "unauthorized") throw err;
         if (isNetworkError(err)) {
-          state.user = Object.assign({}, state.user, payload);
+          state.user = Object.assign({}, state.user, savedFields);
           saveUserLocally(state.user);
-          if (!silent) notify(t("msgProfileLocal"));
+          resetProfilePassword();
+          if (!silent) notify(t("settings.msgProfileLocal"));
           return;
         }
-        if (err.status === 409) setFieldError("emailErr", err.message);
-        else notify(err.message || t("msgFail"));
+        if (err && err.status === 409) {
+          setFieldError("emailErr", err.message);
+        } else {
+          notify((err && err.message) || t("settings.msgFail"));
+        }
         throw err;
       })
       .then(
         function () {
           renderProfile();
           renderAccount();
-        },
-        function (err) {
-          throw err;
-        },
-      )
-      .then(
-        function (v) {
           setBusy("saveProfile", false);
-          return v;
         },
         function (err) {
           setBusy("saveProfile", false);
@@ -716,31 +614,25 @@
     var next = val("newPassword");
     var confirm = val("confirmPassword");
 
-    if (!current) return setPwError(t("msgCurrentReq"));
-    if (!strongEnough(next)) return setPwError(t("msgNewWeak"));
-    if (next === current) return setPwError(t("msgNewSame"));
-    if (next !== confirm) return setPwError(t("msgConfirmBad"));
+    if (!current) return setPwError(t("settings.msgCurrentReq"));
+    if (!strongEnough(next)) return setPwError(weakPasswordMessage());
+    if (next === current) return setPwError(t("settings.msgNewSame"));
+    if (next !== confirm) return setPwError(t("settings.msgConfirmBad"));
 
     setBusy("savePassword", true);
-    request(CONFIG.password, {
-      method: "PUT",
-      body: JSON.stringify({ currentPassword: current, newPassword: next }),
-      allow401: true,
-    })
+    window.api
+      .request(CONFIG.password, {
+        method: "PUT",
+        body: JSON.stringify({ currentPassword: current, newPassword: next }),
+        auth: false,
+      })
       .then(function () {
         var form = $("passwordForm");
         if (form) form.reset();
-        notify(t("msgPwSaved"));
+        notify(t("settings.msgPwSaved"));
       })
       .catch(function (err) {
-        if (err.status === 401 || err.status === 400 || err.status === 403)
-          setPwError(
-            err.message && err.message.indexOf("HTTP") !== 0
-              ? err.message
-              : t("msgPwWrong"),
-          );
-        else if (isNetworkError(err)) setPwError(t("msgNetwork"));
-        else setPwError(err.message || t("msgFail"));
+        setPwError(authErrorMessage(err));
       })
       .then(function () {
         setBusy("savePassword", false);
@@ -769,37 +661,42 @@
       ),
     });
     saveUserLocally(state.user);
-    applyLang(prefs.language);
-    applyTheme(prefs.theme);
-    broadcast();
+    return applyLang(prefs.language).then(function () {
+      applyTheme(prefs.theme);
+      broadcast();
 
-    return request(CONFIG.preferences, {
-      method: "PUT",
-      body: JSON.stringify(prefs),
-      allow401: true,
-    }).catch(function () {});
+      return window.api
+        .request(CONFIG.preferences, {
+          method: "PUT",
+          body: JSON.stringify(prefs),
+          auth: false,
+        })
+        .catch(function () {});
+    });
   }
 
   function saveAll() {
-    var btn = $("saveAll");
-    if (btn) btn.disabled = true;
+    setBusy("saveAll", true);
 
-    var chain = Promise.resolve();
-    if (profileDirty()) chain = saveProfile(true);
+    var profileStep = profileDirty() ? saveProfile(true) : Promise.resolve();
 
-    chain
+    profileStep
       .then(function () {
         return persistPrefs(collectPrefs());
       })
       .then(function () {
-        notify(t("msgPrefsSaved"));
+        notify(t("settings.msgPrefsSaved"));
       })
       .catch(function (err) {
-        if (err && err.message === "invalid") return;
-        if (err && err.message === "unauthorized") return;
+        if (err && (err.code === "invalid" || err.message === "invalid")) {
+          return;
+        }
+        if (err && err.message === "unauthorized") {
+          return;
+        }
       })
       .then(function () {
-        if (btn) btn.disabled = false;
+        setBusy("saveAll", false);
       });
   }
 
@@ -807,15 +704,17 @@
     setFieldError("nameErr", "");
     setFieldError("emailErr", "");
     setPwError("");
+    resetProfilePassword();
     var pf = $("passwordForm");
     if (pf) pf.reset();
 
     write(CONFIG.langKey, state.saved.language);
     write(CONFIG.themeKey, state.saved.theme);
-    applyLang(state.saved.language);
-    applyTheme(state.saved.theme);
-    renderAll();
-    notify(t("msgReset"));
+    applyLang(state.saved.language).then(function () {
+      applyTheme(state.saved.theme);
+      renderAll();
+      notify(t("settings.msgReset"));
+    });
   }
 
   function logout() {
@@ -823,7 +722,9 @@
       clearSession();
       window.location.href = CONFIG.loginPage;
     };
-    request(CONFIG.logout, { method: "POST", allow401: true }).then(done, done);
+    window.api
+      .request(CONFIG.logout, { method: "POST", auth: false })
+      .then(done, done);
   }
 
   function openDelete() {
@@ -845,34 +746,28 @@
   function confirmDelete() {
     var pw = val("deletePassword");
     if (!pw) {
-      notify(t("msgDeletePw"));
+      notify(t("settings.msgDeletePw"));
       var el = $("deletePassword");
       if (el) el.focus();
       return;
     }
 
     setBusy("deleteConfirm", true);
-    request(CONFIG.account, {
-      method: "DELETE",
-      body: JSON.stringify({ password: pw }),
-      allow401: true,
-    })
+    window.api
+      .request(CONFIG.account, {
+        method: "DELETE",
+        body: JSON.stringify({ password: pw }),
+        auth: false,
+      })
       .then(function () {
-        notify(t("msgDeleted"));
+        notify(t("settings.msgDeleted"));
         clearSession();
         setTimeout(function () {
           window.location.href = CONFIG.loginPage;
-        }, 800);
+        }, CONFIG.deleteRedirectMs);
       })
       .catch(function (err) {
-        if (err.status === 401 || err.status === 400 || err.status === 403)
-          notify(
-            err.message && err.message.indexOf("HTTP") !== 0
-              ? err.message
-              : t("msgPwWrong"),
-          );
-        else if (isNetworkError(err)) notify(t("msgNetwork"));
-        else notify(err.message || t("msgFail"));
+        notify(authErrorMessage(err));
         setBusy("deleteConfirm", false);
       });
   }
@@ -897,6 +792,15 @@
         setFieldError(id + "Err", "");
       });
     });
+
+    on("email", "input", function () {
+      var same =
+        val("email").trim().toLowerCase() ===
+        String((state.user && state.user.email) || "").toLowerCase();
+      var w = $("profilePasswordWrap");
+      if (w) w.classList.toggle("hidden", same);
+    });
+
     ["currentPassword", "newPassword", "confirmPassword"].forEach(
       function (id) {
         on(id, "input", function () {
@@ -948,10 +852,11 @@
     });
 
     var modal = $("deleteModal");
-    if (modal)
+    if (modal) {
       modal.addEventListener("click", function (e) {
         if (e.target === modal) closeDelete();
       });
+    }
     document.addEventListener("keydown", function (e) {
       if (e.key === "Escape") closeDelete();
     });

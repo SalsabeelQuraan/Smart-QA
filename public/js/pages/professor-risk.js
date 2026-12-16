@@ -19,32 +19,61 @@
 (function () {
   "use strict";
 
+  var LANG_KEY = "qa-lang";
+  var LOCALE_PATHS = {
+    en: "/i18n/en.json",
+    ar: "/i18n/ar.json",
+  };
+
   var CONFIG = {
     base: "/api/professor/risk",
     weeks: 16,
     maxHours: 40,
+    criticalLoad: 75,
+    heavyWorkload: 24,
+    warnWorkload: 18,
+    warnAttendance: 75,
+    msPerDay: 86400000,
     levels: { high: 70, medium: 40 },
   };
 
   var LEVELS = {
-    high: { label: "High", color: "err", badge: "bg-errc text-err" },
+    high: {
+      fallbackLabel: "High",
+      color: "err",
+      badge: "bg-errc text-err",
+    },
     medium: {
-      label: "Medium",
+      fallbackLabel: "Medium",
       color: "amber-400",
       badge: "bg-amber-100 text-amber-900",
     },
     low: {
-      label: "Low",
+      fallbackLabel: "Low",
       color: "emerald-500",
       badge: "bg-emerald-100 text-emerald-900",
     },
   };
 
-  var INTERVENTIONS = {
-    email: "Email check-in",
-    meeting: "Advising meeting",
-    tutoring: "Tutoring referral",
+  var INTERVENTION_KEYS = ["email", "meeting", "tutoring"];
+
+  var locales = {
+    en: {
+      levels: {},
+      interventions: {},
+      statuses: {},
+      messages: {},
+      labels: {},
+    },
+    ar: {
+      levels: {},
+      interventions: {},
+      statuses: {},
+      messages: {},
+      labels: {},
+    },
   };
+  var localesPromise = null;
 
   var state = { data: null, course: "all", demo: false, nextId: 900 };
 
@@ -56,13 +85,83 @@
   var notify = window.qa.notify;
   var kpi = window.qa.kpi;
 
-  function request(url, opts) {
-    opts = opts || {};
-    return window.api.request(url, {
-      method: opts.method,
-      body: opts.body,
-      headers: opts.headers,
+  function currentLang() {
+    var attr = document.documentElement.getAttribute("lang");
+    if (attr === "ar" || attr === "en") return attr;
+    try {
+      return localStorage.getItem(LANG_KEY) === "ar" ? "ar" : "en";
+    } catch (e) {
+      return "en";
+    }
+  }
+
+  function loadLocales() {
+    if (localesPromise) return localesPromise;
+    localesPromise = Promise.all(
+      ["en", "ar"].map(function (code) {
+        return fetch(LOCALE_PATHS[code], { cache: "no-store" })
+          .then(function (res) {
+            return res.ok ? res.json() : {};
+          })
+          .then(function (data) {
+            var d = (data && data.risk) || {};
+            locales[code] = {
+              levels: d.levels || {},
+              interventions: d.interventions || {},
+              statuses: d.statuses || {},
+              messages: d.messages || {},
+              labels: d.labels || {},
+            };
+          })
+          .catch(function () {});
+      }),
+    );
+    return localesPromise;
+  }
+
+  function lookupSection(section, key) {
+    var lang = currentLang();
+    var secCur = (locales[lang] && locales[lang][section]) || {};
+    var secEn = (locales.en && locales.en[section]) || {};
+    if (Object.prototype.hasOwnProperty.call(secCur, key)) return secCur[key];
+    if (Object.prototype.hasOwnProperty.call(secEn, key)) return secEn[key];
+    return null;
+  }
+
+  function formatTemplate(str, args) {
+    if (!args || !args.length) return str;
+    return str.replace(/\{(\d+)\}/g, function (_, idx) {
+      var val = args[Number(idx)];
+      return val != null ? String(val) : "";
     });
+  }
+
+  function msg(key, args) {
+    var raw = lookupSection("messages", key);
+    return formatTemplate(raw != null ? String(raw) : key, args);
+  }
+
+  function lbl(key, args) {
+    var raw = lookupSection("labels", key);
+    return formatTemplate(raw != null ? String(raw) : key, args);
+  }
+
+  function levelLabel(lvKey) {
+    var val = lookupSection("levels", lvKey);
+    if (val != null) return String(val);
+    return (
+      (LEVELS[lvKey] && LEVELS[lvKey].fallbackLabel) || String(lvKey || "")
+    );
+  }
+
+  function interventionLabel(typeKey) {
+    var val = lookupSection("interventions", typeKey);
+    return val != null ? String(val) : String(typeKey || "");
+  }
+
+  function statusLabel(stKey) {
+    var val = lookupSection("statuses", stKey);
+    return val != null ? String(val) : String(stKey || "");
   }
 
   function mean(a) {
@@ -76,10 +175,10 @@
   function formatDate(d) {
     var date = new Date(d);
     if (isNaN(date.getTime())) return "";
-    return date.toLocaleDateString(
-      document.documentElement.lang === "ar" ? "ar" : "en-GB",
-      { day: "2-digit", month: "short" },
-    );
+    return date.toLocaleDateString(currentLang() === "ar" ? "ar" : "en-GB", {
+      day: "2-digit",
+      month: "short",
+    });
   }
 
   function levelOf(risk) {
@@ -114,7 +213,11 @@
     var students = names.map(function (n, i) {
       var workload = window.qa.round(8 + rand() * 26, 1);
       var attendance = Math.round(
-        window.qa.clamp(96 - rand() * 45 - (workload > 24 ? 8 : 0), 40, 100),
+        window.qa.clamp(
+          96 - rand() * 45 - (workload > CONFIG.heavyWorkload ? 8 : 0),
+          40,
+          100,
+        ),
       );
       var grade = Math.round(
         window.qa.clamp(
@@ -182,14 +285,14 @@
           student: "Omar Nasser",
           type: "meeting",
           status: "planned",
-          date: new Date(Date.now() + 2 * 86400000).toISOString(),
+          date: new Date(Date.now() + 2 * CONFIG.msPerDay).toISOString(),
         },
         {
           id: 2,
           student: "Rana Qasem",
           type: "email",
           status: "done",
-          date: new Date(Date.now() - 4 * 86400000).toISOString(),
+          date: new Date(Date.now() - 4 * CONFIG.msPerDay).toISOString(),
         },
       ],
     };
@@ -228,16 +331,18 @@
       (state.course !== "all"
         ? "?course=" + encodeURIComponent(state.course)
         : "");
-    return request(url)
-      .then(function (d) {
+    return Promise.all([loadLocales(), window.api.request(url)])
+      .then(function (results) {
+        var d = results[1] || {};
         state.data = normalize(d);
         state.demo = false;
       })
       .catch(function (err) {
         if (err && err.message === "unauthorized") throw err;
         if (!(window.api && window.api.demoEnabled())) throw err;
-        if (!state.data || !state.demo)
-          notify("Demo mode: server not reachable.");
+        if (!state.data || !state.demo) {
+          notify(msg("demoMode"));
+        }
         state.data = normalize(sampleData());
         state.demo = true;
       });
@@ -272,9 +377,12 @@
 
   function renderCourseSelect() {
     var sel = $("riskCourse");
-    if (!sel || sel.dataset.ready) return;
+    if (!sel) return;
+    var prev = sel.value;
     sel.innerHTML =
-      '<option value="all">All courses</option>' +
+      '<option value="all">' +
+      esc(lbl("allCourses")) +
+      "</option>" +
       state.data.courses
         .map(function (c) {
           return (
@@ -286,6 +394,7 @@
           );
         })
         .join("");
+    if (prev) sel.value = prev;
     sel.dataset.ready = "1";
   }
 
@@ -293,13 +402,7 @@
     var meta = $("meta");
     if (!meta) return;
     var c = counts(list);
-    meta.textContent =
-      list.length +
-      " students · " +
-      c.high +
-      " high risk · " +
-      c.medium +
-      " medium";
+    meta.textContent = lbl("metaSummary", [list.length, c.high, c.medium]);
     var btn = $("notifyAll");
     if (btn) btn.disabled = !c.high;
   }
@@ -331,31 +434,33 @@
     el.innerHTML =
       kpi(
         "warning",
-        "High risk",
+        lbl("highRiskKpi"),
         c.high,
-        "Need immediate follow-up",
+        lbl("immediateFollowUp"),
         c.high ? "bad" : "",
       ) +
       kpi(
         "groups",
-        "At-risk share",
+        lbl("atRiskShare"),
         atRiskPct + "%",
-        c.high + c.medium + " of " + list.length + " students",
+        lbl("ofStudentsCount", [c.high + c.medium, list.length]),
         atRiskPct >= 40 ? "bad" : atRiskPct >= 25 ? "warn" : "",
       ) +
       kpi(
         "schedule",
-        "Avg. workload",
-        avgWork + " h",
-        "Hours per week",
-        avgWork >= 24 ? "warn" : "",
+        lbl("avgWorkload"),
+        avgWork + " " + lbl("hoursSuffix"),
+        lbl("hoursPerWeek"),
+        avgWork >= CONFIG.heavyWorkload ? "warn" : "",
       ) +
       kpi(
         "event_available",
-        "Avg. attendance",
+        lbl("avgAttendance"),
         avgAtt != null ? avgAtt + "%" : "—",
-        avgAtt != null ? "Across selected students" : "No attendance data",
-        avgAtt != null && avgAtt < 75 ? "warn" : "",
+        avgAtt != null
+          ? lbl("acrossSelectedStudents")
+          : lbl("noAttendanceData"),
+        avgAtt != null && avgAtt < CONFIG.warnAttendance ? "warn" : "",
       );
   }
 
@@ -380,11 +485,11 @@
 
     var html =
       '<rect x="' +
-      x(24) +
+      x(CONFIG.heavyWorkload) +
       '" y="' +
       y(60) +
       '" width="' +
-      (x(CONFIG.maxHours) - x(24)) +
+      (x(CONFIG.maxHours) - x(CONFIG.heavyWorkload)) +
       '" height="' +
       (y(0) - y(60)) +
       '" fill="currentColor" class="text-err" opacity="0.08" rx="6"></rect>' +
@@ -409,7 +514,7 @@
         y(s.grade).toFixed(1) +
         '" r="6" fill="currentColor" opacity="0.85"><title>' +
         esc(
-          LEVELS[lv].label +
+          levelLabel(lv) +
             " · " +
             s.name +
             " — " +
@@ -470,9 +575,9 @@
               '" cy="' +
               p[1].toFixed(1) +
               '" r="3.5" fill="currentColor" class="' +
-              (curve[i] >= 75 ? "text-err" : "text-sec") +
-              '"><title>Week ' +
-              (i + 1) +
+              (curve[i] >= CONFIG.criticalLoad ? "text-err" : "text-sec") +
+              '"><title>' +
+              esc(lbl("weekPrefix", [i + 1])) +
               ": " +
               curve[i] +
               "</title></circle>"
@@ -488,17 +593,17 @@
       var peak = curve.length ? Math.max.apply(null, curve) : 0;
       var peakWeek = curve.indexOf(peak) + 1;
       var over = curve.filter(function (v) {
-        return v >= 75;
+        return v >= CONFIG.criticalLoad;
       }).length;
       stats.innerHTML = [
-        ["Peak", peak + (peakWeek ? " (W" + peakWeek + ")" : "")],
-        ["Average", Math.round(mean(curve)) + ""],
-        ["Critical weeks", over + ""],
+        [lbl("peak"), peak + (peakWeek ? " (W" + peakWeek + ")" : "")],
+        [lbl("average"), Math.round(mean(curve)) + ""],
+        [lbl("criticalWeeks"), over + ""],
       ]
         .map(function (s) {
           return (
             '<div class="p-3 rounded-lg bg-low"><div class="text-[11px] uppercase text-onv font-semibold">' +
-            s[0] +
+            esc(s[0]) +
             '</div><div class="text-lg font-bold text-pri">' +
             esc(s[1]) +
             "</div></div>"
@@ -514,8 +619,9 @@
     return list
       .filter(function (s) {
         if (lv && levelOf(s.risk) !== lv) return false;
-        if (q && (s.name + " " + s.studentId).toLowerCase().indexOf(q) < 0)
+        if (q && (s.name + " " + s.studentId).toLowerCase().indexOf(q) < 0) {
           return false;
+        }
         return true;
       })
       .sort(function (a, b) {
@@ -524,18 +630,20 @@
   }
 
   function trendCell(t) {
-    if (t > 0)
+    if (t > 0) {
       return (
         '<span class="inline-flex items-center gap-0.5 text-emerald-600 font-semibold"><span class="material-symbols-outlined" style="font-size:18px">trending_up</span>+' +
         t +
         "</span>"
       );
-    if (t < 0)
+    }
+    if (t < 0) {
       return (
         '<span class="inline-flex items-center gap-0.5 text-err font-semibold"><span class="material-symbols-outlined" style="font-size:18px">trending_down</span>' +
         t +
         "</span>"
       );
+    }
     return '<span class="text-onv">—</span>';
   }
 
@@ -546,15 +654,19 @@
 
     if (!rows.length) {
       body.innerHTML =
-        '<tr><td colspan="8" class="p-6 text-center text-onv">No students match your filters.</td></tr>';
+        '<tr><td colspan="8" class="p-6 text-center text-onv">' +
+        esc(msg("noStudentsMatch")) +
+        "</td></tr>";
     } else {
+      var hrSuffix = " " + esc(lbl("hoursSuffix"));
+      var planLbl = esc(lbl("planIntervention"));
       body.innerHTML = rows
         .map(function (s) {
           var lv = levelOf(s.risk);
           var wCls =
-            s.workload >= 24
+            s.workload >= CONFIG.heavyWorkload
               ? "text-err"
-              : s.workload >= 18
+              : s.workload >= CONFIG.warnWorkload
                 ? "text-amber-600"
                 : "text-pri";
           var aCls =
@@ -565,6 +677,7 @@
                 : s.attendance < 80
                   ? "text-amber-600"
                   : "text-pri";
+          var nTitle = esc(s.notified ? lbl("notified") : lbl("notifyStudent"));
           return (
             '<tr class="hover:bg-low">' +
             '<td class="p-3"><div class="font-semibold text-pri" data-user>' +
@@ -594,14 +707,15 @@
             wCls +
             '">' +
             esc(s.workload) +
-            " h</td>" +
+            hrSuffix +
+            "</td>" +
             '<td class="p-3">' +
             trendCell(s.trend) +
             "</td>" +
             '<td class="p-3"><span class="px-2 py-0.5 rounded-md text-[11px] font-semibold ' +
             LEVELS[lv].badge +
             '">' +
-            LEVELS[lv].label +
+            esc(levelLabel(lv)) +
             "</span></td>" +
             '<td class="p-3"><div class="flex justify-end gap-1">' +
             '<button data-notify="' +
@@ -609,22 +723,28 @@
             '" class="p-1.5 rounded-lg hover:bg-high' +
             (s.notified ? " text-emerald-600" : "") +
             '" title="' +
-            (s.notified ? "Notified" : "Notify student") +
-            '" aria-label="Notify student"><span class="material-symbols-outlined">' +
+            nTitle +
+            '" aria-label="' +
+            nTitle +
+            '"><span class="material-symbols-outlined">' +
             (s.notified ? "mark_email_read" : "mail") +
             "</span></button>" +
             '<button data-intervene="' +
             esc(s.id) +
-            '" class="p-1.5 rounded-lg hover:bg-high" title="Plan intervention" aria-label="Plan intervention"><span class="material-symbols-outlined">support_agent</span></button>' +
+            '" class="p-1.5 rounded-lg hover:bg-high" title="' +
+            planLbl +
+            '" aria-label="' +
+            planLbl +
+            '"><span class="material-symbols-outlined">support_agent</span></button>' +
             "</div></td></tr>"
           );
         })
         .join("");
     }
     var foot = $("tfoot");
-    if (foot)
-      foot.textContent =
-        "Showing " + rows.length + " of " + list.length + " students";
+    if (foot) {
+      foot.textContent = lbl("showingStudents", [rows.length, list.length]);
+    }
   }
 
   function renderDonut(list) {
@@ -642,7 +762,7 @@
         return {
           value: c[k],
           color: LEVELS[k].color,
-          title: LEVELS[k].label + ": " + c[k],
+          title: levelLabel(k) + ": " + c[k],
         };
       }),
     );
@@ -656,14 +776,14 @@
               '<div class="flex items-center justify-between"><span class="flex items-center gap-2"><i class="w-2.5 h-2.5 rounded-sm bg-' +
               LEVELS[k].color +
               '"></i>' +
-              esc(LEVELS[k].label) +
+              esc(levelLabel(k)) +
               '</span><span class="font-semibold text-pri">' +
               c[k] +
               "</span></div>"
             );
           })
           .join("")
-      : '<p class="text-sm text-onv">No students.</p>';
+      : '<p class="text-sm text-onv">' + esc(msg("noStudents")) + "</p>";
   }
 
   function renderFactors() {
@@ -672,7 +792,7 @@
     var list = state.data.factors;
     if (!list.length) {
       el.innerHTML =
-        '<p class="text-sm text-onv">No risk factors detected.</p>';
+        '<p class="text-sm text-onv">' + esc(msg("noFactorsDetected")) + "</p>";
       return;
     }
     el.innerHTML = list
@@ -702,7 +822,8 @@
     var el = $("alerts");
     if (!el) return;
     if (!list.length) {
-      el.innerHTML = '<p class="text-sm text-onv">No active alerts.</p>';
+      el.innerHTML =
+        '<p class="text-sm text-onv">' + esc(msg("noActiveAlerts")) + "</p>";
       return;
     }
     el.innerHTML = list
@@ -732,9 +853,13 @@
     var el = $("interventions");
     if (!el) return;
     if (!list.length) {
-      el.innerHTML = '<p class="text-sm text-onv">No interventions yet.</p>';
+      el.innerHTML =
+        '<p class="text-sm text-onv">' +
+        esc(msg("noInterventionsYet")) +
+        "</p>";
       return;
     }
+    var doneBtnLbl = esc(lbl("markDone"));
     el.innerHTML = list
       .map(function (i) {
         var done = i.status === "done";
@@ -749,20 +874,22 @@
           esc(i.student) +
           "</div>" +
           '<div class="text-[11px] text-onv">' +
-          esc(INTERVENTIONS[i.type] || i.type) +
+          esc(interventionLabel(i.type)) +
           (i.date ? " · " + formatDate(i.date) : "") +
           "</div></div>" +
           (done
             ? ""
             : '<button data-int-done="' +
               esc(i.id) +
-              '" class="px-2 py-1 rounded-lg bg-high text-pri text-xs font-semibold hover:opacity-80">Mark done</button>') +
+              '" class="px-2 py-1 rounded-lg bg-high text-pri text-xs font-semibold hover:opacity-80">' +
+              doneBtnLbl +
+              "</button>") +
           '<span class="px-2 py-0.5 rounded-md text-[11px] font-semibold ' +
           (done
             ? "bg-emerald-100 text-emerald-900"
             : "bg-amber-100 text-amber-900") +
           '">' +
-          (done ? "Done" : "Planned") +
+          esc(statusLabel(done ? "done" : "planned")) +
           "</span></div>"
         );
       })
@@ -804,7 +931,9 @@
       text = "Keep monitoring workload peaks to catch problems early.";
     }
     el.innerHTML =
-      '<div class="flex justify-between text-[11px]"><span class="px-2 py-0.5 rounded-full bg-white/15 font-semibold">Recommendation</span>' +
+      '<div class="flex justify-between text-[11px]"><span class="px-2 py-0.5 rounded-full bg-white/15 font-semibold">' +
+      esc(lbl("recommendation")) +
+      "</span>" +
       '<span class="material-symbols-outlined">auto_awesome</span></div>' +
       '<div class="text-lg font-semibold">' +
       esc(title) +
@@ -814,11 +943,17 @@
       "</p>" +
       '<div class="text-xs text-slate-400">' +
       c.high +
-      " high · " +
+      " " +
+      esc(levelLabel("high")) +
+      " · " +
       c.medium +
-      " medium · " +
+      " " +
+      esc(levelLabel("medium")) +
+      " · " +
       c.low +
-      " low</div>";
+      " " +
+      esc(levelLabel("low")) +
+      "</div>";
   }
 
   function renderAll() {
@@ -850,23 +985,26 @@
       mark();
       return Promise.resolve(targets.length);
     }
-    return request(CONFIG.base + "/notify", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        studentIds: targets.map(function (s) {
-          return s.id;
+    return window.api
+      .request(CONFIG.base + "/notify", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          studentIds: targets.map(function (s) {
+            return s.id;
+          }),
         }),
-      }),
-    }).then(function (res) {
-      var sent = res && typeof res.notified === "number" ? res.notified : 0;
-      if (!sent) throw new Error("No email was sent.");
-      return load().then(function () {
-        if (res.failed && res.failed.length)
-          notify("Could not email: " + res.failed.join(", "));
-        return sent;
+      })
+      .then(function (res) {
+        var sent = res && typeof res.notified === "number" ? res.notified : 0;
+        if (!sent) throw new Error(msg("noEmailSent"));
+        return load().then(function () {
+          if (res.failed && res.failed.length) {
+            notify(msg("couldNotEmail", [res.failed.join(", ")]));
+          }
+          return sent;
+        });
       });
-    });
   }
 
   function notifyHighRisk() {
@@ -874,19 +1012,18 @@
       return levelOf(s.risk) === "high" && !s.notified;
     });
     if (!targets.length) {
-      notify("All high-risk students were already notified.");
+      notify(msg("allHighAlreadyNotified"));
       return;
     }
-    if (
-      !window.confirm(
-        "Send a notification to " +
-          targets.length +
-          " high-risk student" +
-          (targets.length > 1 ? "s" : "") +
-          "?",
-      )
-    )
+    var confirmText = msg(
+      targets.length > 1
+        ? "confirmNotifyHighPlural"
+        : "confirmNotifyHighSingular",
+      [targets.length],
+    );
+    if (!window.confirm(confirmText)) {
       return;
+    }
 
     var btn = $("notifyAll");
     if (btn) btn.disabled = true;
@@ -896,10 +1033,14 @@
       }),
     )
       .then(function (sent) {
-        notify(sent + " student" + (sent === 1 ? "" : "s") + " notified.");
+        notify(
+          msg(sent === 1 ? "notifiedCountSingular" : "notifiedCountPlural", [
+            sent,
+          ]),
+        );
       })
       .catch(function (e) {
-        notify(e.message || "Could not send the notification.");
+        notify((e && e.message) || msg("notifyFailed"));
       })
       .then(renderAll);
   }
@@ -912,24 +1053,30 @@
     wrap.setAttribute("aria-modal", "true");
     wrap.innerHTML =
       '<div class="bg-card rounded-xl w-full max-w-md p-6 flex flex-col gap-3 shadow-xl">' +
-      '<div class="flex justify-between items-center"><h3 class="text-lg font-semibold text-pri">Plan intervention</h3>' +
-      '<button data-x class="p-1 rounded-lg hover:bg-high" aria-label="Close"><span class="material-symbols-outlined">close</span></button></div>' +
+      '<div class="flex justify-between items-center"><h3 class="text-lg font-semibold text-pri">' +
+      esc(lbl("planInterventionTitle")) +
+      "</h3>" +
+      '<button data-x class="p-1 rounded-lg hover:bg-high" aria-label="' +
+      esc(lbl("close")) +
+      '"><span class="material-symbols-outlined">close</span></button></div>' +
       '<p class="text-sm text-onv"><span data-user>' +
       esc(student.name) +
-      "</span> · risk " +
-      esc(student.risk) +
+      "</span> · " +
+      esc(lbl("riskLabel", [student.risk])) +
       "</p>" +
       '<select data-type class="bg-low rounded-lg px-3 py-2 text-sm font-semibold focus:outline-none">' +
-      Object.keys(INTERVENTIONS)
-        .map(function (k) {
-          return (
-            '<option value="' + k + '">' + esc(INTERVENTIONS[k]) + "</option>"
-          );
-        })
-        .join("") +
+      INTERVENTION_KEYS.map(function (k) {
+        return (
+          '<option value="' + k + '">' + esc(interventionLabel(k)) + "</option>"
+        );
+      }).join("") +
       "</select>" +
-      '<div class="flex justify-end gap-2 pt-2"><button data-x class="px-4 py-2 rounded-lg bg-high text-pri text-sm font-semibold hover:opacity-80">Cancel</button>' +
-      '<button data-ok class="px-4 py-2 rounded-lg bg-pri text-onpri text-sm font-semibold hover:opacity-90">Save</button></div></div>';
+      '<div class="flex justify-end gap-2 pt-2"><button data-x class="px-4 py-2 rounded-lg bg-high text-pri text-sm font-semibold hover:opacity-80">' +
+      esc(lbl("cancel")) +
+      "</button>" +
+      '<button data-ok class="px-4 py-2 rounded-lg bg-pri text-onpri text-sm font-semibold hover:opacity-90">' +
+      esc(lbl("save")) +
+      "</button></div></div>";
     document.body.appendChild(wrap);
 
     function close() {
@@ -949,7 +1096,7 @@
       var added = function (i) {
         state.data.interventions.unshift(i);
         renderAll();
-        notify("Intervention saved.");
+        notify(msg("interventionSaved"));
         close();
       };
 
@@ -962,25 +1109,52 @@
           date: new Date().toISOString(),
         });
       }
-      request(CONFIG.base + "/interventions", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ studentId: student.id, type: type }),
-      })
+      window.api
+        .request(CONFIG.base + "/interventions", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ studentId: student.id, type: type }),
+        })
         .then(function (res) {
           added(res.intervention || res);
         })
         .catch(function () {
-          notify("Could not save the intervention.");
+          notify(msg("saveInterventionFailed"));
         });
     });
     wrap.querySelector("[data-type]").focus();
   }
 
+  function markInterventionDone(id) {
+    var list = (state.data && state.data.interventions) || [];
+    var item = list.filter(function (x) {
+      return String(x.id) === String(id);
+    })[0];
+    if (!item) return;
+
+    var finish = function () {
+      item.status = "done";
+      renderInterventions();
+      notify(msg("interventionMarkedDone"));
+    };
+
+    if (state.demo) return finish();
+
+    window.api
+      .request(CONFIG.base + "/interventions/" + encodeURIComponent(id), {
+        method: "PUT",
+        body: { status: "done" },
+      })
+      .then(finish)
+      .catch(function () {
+        notify(msg("updateInterventionFailed"));
+      });
+  }
+
   function exportCsv() {
-    var rows = filteredStudents(courseStudents());
+    var rows = state.data ? filteredStudents(courseStudents()) : [];
     if (!rows.length) {
-      notify("Nothing to export.");
+      notify(msg("nothingToExport"));
       return;
     }
     var q = window.api.csvCell;
@@ -1006,7 +1180,7 @@
           s.studentId,
           s.course,
           s.risk,
-          LEVELS[levelOf(s.risk)].label,
+          levelLabel(levelOf(s.risk)),
           s.grade,
           s.attendance,
           s.workload,
@@ -1029,12 +1203,12 @@
     setTimeout(function () {
       URL.revokeObjectURL(url);
     }, 1000);
-    notify("Risk report exported.");
+    notify(msg("reportExported"));
   }
 
   function init() {
     var sel = $("riskCourse");
-    if (sel)
+    if (sel) {
       sel.addEventListener("change", function () {
         state.course = sel.value;
         if (state.demo) return renderAll();
@@ -1044,36 +1218,39 @@
             window.api.showLoadError(err);
           });
       });
+    }
 
     var f = $("stFilter");
-    if (f)
+    if (f) {
       f.addEventListener("input", function () {
         if (state.data) renderTable(courseStudents());
       });
+    }
     var lv = $("riskLevel");
-    if (lv)
+    if (lv) {
       lv.addEventListener("change", function () {
         if (state.data) renderTable(courseStudents());
       });
+    }
 
     var body = $("stRows");
-    if (body)
+    if (body) {
       body.addEventListener("click", function (e) {
         var n = e.target.closest("[data-notify]");
         if (n) {
           var s = findStudent(n.getAttribute("data-notify"));
           if (!s) return;
           if (s.notified) {
-            notify(s.name + " was already notified.");
+            notify(msg("alreadyNotified", [s.name]));
             return;
           }
           n.disabled = true;
           notifyStudents([s.id])
             .then(function () {
-              notify("Notification sent to " + s.name + ".");
+              notify(msg("notificationSentTo", [s.name]));
             })
-            .catch(function (e) {
-              notify(e.message || "Could not send the notification.");
+            .catch(function (err) {
+              notify((err && err.message) || msg("notifyFailed"));
             })
             .then(renderAll);
           return;
@@ -1084,39 +1261,26 @@
           if (st) openInterventionModal(st);
         }
       });
+    }
 
     var intBox = $("interventions");
-    if (intBox)
+    if (intBox) {
       intBox.addEventListener("click", function (e) {
-        var b = e.target.closest("[data-int-done]");
-        if (!b) return;
-        var id = b.getAttribute("data-int-done");
-        var item = state.data.interventions.filter(function (x) {
-          return String(x.id) === String(id);
-        })[0];
-        if (!item) return;
-        var finish = function () {
-          item.status = "done";
-          renderAll();
-          notify("Intervention marked as done.");
-        };
-        if (state.demo) return finish();
-        request(CONFIG.base + "/interventions/" + encodeURIComponent(id), {
-          method: "PUT",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ status: "done" }),
-        })
-          .then(finish)
-          .catch(function () {
-            notify("Could not update the intervention.");
-          });
+        var doneBtn = e.target.closest("[data-int-done]");
+        if (doneBtn)
+          markInterventionDone(doneBtn.getAttribute("data-int-done"));
       });
+    }
 
     var allBtn = $("notifyAll");
     if (allBtn) allBtn.addEventListener("click", notifyHighRisk);
 
-    var exp = $("export");
-    if (exp) exp.addEventListener("click", exportCsv);
+    var expBtn = $("export");
+    if (expBtn) expBtn.addEventListener("click", exportCsv);
+
+    window.addEventListener("qa:prefs", function () {
+      loadLocales().then(renderAll);
+    });
 
     load()
       .then(renderAll)
@@ -1126,13 +1290,4 @@
   }
 
   document.addEventListener("DOMContentLoaded", init);
-  if (window.qa && typeof window.qa.onResize === "function") {
-    window.qa.onResize(function () {
-      if (state.data) {
-        var list = courseStudents();
-        renderScatter(list);
-        renderChart();
-      }
-    });
-  }
 })();

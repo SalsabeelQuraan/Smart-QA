@@ -26,10 +26,40 @@
 
   var TYPES = {
     info: { bg: "", color: "", icon: "" },
-    success: { bg: "#047857", color: "#ffffff", icon: "check_circle" },
-    error: { bg: "#b91c1c", color: "#ffffff", icon: "error" },
-    warning: { bg: "#b45309", color: "#ffffff", icon: "warning" },
+    success: {
+      bg: "rgb(var(--sec))",
+      color: "rgb(var(--onpri))",
+      icon: "check_circle",
+    },
+    error: {
+      bg: "rgb(var(--err))",
+      color: "rgb(var(--onpri))",
+      icon: "error",
+    },
+    warning: {
+      bg: "rgb(var(--acc))",
+      color: "rgb(var(--onpri))",
+      icon: "warning",
+    },
   };
+
+  function resolveMessage(message, params) {
+    var raw = String(message);
+    var i18n = global.qaI18n;
+    if (i18n && typeof i18n.t === "function") {
+      var translated = i18n.t(raw, params);
+      if (translated && translated !== raw) return translated;
+    }
+    return raw;
+  }
+
+  function syncCenterAxis(el) {
+    var isRtl =
+      document.documentElement.dir === "rtl" ||
+      (document.body && document.body.dir === "rtl");
+    el.classList.toggle("-translate-x-1/2", !isRtl);
+    el.classList.toggle("translate-x-1/2", isRtl);
+  }
 
   function getEl() {
     var el = document.getElementById("toast");
@@ -69,7 +99,9 @@
 
     var type = TYPES[options.type] ? options.type : "info";
     var style = TYPES[type];
+    var finalText = resolveMessage(message, options.params);
 
+    syncCenterAxis(el);
     el.setAttribute("role", type === "error" ? "alert" : "status");
     el.setAttribute("aria-live", type === "error" ? "assertive" : "polite");
 
@@ -83,7 +115,7 @@
       ic.textContent = style.icon;
       el.appendChild(ic);
     }
-    el.appendChild(document.createTextNode(String(message)));
+    el.appendChild(document.createTextNode(finalText));
 
     el.style.backgroundColor = style.bg;
     el.style.color = style.color;

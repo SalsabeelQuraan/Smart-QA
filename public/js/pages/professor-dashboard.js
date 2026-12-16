@@ -8,7 +8,6 @@
 
   var CONFIG = {
     endpoint: "/api/professor/dashboard",
-    tokenKey: "qa-token",
     userKey: "qa-user",
     weeks: 16,
     useSampleOnError: !!(window.api && window.api.demoEnabled()),
@@ -23,7 +22,6 @@
   var esc = window.qa.esc;
   var notify = window.qa.notify;
   var kpi = window.qa.kpi;
-  var kpiCard = window.qa.kpi;
 
   function readStore(key) {
     try {
@@ -247,28 +245,22 @@
     }, 0);
 
     el.innerHTML =
-      kpiCard(
+      kpi(
         "verified",
         "Quality score",
         quality + "%",
         "Average across courses",
         quality < 60 ? "bad" : quality < 75 ? "warn" : "",
       ) +
-      kpiCard(
+      kpi(
         "speed",
         "Peak workload",
         peak + "/100",
         "Highest week",
         peak >= 75 ? "bad" : peak >= 50 ? "warn" : "",
       ) +
-      kpiCard(
-        "groups",
-        "Students",
-        students,
-        "Enrolled in selected courses",
-        "",
-      ) +
-      kpiCard(
+      kpi("groups", "Students", students, "Enrolled in selected courses", "") +
+      kpi(
         "warning",
         "At-risk students",
         atRisk,

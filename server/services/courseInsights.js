@@ -7,18 +7,22 @@ const { computeAli, levelOf } = require('./academicLoad');
 const { predictFailRisk } = require('./riskPrediction');
 
 const PASS_MARK = config.grading.passMark;
+const HIGH_RISK = config.scoring.risk.highThreshold;
 const mean = (a) => (a.length ? a.reduce((s, v) => s + Number(v), 0) / a.length : null);
 
 async function insightsFor(courses) {
     const out = {};
     if (!courses.length) return out;
     const ids = courses.map((c) => c.id);
-    const q = (text) => pool.query(text, [ids]).then((r) => r.rows);
+    const q = (text, params = [ids]) => pool.query(text, params).then((r) => r.rows);
 
     const [assessments, risk, exams] = await Promise.all([
         q('SELECT * FROM course_assessments WHERE course_id = ANY($1::int[])'),
-        q(`SELECT course_id, COUNT(*)::int AS n, AVG(grade)::float AS g, COUNT(*) FILTER (WHERE risk >= 70)::int AS hi
-             FROM risk_students WHERE course_id = ANY($1::int[]) GROUP BY course_id`),
+        q(
+            `SELECT course_id, COUNT(*)::int AS n, AVG(grade)::float AS g, COUNT(*) FILTER (WHERE risk >= $2)::int AS hi
+             FROM risk_students WHERE course_id = ANY($1::int[]) GROUP BY course_id`,
+            [ids, HIGH_RISK],
+        ),
         q('SELECT course_id, data FROM exams WHERE course_id = ANY($1::int[])'),
     ]);
 

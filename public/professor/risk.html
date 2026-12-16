@@ -9,7 +9,7 @@
     <title>Smart QA — Student Workload &amp; Risk</title>
 
     <link
-      href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@600;700&family=Inter:wght@400;500;600&family=Cairo:wght@400;600;700&display=swap"
+      href="https://fonts.googleapis.com/css2?family=Manrope:wght@600;700;800&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&display=swap"
       rel="stylesheet"
     />
     <link
@@ -43,7 +43,7 @@
           >
             <div>
               <div class="flex flex-wrap items-center gap-2">
-                <h1 class="text-3xl font-bold text-pri" data-i18n="riskTitle">
+                <h1 class="text-3xl font-bold text-pri">
                   Student Workload &amp; Risk
                 </h1>
                 <span
@@ -66,14 +66,14 @@
                 class="inline-flex items-center gap-1 px-4 py-2 rounded-lg bg-high text-pri text-sm font-semibold hover:opacity-80"
               >
                 <span class="material-symbols-outlined">download</span
-                ><span data-i18n="export">Export Risk Report</span>
+                ><span>Export Risk Report</span>
               </button>
               <button
                 id="notifyAll"
                 class="inline-flex items-center gap-1 px-4 py-2 rounded-lg bg-pri text-onpri text-sm font-semibold hover:opacity-90"
               >
                 <span class="material-symbols-outlined">campaign</span
-                ><span data-i18n="notify">Notify High-Risk</span>
+                ><span>Notify High-Risk</span>
               </button>
             </div>
           </section>
@@ -94,9 +94,9 @@
                       <span class="material-symbols-outlined text-sec"
                         >scatter_plot</span
                       >
-                      <span data-i18n="scatter">Workload vs. Performance</span>
+                      <span>Workload vs. Performance</span>
                     </h2>
-                    <p class="text-xs text-onv" data-i18n="scatterSub">
+                    <p class="text-xs text-onv">
                       Each dot is a student: weekly workload against current
                       grade average.
                     </p>
@@ -145,9 +145,7 @@
                   <span class="material-symbols-outlined text-sec"
                     >show_chart</span
                   >
-                  <span data-i18n="curve"
-                    >Average Student Workload (Weeks 1–16)</span
-                  >
+                  <span>Average Student Workload (Weeks 1–16)</span>
                 </h2>
                 <div class="relative h-56 rounded-lg bg-low overflow-hidden">
                   <div
@@ -188,7 +186,7 @@
                     <span class="material-symbols-outlined text-sec"
                       >groups</span
                     >
-                    <span data-i18n="students">At-Risk Students</span>
+                    <span>At-Risk Students</span>
                   </h2>
                   <div class="flex flex-wrap gap-2">
                     <input
@@ -243,7 +241,7 @@
                   <span class="material-symbols-outlined text-sec"
                     >donut_small</span
                   >
-                  <span data-i18n="dist">Risk Distribution</span>
+                  <span>Risk Distribution</span>
                 </h3>
                 <div class="flex justify-center">
                   <div
@@ -273,7 +271,7 @@
                   <span class="material-symbols-outlined text-sec"
                     >analytics</span
                   >
-                  <span data-i18n="factors">Top Risk Factors</span>
+                  <span>Top Risk Factors</span>
                 </h3>
                 <div id="factors" class="flex flex-col gap-3"></div>
               </div>
@@ -284,7 +282,7 @@
                     <span class="material-symbols-outlined text-err"
                       >crisis_alert</span
                     >
-                    <span data-i18n="alerts">Early Warning Alerts</span>
+                    <span>Early Warning Alerts</span>
                   </h3>
                   <span
                     id="alertCount"
@@ -300,7 +298,7 @@
                     <span class="material-symbols-outlined text-sec"
                       >support_agent</span
                     >
-                    <span data-i18n="interventions">Interventions</span>
+                    <span>Interventions</span>
                   </h3>
                   <span
                     id="intCount"

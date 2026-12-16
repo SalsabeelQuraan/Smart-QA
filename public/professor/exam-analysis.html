@@ -9,7 +9,7 @@
     <title>Smart QA — Exam &amp; Quiz Analysis</title>
 
     <link
-      href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@600;700&family=Inter:wght@400;500;600&family=Cairo:wght@400;600;700&display=swap"
+      href="https://fonts.googleapis.com/css2?family=Manrope:wght@600;700;800&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&display=swap"
       rel="stylesheet"
     />
     <link
@@ -47,7 +47,7 @@
           >
             <div>
               <div class="flex flex-wrap items-center gap-2">
-                <h1 class="text-3xl font-bold text-pri" data-i18n="examTitle">
+                <h1 class="text-3xl font-bold text-pri">
                   Exam &amp; Quiz Quality Analysis
                 </h1>
                 <span
@@ -82,7 +82,7 @@
                 class="inline-flex items-center gap-1 px-4 py-2 rounded-lg bg-high text-pri text-sm font-semibold hover:opacity-80"
               >
                 <span class="material-symbols-outlined">download</span
-                ><span data-i18n="export">Print / Save as PDF</span>
+                ><span>Print / Save as PDF</span>
               </button>
             </div>
           </section>
@@ -103,9 +103,9 @@
                       <span class="material-symbols-outlined text-sec"
                         >bar_chart</span
                       >
-                      <span data-i18n="dist">Score Distribution</span>
+                      <span>Score Distribution</span>
                     </h2>
-                    <p class="text-xs text-onv" data-i18n="distSub">
+                    <p class="text-xs text-onv">
                       Number of students per score range.
                     </p>
                   </div>
@@ -131,7 +131,7 @@
                   <span class="material-symbols-outlined text-sec"
                     >scatter_plot</span
                   >
-                  <span data-i18n="scatter">Difficulty vs. Discrimination</span>
+                  <span>Difficulty vs. Discrimination</span>
                 </h2>
                 <div class="relative h-64 rounded-lg bg-low overflow-hidden">
                   <div
@@ -154,7 +154,7 @@
                     preserveAspectRatio="none"
                   ></svg>
                 </div>
-                <p class="text-xs text-onv" data-i18n="scatterHint">
+                <p class="text-xs text-onv">
                   Ideal items sit in the upper-middle area: moderate difficulty
                   (0.30–0.80) with discrimination ≥ 0.30.
                 </p>
@@ -168,7 +168,7 @@
                     <span class="material-symbols-outlined text-sec"
                       >table_chart</span
                     >
-                    <span data-i18n="qTable">Question-Level Analysis</span>
+                    <span>Question-Level Analysis</span>
                   </h2>
                   <div class="flex flex-wrap gap-2">
                     <input
@@ -225,7 +225,7 @@
                   <span class="material-symbols-outlined text-sec"
                     >psychology</span
                   >
-                  <span data-i18n="bloom">Bloom's Taxonomy Balance</span>
+                  <span>Bloom's Taxonomy Balance</span>
                 </h3>
                 <div id="bloomBars" class="flex flex-col gap-3"></div>
               </div>
@@ -235,7 +235,7 @@
                   <span class="material-symbols-outlined text-sec"
                     >checklist_rtl</span
                   >
-                  <span data-i18n="cloCov">CLO Coverage</span>
+                  <span>CLO Coverage</span>
                 </h3>
                 <div id="cloBars" class="flex flex-col gap-3"></div>
               </div>
@@ -245,7 +245,7 @@
                   <span class="material-symbols-outlined text-sec"
                     >fact_check</span
                   >
-                  <span data-i18n="distractors">Distractor Analysis</span>
+                  <span>Distractor Analysis</span>
                 </h3>
                 <p id="distractorQ" class="text-xs text-onv"></p>
                 <div id="distractors" class="flex flex-col gap-2"></div>
@@ -257,7 +257,7 @@
                     <span class="material-symbols-outlined text-err"
                       >crisis_alert</span
                     >
-                    <span data-i18n="flags">Quality Flags</span>
+                    <span>Quality Flags</span>
                   </h3>
                   <span
                     id="flagCount"

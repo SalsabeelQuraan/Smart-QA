@@ -7,7 +7,7 @@
      onSave    function(wrapper) that must return a Promise.
                If the Promise rejects, the error message is shown inside the modal and it stays open.
                If it resolves, the modal closes.
-     options   { saveText: 'Save', danger: false, hideCancel: false }
+     options   { saveText: 'Save', danger: false, hideCancel: false, keepOpen: false }
 
    Returns the modal element, so you can query inputs inside it:  wrapper.querySelector('[name=title]')
    Also exposed: modal.esc(text) and modal.INPUT (the Tailwind classes used for inputs). */
@@ -19,7 +19,19 @@
 
   var modalSeq = 0;
 
+  function tModal(key, fallback) {
+    var i18n = global.qaI18n;
+    if (i18n && typeof i18n.t === "function") {
+      var val = i18n.t(key);
+      if (val && val !== key) return val;
+    }
+    return fallback;
+  }
+
   function esc(v) {
+    if (global.qa && typeof global.qa.esc === "function") {
+      return global.qa.esc(v);
+    }
     return String(v == null ? "" : v).replace(/[&<>"']/g, function (c) {
       return {
         "&": "&amp;",
@@ -34,6 +46,10 @@
   function open(title, bodyHtml, onSave, opts) {
     opts = opts || {};
     var titleId = "qa-modal-title-" + ++modalSeq;
+    var closeLabel = tModal("modal.closeAria", "Close");
+    var cancelLabel = tModal("modal.cancelBtn", "Cancel");
+    var saveLabel = opts.saveText || tModal("modal.saveBtn", "Save");
+    var fallbackError = tModal("modal.defaultError", "Something went wrong.");
 
     var wrap = document.createElement("div");
     wrap.className =
@@ -49,7 +65,9 @@
       '" class="text-lg font-semibold text-pri">' +
       esc(title) +
       "</h3>" +
-      '<button data-x class="p-1 rounded-lg hover:bg-high" aria-label="Close"><span class="material-symbols-outlined">close</span></button>' +
+      '<button type="button" data-x class="p-1 rounded-lg hover:bg-high" aria-label="' +
+      esc(closeLabel) +
+      '"><span class="material-symbols-outlined">close</span></button>' +
       "</div>" +
       '<div class="flex flex-col gap-3">' +
       bodyHtml +
@@ -58,11 +76,13 @@
       '<div class="flex justify-end gap-2 pt-2">' +
       (opts.hideCancel
         ? ""
-        : '<button data-x class="px-4 py-2 rounded-lg bg-high text-pri text-sm font-semibold hover:opacity-80">Cancel</button>') +
-      '<button data-ok class="px-4 py-2 rounded-lg ' +
-      (opts.danger ? "bg-err text-white" : "bg-pri text-onpri") +
+        : '<button type="button" data-x class="px-4 py-2 rounded-lg bg-high text-pri text-sm font-semibold hover:opacity-80">' +
+          esc(cancelLabel) +
+          "</button>") +
+      '<button type="button" data-ok class="px-4 py-2 rounded-lg ' +
+      (opts.danger ? "bg-err text-onpri" : "bg-pri text-onpri") +
       ' text-sm font-semibold hover:opacity-90 disabled:opacity-60">' +
-      esc(opts.saveText || "Save") +
+      esc(saveLabel) +
       "</button>" +
       "</div></div>";
     document.body.appendChild(wrap);
@@ -110,7 +130,7 @@
 
       Promise.resolve()
         .then(function () {
-          return onSave(wrap);
+          return typeof onSave === "function" ? onSave(wrap) : undefined;
         })
         .then(function () {
           if (opts.keepOpen) {
@@ -121,7 +141,7 @@
         })
         .catch(function (ex) {
           ok.disabled = false;
-          err.textContent = (ex && ex.message) || "Something went wrong.";
+          err.textContent = (ex && ex.message) || fallbackError;
           err.classList.remove("hidden");
         });
     });

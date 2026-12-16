@@ -9,7 +9,7 @@
     <title>Smart QA — Settings</title>
 
     <link
-      href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@600;700&family=Inter:wght@400;500;600&family=Cairo:wght@400;600;700&display=swap"
+      href="https://fonts.googleapis.com/css2?family=Manrope:wght@600;700;800&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&display=swap"
       rel="stylesheet"
     />
     <link
@@ -42,10 +42,8 @@
             class="flex flex-col lg:flex-row lg:items-center justify-between gap-4 bg-card p-6 rounded-xl"
           >
             <div>
-              <h1 class="text-3xl font-bold text-pri" data-i18n="setTitle">
-                Settings
-              </h1>
-              <p id="meta" class="text-sm text-onv mt-1" data-i18n="setSub">
+              <h1 class="text-3xl font-bold text-pri">Settings</h1>
+              <p id="meta" class="text-sm text-onv mt-1">
                 Manage your profile, security and preferences.
               </p>
             </div>
@@ -56,7 +54,7 @@
                 class="inline-flex items-center gap-1 px-4 py-2 rounded-lg bg-high text-pri text-sm font-semibold hover:opacity-80"
               >
                 <span class="material-symbols-outlined">restart_alt</span
-                ><span data-i18n="reset">Reset Changes</span>
+                ><span>Reset Changes</span>
               </button>
               <button
                 id="saveAll"
@@ -64,7 +62,7 @@
                 class="inline-flex items-center gap-1 px-4 py-2 rounded-lg bg-pri text-onpri text-sm font-semibold hover:opacity-90"
               >
                 <span class="material-symbols-outlined">save</span
-                ><span data-i18n="saveAll">Save Changes</span>
+                ><span>Save Changes</span>
               </button>
             </div>
           </section>
@@ -76,13 +74,13 @@
                   class="text-xl font-semibold text-pri flex items-center gap-1"
                 >
                   <span class="material-symbols-outlined text-sec">person</span>
-                  <span data-i18n="profile">Profile</span>
+                  <span>Profile</span>
                 </h2>
 
                 <div class="flex items-center gap-4">
                   <div
                     id="avatar"
-                    class="w-16 h-16 rounded-2xl bg-sec text-onpri flex items-center justify-center text-2xl font-bold font-['Plus_Jakarta_Sans']"
+                    class="w-16 h-16 rounded-2xl bg-sec text-onpri flex items-center justify-center text-2xl font-bold font-display"
                   >
                     ?
                   </div>
@@ -101,10 +99,7 @@
                   novalidate
                 >
                   <div class="flex flex-col gap-1">
-                    <label
-                      for="name"
-                      class="text-xs font-semibold text-onv"
-                      data-i18n="name"
+                    <label for="name" class="text-xs font-semibold text-onv"
                       >Full name</label
                     >
                     <input
@@ -120,10 +115,7 @@
                     ></span>
                   </div>
                   <div class="flex flex-col gap-1">
-                    <label
-                      for="email"
-                      class="text-xs font-semibold text-onv"
-                      data-i18n="email"
+                    <label for="email" class="text-xs font-semibold text-onv"
                       >Email</label
                     >
                     <input
@@ -142,7 +134,6 @@
                     <label
                       for="department"
                       class="text-xs font-semibold text-onv"
-                      data-i18n="department"
                       >Department</label
                     >
                     <input
@@ -156,13 +147,29 @@
                     <label
                       for="universityId"
                       class="text-xs font-semibold text-onv"
-                      data-i18n="universityId"
                       >University ID</label
                     >
                     <input
                       id="universityId"
                       name="universityId"
                       type="text"
+                      class="px-3 py-2.5 bg-low rounded-lg text-sm focus:outline-none focus:ring-1 focus:ring-sec"
+                    />
+                  </div>
+                  <div
+                    id="profilePasswordWrap"
+                    class="hidden md:col-span-2 flex flex-col gap-1"
+                  >
+                    <label
+                      for="profilePassword"
+                      class="text-xs font-semibold text-onv"
+                    >
+                      Current password (required to change email)
+                    </label>
+                    <input
+                      id="profilePassword"
+                      type="password"
+                      autocomplete="current-password"
                       class="px-3 py-2.5 bg-low rounded-lg text-sm focus:outline-none focus:ring-1 focus:ring-sec"
                     />
                   </div>
@@ -173,7 +180,7 @@
                       class="inline-flex items-center gap-1 px-4 py-2 rounded-lg bg-pri text-onpri text-sm font-semibold hover:opacity-90 disabled:opacity-60"
                     >
                       <span class="material-symbols-outlined">check</span
-                      ><span data-i18n="saveProfile">Save Profile</span>
+                      ><span>Save Profile</span>
                     </button>
                   </div>
                 </form>
@@ -184,7 +191,7 @@
                   class="text-xl font-semibold text-pri flex items-center gap-1"
                 >
                   <span class="material-symbols-outlined text-sec">lock</span>
-                  <span data-i18n="security">Change Password</span>
+                  <span>Change Password</span>
                 </h2>
 
                 <div
@@ -205,7 +212,6 @@
                     <label
                       for="currentPassword"
                       class="text-xs font-semibold text-onv"
-                      data-i18n="currentPw"
                       >Current password</label
                     >
                     <input
@@ -220,7 +226,6 @@
                     <label
                       for="newPassword"
                       class="text-xs font-semibold text-onv"
-                      data-i18n="newPw"
                       >New password</label
                     >
                     <input
@@ -237,7 +242,6 @@
                     <label
                       for="confirmPassword"
                       class="text-xs font-semibold text-onv"
-                      data-i18n="confirmPw"
                       >Confirm new password</label
                     >
                     <input
@@ -255,7 +259,7 @@
                       class="inline-flex items-center gap-1 px-4 py-2 rounded-lg bg-pri text-onpri text-sm font-semibold hover:opacity-90 disabled:opacity-60"
                     >
                       <span class="material-symbols-outlined">key</span
-                      ><span data-i18n="updatePw">Update Password</span>
+                      ><span>Update Password</span>
                     </button>
                   </div>
                 </form>
@@ -266,15 +270,12 @@
                   class="text-xl font-semibold text-pri flex items-center gap-1"
                 >
                   <span class="material-symbols-outlined text-sec">tune</span>
-                  <span data-i18n="prefs">Preferences</span>
+                  <span>Preferences</span>
                 </h2>
 
                 <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
                   <div class="flex flex-col gap-1">
-                    <label
-                      for="prefLang"
-                      class="text-xs font-semibold text-onv"
-                      data-i18n="language"
+                    <label for="prefLang" class="text-xs font-semibold text-onv"
                       >Language</label
                     >
                     <select
@@ -289,7 +290,6 @@
                     <label
                       for="prefTheme"
                       class="text-xs font-semibold text-onv"
-                      data-i18n="theme"
                       >Theme</label
                     >
                     <select
@@ -308,14 +308,10 @@
                     class="flex items-center justify-between gap-4 cursor-pointer"
                   >
                     <span>
-                      <span
-                        class="block text-sm font-semibold text-pri"
-                        data-i18n="leaderboard"
+                      <span class="block text-sm font-semibold text-pri"
                         >Show me on the leaderboard</span
                       >
-                      <span
-                        class="block text-xs text-onv"
-                        data-i18n="leaderboardSub"
+                      <span class="block text-xs text-onv"
                         >Allow classmates in your courses to see your
                         achievement points.</span
                       >
@@ -336,7 +332,7 @@
                   <span class="material-symbols-outlined text-sec"
                     >notifications</span
                   >
-                  <span data-i18n="notifs">Notifications</span>
+                  <span>Notifications</span>
                 </h2>
 
                 <div id="notifList" class="flex flex-col divide-y divide-high">
@@ -344,12 +340,10 @@
                     class="flex items-center justify-between gap-4 py-3 cursor-pointer"
                   >
                     <span>
-                      <span
-                        class="block text-sm font-semibold text-pri"
-                        data-i18n="nEmail"
+                      <span class="block text-sm font-semibold text-pri"
                         >Email notifications</span
                       >
-                      <span class="block text-xs text-onv" data-i18n="nEmailSub"
+                      <span class="block text-xs text-onv"
                         >Receive important updates by email.</span
                       >
                     </span>
@@ -364,14 +358,10 @@
                     class="flex items-center justify-between gap-4 py-3 cursor-pointer"
                   >
                     <span>
-                      <span
-                        class="block text-sm font-semibold text-pri"
-                        data-i18n="nDeadlines"
+                      <span class="block text-sm font-semibold text-pri"
                         >Deadline reminders</span
                       >
-                      <span
-                        class="block text-xs text-onv"
-                        data-i18n="nDeadlinesSub"
+                      <span class="block text-xs text-onv"
                         >Get reminded before assignments and exams.</span
                       >
                     </span>
@@ -383,49 +373,37 @@
                     />
                   </label>
                   <label
-                    class="flex items-center justify-between gap-4 py-3 opacity-60 cursor-not-allowed"
+                    class="flex items-center justify-between gap-4 py-3 cursor-pointer"
                   >
                     <span>
-                      <span
-                        class="block text-sm font-semibold text-pri"
-                        data-i18n="nAlerts"
+                      <span class="block text-sm font-semibold text-pri"
                         >Early warning alerts</span
                       >
                       <span class="block text-xs text-onv">
-                        <span data-i18n="nAlertsSub"
-                          >Workload, grade and risk alerts.</span
-                        >
-                        <span data-i18n="soon">(Coming soon)</span>
+                        <span>Workload, grade and risk alerts.</span>
                       </span>
                     </span>
                     <input
                       type="checkbox"
                       id="notifAlerts"
                       class="w-5 h-5 accent-[rgb(var(--sec))]"
-                      disabled
                     />
                   </label>
                   <label
-                    class="flex items-center justify-between gap-4 py-3 opacity-60 cursor-not-allowed"
+                    class="flex items-center justify-between gap-4 py-3 cursor-pointer"
                   >
                     <span>
-                      <span
-                        class="block text-sm font-semibold text-pri"
-                        data-i18n="nReports"
+                      <span class="block text-sm font-semibold text-pri"
                         >Weekly summary</span
                       >
                       <span class="block text-xs text-onv">
-                        <span data-i18n="nReportsSub"
-                          >A weekly digest of your activity.</span
-                        >
-                        <span data-i18n="soon">(Coming soon)</span>
+                        <span>A weekly digest of your activity.</span>
                       </span>
                     </span>
                     <input
                       type="checkbox"
                       id="notifWeekly"
                       class="w-5 h-5 accent-[rgb(var(--sec))]"
-                      disabled
                     />
                   </label>
                 </div>
@@ -436,7 +414,7 @@
               <div class="bg-card p-5 rounded-xl flex flex-col gap-3">
                 <h3 class="font-semibold text-pri flex items-center gap-1">
                   <span class="material-symbols-outlined text-sec">info</span>
-                  <span data-i18n="account">Account</span>
+                  <span>Account</span>
                 </h3>
                 <dl class="flex flex-col gap-2 text-sm">
                   <div class="flex justify-between items-center gap-3">
@@ -458,15 +436,15 @@
                     </dd>
                   </div>
                   <div class="flex justify-between gap-3">
-                    <dt class="text-onv" data-i18n="role">Role</dt>
+                    <dt class="text-onv">Role</dt>
                     <dd id="accRole" class="font-semibold text-pri"></dd>
                   </div>
                   <div class="flex justify-between gap-3">
-                    <dt class="text-onv" data-i18n="member">Member since</dt>
+                    <dt class="text-onv">Member since</dt>
                     <dd id="accSince" class="font-semibold text-pri"></dd>
                   </div>
                   <div class="flex justify-between gap-3">
-                    <dt class="text-onv" data-i18n="lastLogin">Last login</dt>
+                    <dt class="text-onv">Last login</dt>
                     <dd id="accLast" class="font-semibold text-pri"></dd>
                   </div>
                 </dl>
@@ -475,9 +453,9 @@
               <div class="bg-card p-5 rounded-xl flex flex-col gap-3">
                 <h3 class="font-semibold text-pri flex items-center gap-1">
                   <span class="material-symbols-outlined text-sec">logout</span>
-                  <span data-i18n="session">Session</span>
+                  <span>Session</span>
                 </h3>
-                <p class="text-xs text-onv" data-i18n="sessionSub">
+                <p class="text-xs text-onv">
                   Sign out of Smart QA on this device.
                 </p>
                 <button
@@ -486,7 +464,7 @@
                   class="inline-flex items-center justify-center gap-1 px-4 py-2 rounded-lg bg-high text-pri text-sm font-semibold hover:opacity-80"
                 >
                   <span class="material-symbols-outlined">logout</span
-                  ><span data-i18n="logout">Log out</span>
+                  ><span>Log out</span>
                 </button>
               </div>
 
@@ -495,9 +473,9 @@
               >
                 <h3 class="font-semibold text-err flex items-center gap-1">
                   <span class="material-symbols-outlined">warning</span>
-                  <span data-i18n="danger">Danger Zone</span>
+                  <span>Danger Zone</span>
                 </h3>
-                <p class="text-xs text-onv" data-i18n="dangerSub">
+                <p class="text-xs text-onv">
                   Deleting your account permanently removes your data. This
                   cannot be undone.
                 </p>
@@ -507,7 +485,7 @@
                   class="inline-flex items-center justify-center gap-1 px-4 py-2 rounded-lg bg-errc text-err text-sm font-semibold hover:opacity-80"
                 >
                   <span class="material-symbols-outlined">delete_forever</span
-                  ><span data-i18n="deleteAcc">Delete Account</span>
+                  ><span>Delete Account</span>
                 </button>
               </div>
             </div>
@@ -527,11 +505,7 @@
         class="bg-card rounded-xl w-full max-w-md p-6 flex flex-col gap-3 shadow-xl"
       >
         <div class="flex justify-between items-center">
-          <h3
-            id="deleteTitle"
-            class="text-lg font-semibold text-err"
-            data-i18n="deleteTitle"
-          >
+          <h3 id="deleteTitle" class="text-lg font-semibold text-err">
             Delete account?
           </h3>
           <button
@@ -543,7 +517,7 @@
             <span class="material-symbols-outlined">close</span>
           </button>
         </div>
-        <p class="text-sm text-onv" data-i18n="deleteMsg">
+        <p class="text-sm text-onv">
           Enter your password to confirm. This action cannot be undone.
         </p>
         <input
@@ -559,7 +533,6 @@
             id="deleteCancel"
             type="button"
             class="px-4 py-2 rounded-lg bg-high text-pri text-sm font-semibold hover:opacity-80"
-            data-i18n="cancel"
           >
             Cancel
           </button>
@@ -567,7 +540,6 @@
             id="deleteConfirm"
             type="button"
             class="px-4 py-2 rounded-lg bg-err text-white text-sm font-semibold hover:opacity-90"
-            data-i18n="deleteAcc"
           >
             Delete Account
           </button>
@@ -582,8 +554,10 @@
 
     <script src="js/toast.js"></script>
     <script src="js/api.js"></script>
+    <script src="js/i18n-ar.js"></script>
     <script src="js/layout.js"></script>
     <script src="js/common.js"></script>
+    <script src="/js/password-policy.js"></script>
     <script src="js/pages/settings.js"></script>
   </body>
 </html>

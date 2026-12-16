@@ -3,39 +3,53 @@
    AI_REVIEW is not enabled, daily limit is reached, or anything fails, so rule-based
    analysis keeps working on its own. */
 const config = require('../config');
+const pool = require('../db');
 
 const BLOOM = ['Remember', 'Understand', 'Apply', 'Analyze', 'Evaluate', 'Create'];
 const pct = (v) => Math.max(0, Math.min(100, Math.round(Number(v) || 0)));
 
-const professorDailyCount = new Map();
-
-function pruneOldQuotaKeys(currentDay) {
-    for (const k of professorDailyCount.keys()) {
-        if (!k.endsWith(':' + currentDay)) {
-            professorDailyCount.delete(k);
-        }
+async function consumeAiQuota(userId, dailyLimit) {
+    const limit = Number(dailyLimit);
+    if (!Number.isFinite(limit) || limit <= 0) {
+        return { allowed: true, used: 0, limit };
     }
+
+    const { rows } = await pool.query(
+        `INSERT INTO ai_daily_quota (user_id, quota_date, used_count)
+         VALUES ($1, CURRENT_DATE, 1)
+         ON CONFLICT (user_id, quota_date)
+         DO UPDATE
+            SET used_count = ai_daily_quota.used_count + 1
+          WHERE ai_daily_quota.used_count < $2
+      RETURNING used_count`,
+        [userId, limit],
+    );
+
+    if (!rows.length) {
+        return { allowed: false, used: limit, limit };
+    }
+
+    return { allowed: true, used: rows[0].used_count, limit };
 }
 
-function canUseQuota(userId, bucket) {
-    const limit = config.ai.dailyLimit || 50;
-    const day = new Date().toISOString().slice(0, 10);
-    pruneOldQuotaKeys(day);
-
-    const safeBucket = bucket || 'review';
-    const key = `${safeBucket}:${userId == null ? 'global' : userId}:${day}`;
-    const used = professorDailyCount.get(key) || 0;
-    if (used >= limit) {
-        console.warn('[ai] Daily limit reached for', key);
+async function canUseQuota(userId, bucket) {
+    if (userId == null) {
+        console.warn('[ai] Missing userId for AI quota check (bucket:', bucket || 'review', ')');
         return false;
     }
-    professorDailyCount.set(key, used + 1);
+
+    const limit = config.ai.dailyLimit || 50;
+    const quota = await consumeAiQuota(userId, limit);
+    if (!quota.allowed) {
+        console.warn('[ai] Daily limit reached for user', userId, 'bucket:', bucket || 'review');
+        return false;
+    }
     return true;
 }
 
 async function askClaude(prompt, maxTokens, professorId, bucket) {
     if (!config.ai.key || !config.ai.enabled) return null;
-    if (!canUseQuota(professorId, bucket)) return null;
+    if (!(await canUseQuota(professorId, bucket))) return null;
 
     const ctrl = new AbortController();
     const timer = setTimeout(() => ctrl.abort(), 60000);
@@ -43,8 +57,16 @@ async function askClaude(prompt, maxTokens, professorId, bucket) {
         const res = await fetch('https://api.anthropic.com/v1/messages', {
             method: 'POST',
             signal: ctrl.signal,
-            headers: { 'content-type': 'application/json', 'x-api-key': config.ai.key, 'anthropic-version': '2023-06-01' },
-            body: JSON.stringify({ model: config.ai.model, max_tokens: maxTokens || 1000, messages: [{ role: 'user', content: prompt }] }),
+            headers: {
+                'content-type': 'application/json',
+                'x-api-key': config.ai.key,
+                'anthropic-version': '2023-06-01',
+            },
+            body: JSON.stringify({
+                model: config.ai.model,
+                max_tokens: maxTokens || 1000,
+                messages: [{ role: 'user', content: prompt }],
+            }),
         });
         if (!res.ok) throw new Error('HTTP ' + res.status);
         const data = await res.json();
@@ -103,7 +125,7 @@ async function reviewDocument(text, docType, clos, professorId) {
         '"issues":[{"severity":"high or medium","text":"one short sentence"}]}\n' +
         'In "bloom" give integer counts of activities or questions at each Bloom level. At most 5 issues.';
 
-    const j = await askClaude(prompt, 1000, professorId);
+    const j = await askClaude(prompt, 1000, professorId, 'review');
     return j ? cleanReview(j, clos) : null;
 }
 
@@ -133,7 +155,7 @@ async function reviewTopics(units, topics, professorId) {
         'Reply with ONLY a JSON object, no other text:\n' +
         '{"topics":[{"i":0,"coverage":0-100,"slides":[0,3,4]}]}';
 
-    const j = await askClaude(prompt, 1500, professorId);
+    const j = await askClaude(prompt, 1500, professorId, 'topics');
     if (!j || !Array.isArray(j.topics)) return null;
 
     const out = topics.map(() => null);
@@ -185,7 +207,7 @@ async function extractTopics(text, professorId) {
         ' or null,"keywords":["up to 5 key terms"]}]}\n' +
         'One entry per lecture topic, in teaching order. Skip exams, holidays and administrative items.';
 
-    const j = await askClaude(prompt, 2000, professorId);
+    const j = await askClaude(prompt, 2000, professorId, 'syllabus');
     if (!j) return null;
     const list = cleanTopics(j.topics);
     return list.length ? list : null;

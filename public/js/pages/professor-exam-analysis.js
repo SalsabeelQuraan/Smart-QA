@@ -1,30 +1,38 @@
 /* Smart QA - public/js/pages/professor-exam-analysis.js
-	Exam & quiz quality analysis: KPIs, score distribution, difficulty vs. discrimination
-	scatter, question-level table, Bloom balance, CLO coverage, distractor analysis,
-	quality flags and a recommendation.
+   Exam & quiz quality analysis: KPIs, score distribution, difficulty vs. discrimination
+   scatter, question-level table, Bloom balance, CLO coverage, distractor analysis,
+   quality flags and a recommendation.
 
-	Matches professor/exam-analysis.html (IDs: examBadge, meta, examSelect, export, reanalyze,
-	kpis, dist, distLegend, distStats, scatter, qFilter, qStatus, qRows, tfoot, reco,
-	bloomBars, cloBars, distractorQ, distractors, flagCount, flags).
+   Matches professor/exam-analysis.html (IDs: examBadge, meta, examSelect, export, reanalyze,
+   kpis, dist, distLegend, distStats, scatter, qFilter, qStatus, qRows, tfoot, reco,
+   bloomBars, cloBars, distractorQ, distractors, flagCount, flags).
 
-		GET    /api/professor/exams                 -> { exams: [ExamDetail, ...] }
-		POST   /api/professor/exams/:id/analyze     -> { exam: ExamDetail }
-		DELETE /api/professor/exams/:id             -> { ok: true }
-	ExamDetail = {
-		id, title, kind ('Midterm'|'Quiz'|...), course, date, students, reliability?,
-		scores?: [percent per student]  (or distribution?: [10 bin counts, 0-10 ... 90-100]),
-		questions: [{ id, text, clo, bloom, difficulty (0-1, share correct), discrimination (-1..1),
-					avgTime (seconds), distractors?: [{ label, pct, correct }] }]
-	}
-	If the server is unreachable the page runs in demo mode with generated sample data.
+     GET    /api/professor/exams                 -> { exams: [ExamDetail, ...] }
+     POST   /api/professor/exams/:id/analyze     -> { exam: ExamDetail }
+     DELETE /api/professor/exams/:id             -> { ok: true }
+   ExamDetail = {
+     id, title, kind ('Midterm'|'Quiz'|...), course, date, students, reliability?,
+     scores?: [percent per student]  (or distribution?: [10 bin counts, 0-10 ... 90-100]),
+     questions: [{ id, text, clo, bloom, difficulty (0-1, share correct), discrimination (-1..1),
+           avgTime (seconds), distractors?: [{ label, pct, correct }] }]
+   }
+   If the server is unreachable the page runs in demo mode with generated sample data.
 */
 (function () {
   "use strict";
+
+  var LANG_KEY = "qa-lang";
+  var LOCALE_PATHS = {
+    en: "/i18n/en.json",
+    ar: "/i18n/ar.json",
+  };
 
   var CONFIG = {
     base: "/api/professor/exams",
     passMark: 60,
     ideal: { pMin: 0.3, pMax: 0.8, dMin: 0.3 },
+    distractorMinPct: 5,
+    reanalyzeTimeout: 90000,
   };
 
   var BLOOM = [
@@ -36,6 +44,12 @@
     "Create",
   ];
 
+  var locales = {
+    en: { difficulty: {}, quality: {}, messages: {}, labels: {} },
+    ar: { difficulty: {}, quality: {}, messages: {}, labels: {} },
+  };
+  var localesPromise = null;
+
   var state = { exams: [], examId: null, distQ: null, demo: false };
 
   function $(id) {
@@ -46,13 +60,65 @@
   var notify = window.qa.notify;
   var kpi = window.qa.kpi;
 
-  function request(url, opts) {
-    opts = opts || {};
-    return window.api.request(url, {
-      method: opts.method,
-      body: opts.body,
-      headers: opts.headers,
-      timeout: opts.timeout,
+  function currentLang() {
+    var attr = document.documentElement.getAttribute("lang");
+    if (attr === "ar" || attr === "en") return attr;
+    try {
+      return localStorage.getItem(LANG_KEY) === "ar" ? "ar" : "en";
+    } catch (e) {
+      return "en";
+    }
+  }
+
+  function loadLocales() {
+    if (localesPromise) return localesPromise;
+    localesPromise = Promise.all(
+      ["en", "ar"].map(function (code) {
+        return fetch(LOCALE_PATHS[code], { cache: "no-store" })
+          .then(function (res) {
+            return res.ok ? res.json() : {};
+          })
+          .then(function (data) {
+            var d = (data && data.examAnalysis) || {};
+            locales[code] = {
+              difficulty: d.difficulty || {},
+              quality: d.quality || {},
+              messages: d.messages || {},
+              labels: d.labels || {},
+            };
+          })
+          .catch(function () {});
+      }),
+    );
+    return localesPromise;
+  }
+
+  function lookupSection(section, key) {
+    var lang = currentLang();
+    var secCur = (locales[lang] && locales[lang][section]) || {};
+    var secEn = (locales.en && locales.en[section]) || {};
+    if (Object.prototype.hasOwnProperty.call(secCur, key)) return secCur[key];
+    if (Object.prototype.hasOwnProperty.call(secEn, key)) return secEn[key];
+    return null;
+  }
+
+  function msg(key, args) {
+    var raw = lookupSection("messages", key);
+    var str = raw != null ? String(raw) : key;
+    if (!args || !args.length) return str;
+    return str.replace(/\{(\d+)\}/g, function (_, idx) {
+      var val = args[Number(idx)];
+      return val != null ? String(val) : "";
+    });
+  }
+
+  function lbl(key, args) {
+    var raw = lookupSection("labels", key);
+    var str = raw != null ? String(raw) : key;
+    if (!args || !args.length) return str;
+    return str.replace(/\{(\d+)\}/g, function (_, idx) {
+      var val = args[Number(idx)];
+      return val != null ? String(val) : "";
     });
   }
 
@@ -101,10 +167,11 @@
     }
 
     var scores = [];
-    for (var i = 0; i < 48; i++)
+    for (var i = 0; i < 48; i++) {
       scores.push(
         window.qa.round(window.qa.clamp(mu + gauss() * 14, 8, 100), 1),
       );
+    }
 
     var defs = [
       [
@@ -202,8 +269,9 @@
       var correctIdx = i % 4;
       var wi = 0;
       var dist = labels.map(function (l, idx) {
-        if (idx === correctIdx)
+        if (idx === correctIdx) {
           return { label: l, pct: window.qa.round(p * 100, 0), correct: true };
+        }
         var share = (wrong[wi++] / sum) * (1 - p) * 100;
         return { label: l, pct: window.qa.round(share, 0), correct: false };
       });
@@ -242,46 +310,65 @@
   }
 
   function load() {
-    return request(CONFIG.base)
-      .then(function (data) {
+    return Promise.all([loadLocales(), window.api.request(CONFIG.base)])
+      .then(function (results) {
+        var data = results[1] || {};
         state.exams = data.exams || [];
         state.demo = false;
+        if (!state.examId && state.exams.length) {
+          state.examId = state.exams[0].id;
+        }
       })
       .catch(function (err) {
         if (err && err.message === "unauthorized") throw err;
         if (!(window.api && window.api.demoEnabled())) throw err;
         state.exams = sampleData().exams;
         state.demo = true;
-        notify("Demo mode: server not reachable.");
+        if (!state.examId && state.exams.length) {
+          state.examId = state.exams[0].id;
+        }
+        notify(msg("demoMode"));
       });
   }
 
   function currentExam() {
     return (
       state.exams.filter(function (e) {
-        return e.id === state.examId;
+        return String(e.id) === String(state.examId);
       })[0] || null
     );
   }
 
   function quality(q) {
-    var p = Number(q.difficulty),
-      d = Number(q.discrimination);
+    var p = Number(q.difficulty);
+    var d = Number(q.discrimination);
     if (d < 0.15 || p < 0.15 || p > 0.95) return "bad";
-    if (p < CONFIG.ideal.pMin || p > CONFIG.ideal.pMax || d < CONFIG.ideal.dMin)
+    if (
+      p < CONFIG.ideal.pMin ||
+      p > CONFIG.ideal.pMax ||
+      d < CONFIG.ideal.dMin
+    ) {
       return "warn";
+    }
     return "ok";
   }
 
+  function difficultyKey(p) {
+    if (p < 0.3) return "hard";
+    if (p > 0.8) return "easy";
+    return "moderate";
+  }
+
   function difficultyLabel(p) {
-    if (p < 0.3) return "Hard";
-    if (p > 0.8) return "Easy";
-    return "Moderate";
+    var key = difficultyKey(p);
+    var v = lookupSection("difficulty", key);
+    return v != null ? String(v) : key;
   }
 
   function bins(exam) {
-    if (exam.distribution && exam.distribution.length === 10)
+    if (exam.distribution && exam.distribution.length === 10) {
       return exam.distribution.map(Number);
+    }
     var out = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
     (exam.scores || []).forEach(function (s) {
       out[window.qa.clamp(Math.floor(s / 10), 0, 9)]++;
@@ -321,7 +408,7 @@
     BLOOM.forEach(function (b) {
       c[b] = 0;
     });
-    exam.questions.forEach(function (q) {
+    (exam.questions || []).forEach(function (q) {
       if (c[q.bloom] != null) c[q.bloom]++;
     });
     return c;
@@ -329,7 +416,7 @@
 
   function cloMap(exam) {
     var m = {};
-    exam.questions.forEach(function (q) {
+    (exam.questions || []).forEach(function (q) {
       if (!q.clo || q.clo === "—") return;
       if (!m[q.clo]) m[q.clo] = { count: 0, p: [] };
       m[q.clo].count++;
@@ -340,15 +427,16 @@
 
   function nonFunctional(q) {
     return (q.distractors || []).filter(function (d) {
-      return !d.correct && d.pct < 5;
+      return !d.correct && Number(d.pct) < CONFIG.distractorMinPct;
     });
   }
 
   function buildFlags(exam) {
     var flags = [];
     var sm = summary(exam);
+    var qs = exam.questions || [];
 
-    exam.questions.forEach(function (q) {
+    qs.forEach(function (q) {
       var ql = quality(q);
       if (Number(q.discrimination) < 0.15) {
         flags.push({
@@ -360,8 +448,8 @@
             ")",
           text:
             Number(q.discrimination) < 0
-              ? "Strong students score lower than weak ones. Check the answer key."
-              : "This item barely separates strong and weak students.",
+              ? msg("poorDiscNeg")
+              : msg("poorDiscPos"),
         });
       } else if (
         ql === "warn" &&
@@ -376,7 +464,10 @@
             " item (" +
             window.qa.round(q.difficulty, 2) +
             ")",
-          text: "Target a difficulty between 0.30 and 0.80.",
+          text: msg("targetDiffRange", [
+            CONFIG.ideal.pMin.toFixed(2),
+            CONFIG.ideal.pMax.toFixed(2),
+          ]),
         });
       }
       var nf = nonFunctional(q);
@@ -391,10 +482,7 @@
         flags.push({
           sev: "medium",
           title: q.id + ": not found in the lecture slides",
-          text:
-            "Only " +
-            q.slideMatch +
-            "% of its key words appear in the uploaded slides. Make sure it was taught.",
+          text: msg("notInSlides", [q.slideMatch]),
         });
       }
       if (nf.length) {
@@ -406,14 +494,14 @@
             nf.length +
             " non-functional distractor" +
             (nf.length > 1 ? "s" : ""),
-          text:
-            "Option " +
+          text: msg("nonFuncDistractor", [
             nf
               .map(function (d) {
                 return d.label;
               })
-              .join(", ") +
-            " was chosen by fewer than 5% of students.",
+              .join(", "),
+            CONFIG.distractorMinPct,
+          ]),
         });
       }
     });
@@ -422,65 +510,54 @@
     Object.keys(cm)
       .sort()
       .forEach(function (k) {
-        if (cm[k].count < 2)
+        if (cm[k].count < 2) {
           flags.push({
             sev: "medium",
             title: k + " assessed by one question",
-            text: "Add at least one more item to measure this outcome reliably.",
+            text: msg("singleCloMsg"),
           });
+        }
       });
 
     var bc = bloomCounts(exam);
-    var total = exam.questions.length || 1;
+    var total = qs.length || 1;
     var lower = (bc.Remember + bc.Understand) / total;
-    if (lower > 0.6)
+    if (lower > 0.6) {
       flags.push({
         sev: "medium",
-        title: "Exam is recall-heavy",
-        text:
-          Math.round(lower * 100) +
-          "% of items test remembering or understanding.",
+        title: msg("recallHeavyTitle"),
+        text: msg("recallHeavyText", [Math.round(lower * 100)]),
       });
+    }
 
     if (sm.reliability != null && sm.reliability < 0.7) {
       flags.push({
         sev: "high",
-        title: "Low reliability (" + window.qa.round(sm.reliability, 2) + ")",
-        text: "Aim for 0.70 or higher. Revise weak items and add more questions.",
+        title: msg("lowReliabilityTitle", [window.qa.round(sm.reliability, 2)]),
+        text: msg("lowReliabilityText"),
       });
     }
     var tc = exam.timeCheck;
     if (tc && tc.status === "short") {
       flags.push({
         sev: "high",
-        title: "Exam time looks too short",
-        text:
-          "The questions need about " +
-          tc.neededMin +
-          " min but the exam gives " +
-          tc.durationMin +
-          " min.",
+        title: msg("timeShortTitle"),
+        text: msg("timeCheckText", [tc.neededMin, tc.durationMin]),
       });
     } else if (tc && tc.status === "long") {
       flags.push({
         sev: "medium",
-        title: "Exam time looks too long",
-        text:
-          "The questions need about " +
-          tc.neededMin +
-          " min but the exam gives " +
-          tc.durationMin +
-          " min.",
+        title: msg("timeLongTitle"),
+        text: msg("timeCheckText", [tc.neededMin, tc.durationMin]),
       });
     }
     if (sm.mean > 85 || sm.mean < CONFIG.passMark) {
       flags.push({
         sev: "medium",
-        title: "Unusual class average (" + sm.mean + "%)",
-        text:
-          "The exam may be too " +
-          (sm.mean > 85 ? "easy" : "hard") +
-          " overall.",
+        title: msg("unusualAvgTitle", [sm.mean]),
+        text: msg("unusualAvgText", [
+          sm.mean > 85 ? msg("tooEasy") : msg("tooHard"),
+        ]),
       });
     }
     return flags.sort(function (a, b) {
@@ -497,7 +574,7 @@
           '<option value="' +
           esc(e.id) +
           '"' +
-          (e.id === state.examId ? " selected" : "") +
+          (String(e.id) === String(state.examId) ? " selected" : "") +
           ">" +
           esc(e.title) +
           "</option>"
@@ -507,22 +584,29 @@
   }
 
   function renderHeader(exam) {
+    var qs = exam.questions || [];
     var badge = $("examBadge");
-    if (badge)
+    if (badge) {
       badge.textContent =
-        (exam.kind || "Exam") + " · " + exam.questions.length + " questions";
+        (exam.kind || lbl("exam")) +
+        " · " +
+        qs.length +
+        " " +
+        lbl("questionsSuffix");
+    }
     var meta = $("meta");
-    if (meta)
+    if (meta) {
       meta.textContent = [exam.course, exam.date, exam.students + " students"]
         .filter(Boolean)
         .join(" · ");
+    }
   }
 
   function renderKpis(exam) {
     var el = $("kpis");
     if (!el) return;
     var sm = summary(exam);
-    var qs = exam.questions;
+    var qs = exam.questions || [];
     var good = qs.filter(function (q) {
       return quality(q) === "ok";
     }).length;
@@ -547,33 +631,39 @@
     el.innerHTML =
       kpi(
         "percent",
-        "Class average",
+        lbl("classAverage"),
         sm.mean + "%",
-        "Pass rate " + sm.pass + "%",
+        lbl("passRate") + " " + sm.pass + "%",
         sm.mean < CONFIG.passMark ? "bad" : "",
       ) +
       kpi(
         "verified",
-        "Good items",
+        lbl("goodItems"),
         goodPct + "%",
-        good + " of " + qs.length + " questions",
+        good + " " + lbl("ofQuestions", [qs.length]),
         goodPct < 50 ? "bad" : goodPct < 70 ? "warn" : "",
       ) +
       kpi(
         "speed",
-        "Avg. difficulty",
+        lbl("avgDifficulty"),
         avgP,
-        difficultyLabel(avgP) + " (ideal 0.30–0.80)",
-        avgP < 0.3 || avgP > 0.8 ? "warn" : "",
+        difficultyLabel(avgP) +
+          " (" +
+          lbl("idealRange", [
+            CONFIG.ideal.pMin.toFixed(2),
+            CONFIG.ideal.pMax.toFixed(2),
+          ]) +
+          ")",
+        avgP < CONFIG.ideal.pMin || avgP > CONFIG.ideal.pMax ? "warn" : "",
       ) +
       kpi(
         "call_split",
-        "Avg. discrimination",
+        lbl("avgDiscrimination"),
         avgD,
         sm.reliability != null
-          ? "Reliability " + window.qa.round(sm.reliability, 2)
-          : "Ideal ≥ 0.30",
-        avgD < 0.2 ? "bad" : avgD < 0.3 ? "warn" : "",
+          ? lbl("reliability", [window.qa.round(sm.reliability, 2)])
+          : lbl("idealMin", [CONFIG.ideal.dMin.toFixed(2)]),
+        avgD < 0.2 ? "bad" : avgD < CONFIG.ideal.dMin ? "warn" : "",
       );
   }
 
@@ -618,8 +708,12 @@
     var legend = $("distLegend");
     if (legend) {
       legend.innerHTML =
-        '<span class="flex items-center gap-1"><i class="w-2.5 h-2.5 rounded-sm bg-err"></i>Below pass</span>' +
-        '<span class="flex items-center gap-1"><i class="w-2.5 h-2.5 rounded-sm bg-sec"></i>Pass</span>' +
+        '<span class="flex items-center gap-1"><i class="w-2.5 h-2.5 rounded-sm bg-err"></i>' +
+        esc(lbl("belowPass")) +
+        "</span>" +
+        '<span class="flex items-center gap-1"><i class="w-2.5 h-2.5 rounded-sm bg-sec"></i>' +
+        esc(lbl("pass")) +
+        "</span>" +
         '<span class="flex items-center gap-1"><i class="w-2.5 h-2.5 rounded-sm bg-emerald-500"></i>80+</span>';
     }
 
@@ -627,15 +721,15 @@
     if (stats) {
       var sm = summary(exam);
       stats.innerHTML = [
-        ["Mean", sm.mean + "%"],
-        ["Median", sm.median + "%"],
-        ["Std. deviation", sm.sd],
-        ["Pass rate", sm.pass + "%"],
+        [lbl("mean"), sm.mean + "%"],
+        [lbl("median"), sm.median + "%"],
+        [lbl("stdDev"), sm.sd],
+        [lbl("passRate"), sm.pass + "%"],
       ]
         .map(function (s) {
           return (
             '<div class="p-3 rounded-lg bg-low"><div class="text-[11px] uppercase text-onv font-semibold">' +
-            s[0] +
+            esc(s[0]) +
             '</div><div class="text-lg font-bold text-pri">' +
             esc(s[1]) +
             "</div></div>"
@@ -648,15 +742,16 @@
   function renderScatter(exam) {
     var svg = $("scatter");
     if (!svg) return;
-    var S = window.qa.size(svg, 800, 260),
-      W = S.W,
-      H = S.H,
-      padL = 20,
-      padR = 20,
-      padT = 24,
-      padB = 24;
-    var dMin = -0.1,
-      dMax = 0.7;
+    var S = window.qa.size(svg, 800, 260);
+    var W = S.W;
+    var H = S.H;
+    var padL = 20;
+    var padR = 20;
+    var padT = 24;
+    var padB = 24;
+    var dMin = -0.1;
+    var dMax = 0.7;
+
     function x(p) {
       return padL + window.qa.clamp(p, 0, 1) * (W - padL - padR);
     }
@@ -669,10 +764,10 @@
       );
     }
 
-    var ix = x(CONFIG.ideal.pMin),
-      iw = x(CONFIG.ideal.pMax) - ix;
-    var iy = y(dMax),
-      ih = y(CONFIG.ideal.dMin) - iy;
+    var ix = x(CONFIG.ideal.pMin);
+    var iw = x(CONFIG.ideal.pMax) - ix;
+    var iy = y(dMax);
+    var ih = y(CONFIG.ideal.dMin) - iy;
 
     var html =
       '<rect x="' +
@@ -694,7 +789,7 @@
       y(0) +
       '" stroke="currentColor" class="text-out" stroke-dasharray="4 4" opacity="0.5"></line>';
 
-    exam.questions.forEach(function (q) {
+    (exam.questions || []).forEach(function (q) {
       var ql = quality(q);
       var cls =
         ql === "ok"
@@ -702,8 +797,11 @@
           : ql === "warn"
             ? "text-amber-400"
             : "text-err";
-      var cx = x(q.difficulty),
-        cy = y(q.discrimination);
+      var qLabel =
+        lookupSection("quality", ql) ||
+        (ql === "ok" ? "Good" : ql === "warn" ? "Review" : "Problematic");
+      var cx = x(q.difficulty);
+      var cy = y(q.discrimination);
       html +=
         '<g class="' +
         cls +
@@ -713,7 +811,7 @@
         cy.toFixed(1) +
         '" r="7" fill="currentColor" opacity="0.9"><title>' +
         esc(
-          (ql === "ok" ? "Good" : ql === "warn" ? "Review" : "Problematic") +
+          qLabel +
             " · " +
             q.id +
             " — difficulty " +
@@ -727,16 +825,17 @@
   }
 
   function qualityBadge(ql) {
-    var map = {
-      ok: ["bg-emerald-100 text-emerald-900", "Good"],
-      warn: ["bg-amber-100 text-amber-900", "Review"],
-      bad: ["bg-errc text-err", "Problematic"],
+    var styleMap = {
+      ok: "bg-emerald-100 text-emerald-900",
+      warn: "bg-amber-100 text-amber-900",
+      bad: "bg-errc text-err",
     };
+    var text = lookupSection("quality", ql);
     return (
       '<span class="px-2 py-0.5 rounded-md text-[11px] font-semibold ' +
-      map[ql][0] +
+      styleMap[ql] +
       '">' +
-      map[ql][1] +
+      esc(text != null ? String(text) : ql) +
       "</span>"
     );
   }
@@ -744,15 +843,16 @@
   function filteredQuestions(exam) {
     var q = ($("qFilter") ? $("qFilter").value : "").trim().toLowerCase();
     var st = $("qStatus") ? $("qStatus").value : "";
-    return exam.questions.filter(function (x) {
+    return (exam.questions || []).filter(function (x) {
       if (st && quality(x) !== st) return false;
       if (
         q &&
         (x.id + " " + x.text + " " + x.clo + " " + x.bloom)
           .toLowerCase()
           .indexOf(q) < 0
-      )
+      ) {
         return false;
+      }
       return true;
     });
   }
@@ -760,11 +860,15 @@
   function renderTable(exam) {
     var body = $("qRows");
     if (!body) return;
+    var allQs = exam.questions || [];
     var list = filteredQuestions(exam);
+    var viewDistLbl = esc(lbl("viewDistractors"));
 
     if (!list.length) {
       body.innerHTML =
-        '<tr><td colspan="8" class="p-6 text-center text-onv">No questions match your filters.</td></tr>';
+        '<tr><td colspan="8" class="p-6 text-center text-onv">' +
+        esc(msg("noQuestionsMatch")) +
+        "</td></tr>";
     } else {
       body.innerHTML = list
         .map(function (q) {
@@ -797,13 +901,13 @@
             esc(q.bloom) +
             '<div class="text-[11px] text-onv">' +
             esc(q.type || "") +
-            (q.typeSource === "guessed" ? " (guessed)" : "") +
+            (q.typeSource === "guessed" ? " " + esc(lbl("guessed")) : "") +
             "</div>" +
             "</td>" +
             '<td class="p-3">' +
             window.qa.round(q.difficulty, 2) +
             ' <span class="text-[11px] text-onv">' +
-            difficultyLabel(q.difficulty) +
+            esc(difficultyLabel(q.difficulty)) +
             "</span></td>" +
             '<td class="p-3 font-semibold ' +
             dClass +
@@ -818,19 +922,19 @@
             "</td>" +
             '<td class="p-3 text-end"><button data-q="' +
             esc(q.id) +
-            '" class="p-1.5 rounded-lg hover:bg-high" title="View distractors" aria-label="View distractors"><span class="material-symbols-outlined">fact_check</span></button></td></tr>'
+            '" class="p-1.5 rounded-lg hover:bg-high" title="' +
+            viewDistLbl +
+            '" aria-label="' +
+            viewDistLbl +
+            '"><span class="material-symbols-outlined">fact_check</span></button></td></tr>'
           );
         })
         .join("");
     }
     var foot = $("tfoot");
-    if (foot)
-      foot.textContent =
-        "Showing " +
-        list.length +
-        " of " +
-        exam.questions.length +
-        " questions";
+    if (foot) {
+      foot.textContent = lbl("showingQuestions", [list.length, allQs.length]);
+    }
   }
 
   function renderBloom(exam) {
@@ -842,10 +946,10 @@
     }, 0);
     if (!known) {
       el.innerHTML =
-        '<p class="text-sm text-onv">Add a "bloom" or "text" row to the CSV to see this chart.</p>';
+        '<p class="text-sm text-onv">' + esc(msg("noBloomData")) + "</p>";
       return;
     }
-    var total = exam.questions.length || 1;
+    var total = (exam.questions || []).length || 1;
     el.innerHTML = BLOOM.map(function (b) {
       var pct = Math.round((c[b] / total) * 100);
       return (
@@ -867,10 +971,11 @@
     var el = $("cloBars");
     if (!el) return;
     var m = cloMap(exam);
-    var total = exam.questions.length || 1;
+    var total = (exam.questions || []).length || 1;
     var keys = Object.keys(m).sort();
     if (!keys.length) {
-      el.innerHTML = '<p class="text-sm text-onv">No CLO data.</p>';
+      el.innerHTML =
+        '<p class="text-sm text-onv">' + esc(msg("noCloData")) + "</p>";
       return;
     }
     el.innerHTML = keys
@@ -888,9 +993,11 @@
           esc(k) +
           '</span><span class="text-onv">' +
           m[k].count +
-          " Q · avg. correct " +
-          perf +
-          "%</span></div>" +
+          " " +
+          esc(lbl("qUnit")) +
+          " · " +
+          esc(lbl("avgCorrect", [perf])) +
+          "</span></div>" +
           '<div class="h-2 rounded-full bg-high overflow-hidden"><div class="h-full rounded-full ' +
           bar +
           '" style="width:' +
@@ -906,15 +1013,16 @@
     var el = $("distractors");
     if (!el) return;
 
-    var q = exam.questions.filter(function (x) {
+    var qs = exam.questions || [];
+    var q = qs.filter(function (x) {
       return x.id === state.distQ;
     })[0];
     if (!q) {
       q =
-        exam.questions.filter(function (x) {
+        qs.filter(function (x) {
           return nonFunctional(x).length;
         })[0] ||
-        exam.questions.filter(function (x) {
+        qs.filter(function (x) {
           return x.distractors && x.distractors.length;
         })[0];
       state.distQ = q ? q.id : null;
@@ -932,15 +1040,19 @@
 
     el.innerHTML = q.distractors
       .map(function (d) {
-        var weak = !d.correct && d.pct < 5;
+        var weak = !d.correct && Number(d.pct) < CONFIG.distractorMinPct;
         var bar = d.correct ? "bg-emerald-500" : weak ? "bg-err" : "bg-sec";
         return (
           '<div><div class="flex justify-between text-xs font-semibold mb-1"><span class="text-pri">' +
           esc(d.label) +
           (d.correct
-            ? ' <span class="text-emerald-600">(correct)</span>'
+            ? ' <span class="text-emerald-600">' +
+              esc(lbl("correctTag")) +
+              "</span>"
             : "") +
-          (weak ? ' <span class="text-err">(unused)</span>' : "") +
+          (weak
+            ? ' <span class="text-err">' + esc(lbl("unusedTag")) + "</span>"
+            : "") +
           '</span><span class="text-onv">' +
           esc(d.pct) +
           "%</span></div>" +
@@ -962,7 +1074,7 @@
     if (!el) return flags;
     if (!flags.length) {
       el.innerHTML =
-        '<p class="text-sm text-onv">No quality flags. Nice work.</p>';
+        '<p class="text-sm text-onv">' + esc(msg("noFlags")) + "</p>";
       return flags;
     }
 
@@ -991,10 +1103,11 @@
   function renderReco(exam, flags) {
     var el = $("reco");
     if (!el) return;
-    var bad = exam.questions.filter(function (q) {
+    var qs = exam.questions || [];
+    var bad = qs.filter(function (q) {
       return quality(q) === "bad";
     });
-    var warn = exam.questions.filter(function (q) {
+    var warn = qs.filter(function (q) {
       return quality(q) === "warn";
     });
     var title, text;
@@ -1030,7 +1143,9 @@
         "All items fall within the recommended difficulty and discrimination ranges.";
     }
     el.innerHTML =
-      '<div class="flex justify-between text-[11px]"><span class="px-2 py-0.5 rounded-full bg-white/15 font-semibold">Recommendation</span>' +
+      '<div class="flex justify-between text-[11px]"><span class="px-2 py-0.5 rounded-full bg-white/15 font-semibold">' +
+      esc(lbl("recommendation")) +
+      "</span>" +
       '<span class="material-symbols-outlined">auto_awesome</span></div>' +
       '<div class="text-lg font-semibold">' +
       esc(title) +
@@ -1069,9 +1184,12 @@
         if (el) el.textContent = "";
       });
       var body = $("qRows");
-      if (body)
+      if (body) {
         body.innerHTML =
-          '<tr><td colspan="8" class="p-6 text-center text-onv">No exams found.</td></tr>';
+          '<tr><td colspan="8" class="p-6 text-center text-onv">' +
+          esc(msg("noExamsFound")) +
+          "</td></tr>";
+      }
       var foot = $("tfoot");
       if (foot) foot.textContent = "";
       return;
@@ -1101,24 +1219,25 @@
 
     if (state.demo) {
       setTimeout(function () {
-        notify("Analysis re-run (demo data).");
+        notify(msg("demoReanalyzed"));
         done();
       }, 500);
       return;
     }
-    request(CONFIG.base + "/" + encodeURIComponent(exam.id) + "/analyze", {
-      method: "POST",
-      timeout: 90000,
-    })
+    window.api
+      .request(CONFIG.base + "/" + encodeURIComponent(exam.id) + "/analyze", {
+        method: "POST",
+        timeout: CONFIG.reanalyzeTimeout,
+      })
       .then(function (res) {
         var updated = res.exam || res;
         var i = state.exams.indexOf(exam);
         if (i >= 0 && updated && updated.questions) state.exams[i] = updated;
         state.distQ = null;
-        notify("Analysis updated.");
+        notify(msg("analysisUpdated"));
       })
       .catch(function (err) {
-        notify((err && err.message) || "Could not re-run the analysis.");
+        notify((err && err.message) || msg("reanalyzeFailed"));
       })
       .then(done);
   }
@@ -1126,12 +1245,9 @@
   function deleteExam() {
     var exam = currentExam();
     if (!exam) return;
-    if (
-      !window.confirm(
-        'Delete "' + (exam.title || exam.id) + '"? This cannot be undone.',
-      )
-    )
+    if (!window.confirm(msg("confirmDelete", [exam.title || exam.id]))) {
       return;
+    }
 
     var btn = $("deleteExam");
     if (btn) btn.disabled = true;
@@ -1143,7 +1259,7 @@
       state.examId = state.exams.length ? state.exams[0].id : null;
       state.distQ = null;
       if (btn) btn.disabled = false;
-      notify("Exam deleted.");
+      notify(msg("examDeleted"));
       renderAll();
     };
 
@@ -1152,13 +1268,14 @@
       return;
     }
 
-    request(CONFIG.base + "/" + encodeURIComponent(exam.id), {
-      method: "DELETE",
-    })
+    window.api
+      .request(CONFIG.base + "/" + encodeURIComponent(exam.id), {
+        method: "DELETE",
+      })
       .then(finishDelete)
       .catch(function (err) {
         if (btn) btn.disabled = false;
-        notify((err && err.message) || "Could not delete the exam.");
+        notify((err && err.message) || msg("deleteFailed"));
       });
   }
 
@@ -1170,83 +1287,115 @@
     btn.id = "deleteExam";
     btn.type = "button";
     btn.className =
-      "inline-flex items-center gap-1 px-4 py-2 rounded-lg bg-errc text-err text-sm font-semibold hover:opacity-80";
-    btn.innerHTML =
-      '<span class="material-symbols-outlined">delete</span><span>Delete Exam</span>';
-    re.parentNode.appendChild(btn);
+      "px-3 py-2 rounded-lg bg-errc text-err text-sm font-semibold hover:opacity-90 disabled:opacity-50";
+    btn.textContent = lbl("delete");
+    re.parentNode.insertBefore(btn, re.nextSibling);
     return btn;
   }
 
-  function init() {
+  function exportCsv() {
+    var exam = currentExam();
+    if (!exam) return;
+    var qs = exam.questions || [];
+    var rows = [
+      [
+        "id",
+        "text",
+        "clo",
+        "bloom",
+        "difficulty",
+        "discrimination",
+        "avgTime",
+        "quality",
+      ],
+    ];
+    qs.forEach(function (q) {
+      rows.push([
+        q.id,
+        q.text,
+        q.clo || "",
+        q.bloom || "",
+        window.qa.round(q.difficulty, 2),
+        window.qa.round(q.discrimination, 2),
+        q.avgTime != null ? q.avgTime : "",
+        quality(q),
+      ]);
+    });
+    var csv = rows
+      .map(function (r) {
+        return r
+          .map(function (cell) {
+            return window.api.csvCell(cell);
+          })
+          .join(",");
+      })
+      .join("\n");
+
+    var blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+    var url = URL.createObjectURL(blob);
+    var a = document.createElement("a");
+    a.href = url;
+    a.download = (exam.id || "exam") + "-analysis.csv";
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(function () {
+      URL.revokeObjectURL(url);
+    }, 1000);
+  }
+
+  function initEvents() {
     var sel = $("examSelect");
-    if (sel)
+    if (sel) {
       sel.addEventListener("change", function () {
-        state.examId = sel.value;
+        state.examId = sel.value || null;
         state.distQ = null;
         renderAll();
       });
+    }
 
-    var f = $("qFilter");
-    if (f)
-      f.addEventListener("input", function () {
-        var e = currentExam();
-        if (e) renderTable(e);
-      });
-    var s = $("qStatus");
-    if (s)
-      s.addEventListener("change", function () {
-        var e = currentExam();
-        if (e) renderTable(e);
-      });
-
-    var body = $("qRows");
-    if (body)
-      body.addEventListener("click", function (e) {
-        var btn = e.target.closest("[data-q]");
-        if (!btn) return;
-        var exam = currentExam();
-        state.distQ = btn.getAttribute("data-q");
-        renderTable(exam);
-        renderDistractors(exam);
-        var panel = $("distractors");
-        if (panel && panel.scrollIntoView)
-          panel.scrollIntoView({ behavior: "smooth", block: "center" });
-      });
-
-    var exp = $("export");
-    if (exp)
-      exp.addEventListener("click", function () {
-        window.print();
-      });
     var re = $("reanalyze");
     if (re) re.addEventListener("click", reanalyze);
 
     var delBtn = ensureDeleteButton();
     if (delBtn) delBtn.addEventListener("click", deleteExam);
 
+    var exp = $("export");
+    if (exp) exp.addEventListener("click", exportCsv);
+
+    window.addEventListener("qa:prefs", function () {
+      loadLocales().then(renderAll);
+    });
+
+    ["qFilter", "qStatus"].forEach(function (id) {
+      var el = $(id);
+      if (el) {
+        var exam = currentExam();
+        el.addEventListener(id === "qFilter" ? "input" : "change", function () {
+          var cur = currentExam() || exam;
+          if (cur) renderTable(cur);
+        });
+      }
+    });
+
+    document.addEventListener("click", function (e) {
+      var qBtn = e.target.closest("[data-q]");
+      if (!qBtn) return;
+      state.distQ = qBtn.getAttribute("data-q");
+      var exam = currentExam();
+      if (exam) {
+        renderTable(exam);
+        renderDistractors(exam);
+      }
+    });
+  }
+
+  document.addEventListener("DOMContentLoaded", function () {
+    initEvents();
     load()
-      .then(function () {
-        if (state.exams.length) {
-          state.examId =
-            state.examId &&
-            state.exams.some(function (e) {
-              return e.id === state.examId;
-            })
-              ? state.examId
-              : state.exams[0].id;
-        }
-        renderAll();
-      })
+      .then(renderAll)
       .catch(function (err) {
         window.api.showLoadError(err);
       });
-  }
-
-  document.addEventListener("DOMContentLoaded", init);
-  if (window.qa && typeof window.qa.onResize === "function") {
-    window.qa.onResize(function () {
-      var e = currentExam();
-      if (e) renderScatter(e);
-    });
-  }
+  });
 })();

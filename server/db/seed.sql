@@ -22,7 +22,6 @@ DECLARE
     other     INT;
     r         RECORD;
 BEGIN
-    -- ---------- clean previous demo data ----------
     DELETE FROM resources WHERE course IN ('CS301', 'CS350', 'CS320', 'MATH240') AND professor_id IS NULL;
     DELETE FROM users WHERE email IN (
         'prof@smartqa.test', 'student@smartqa.test',
@@ -30,7 +29,6 @@ BEGIN
         'omar@smartqa.test', 'rana@smartqa.test', 'khaled@smartqa.test'
     );
 
-    -- ---------- users ----------
     INSERT INTO users (name, email, password_hash, role, department, last_login)
     VALUES ('Dr. Hala Mansour', 'prof@smartqa.test', pw, 'professor', 'Computer Science', NOW() - INTERVAL '1 day')
     RETURNING id INTO prof;
@@ -38,10 +36,6 @@ BEGIN
     INSERT INTO users (name, email, password_hash, role, department, university_id, last_login)
     VALUES ('Ahmad Khalil', 'student@smartqa.test', pw, 'student', 'Computer Science', '20231001', NOW() - INTERVAL '2 hours')
     RETURNING id INTO stu;
-
-    -- ======================================================================
-    -- PROFESSOR
-    -- ======================================================================
 
     INSERT INTO courses (professor_id, code, name, term, credits, room, schedule, students, quality, workload, clos) VALUES
     (prof, 'CS301', 'Database Systems', 'Fall 2026', 3, 'IT-204',
@@ -153,7 +147,6 @@ BEGIN
         {"code":"CLO6","text":"Design a database for a real scenario","slides":0,"assessed":false}]
     }'::jsonb);
 
-    -- Make the lecture date relative to today (only for the CS301 lecture set, not every lecture of the professor)
     UPDATE lectures
        SET data = jsonb_set(data, '{date}', to_jsonb(to_char(CURRENT_DATE - 14, 'YYYY-MM-DD')))
      WHERE professor_id = prof AND course_id = c1;
@@ -168,21 +161,20 @@ BEGIN
     (prof, 'Cover NoSQL databases', 'The syllabus lists NoSQL for Week 13 but only 4 slides cover it.', 'content', 'medium', 66, 'high', 'CS301', 'open', NULL, '{"cloCoverage":6}', 'seed:cover-nosql'),
     (prof, 'Rebalance Week 12 quiz', 'The Week 12 quiz overlaps with a project milestone in another course.', 'workload', 'low', 34, 'low', 'CS350', 'applied', NOW() - INTERVAL '3 days', '{"peakWorkload":-4}', 'seed:rebalance-w12-quiz');
 
-    INSERT INTO risk_students (professor_id, course_id, name, student_id, risk, grade, attendance, workload, trend, notified) VALUES
-    (prof, c1, 'Omar Nasser',    '20231037', 91, 48, 52, 31.5, -9, FALSE),
-    (prof, c1, 'Rana Qasem',     '20231074', 84, 55, 61, 28.0, -6, TRUE),
-    (prof, c2, 'Khaled Saleh',   '20231111', 78, 58, 64, 27.5, -5, FALSE),
-    (prof, c1, 'Yousef Barakat', '20231148', 72, 61, 66, 26.0, -4, FALSE),
-    (prof, c2, 'Tariq Zidan',    '20231185', 66, 64, 70, 24.5, -3, FALSE),
-    (prof, c1, 'Dana Odeh',      '20231222', 58, 67, 74, 22.0, -2, FALSE),
-    (prof, c2, 'Layth Hamdan',   '20231259', 49, 70, 78, 20.5,  0, FALSE),
-    (prof, c1, 'Maya Jaber',     '20231296', 44, 73, 80, 19.0,  1, FALSE),
-    (prof, c2, 'Zaid Rimawi',    '20231333', 36, 77, 84, 17.5,  2, FALSE),
-    (prof, c1, 'Hiba Ayyad',     '20231370', 28, 81, 88, 15.0,  3, FALSE),
-    (prof, c2, 'Fadi Masri',     '20231407', 21, 85, 92, 13.0,  4, FALSE),
-    (prof, c1, 'Salma Tawil',    '20231444', 14, 90, 96, 11.0,  5, FALSE);
+    INSERT INTO risk_students (professor_id, course_id, name, student_id, risk, grade, attendance, workload, trend) VALUES
+    (prof, c1, 'Omar Nasser',    '20231037', 91, 48, 52, 31.5, -9),
+    (prof, c1, 'Rana Qasem',     '20231074', 84, 55, 61, 28.0, -6),
+    (prof, c2, 'Khaled Saleh',   '20231111', 78, 58, 64, 27.5, -5),
+    (prof, c1, 'Yousef Barakat', '20231148', 72, 61, 66, 26.0, -4),
+    (prof, c2, 'Tariq Zidan',    '20231185', 66, 64, 70, 24.5, -3),
+    (prof, c1, 'Dana Odeh',      '20231222', 58, 67, 74, 22.0, -2),
+    (prof, c2, 'Layth Hamdan',   '20231259', 49, 70, 78, 20.5,  0),
+    (prof, c1, 'Maya Jaber',     '20231296', 44, 73, 80, 19.0,  1),
+    (prof, c2, 'Zaid Rimawi',    '20231333', 36, 77, 84, 17.5,  2),
+    (prof, c1, 'Hiba Ayyad',     '20231370', 28, 81, 88, 15.0,  3),
+    (prof, c2, 'Fadi Masri',     '20231407', 21, 85, 92, 13.0,  4),
+    (prof, c1, 'Salma Tawil',    '20231444', 14, 90, 96, 11.0,  5);
 
-    -- Give three demo risk students a real account, so "Notify" can email them.
     FOR r IN SELECT * FROM (VALUES
         ('Omar Nasser',  'omar@smartqa.test'),
         ('Rana Qasem',   'rana@smartqa.test'),
@@ -211,10 +203,6 @@ BEGIN
     INSERT INTO report_schedules (professor_id, title, type, course, course_id, format, frequency, next_run, sections, term) VALUES
     (prof, 'Weekly Student Risk — CS301', 'risk', 'CS301', c1, 'csv', 'weekly', NOW() + INTERVAL '3 days', '["At-risk students"]', 'Fall 2026'),
     (prof, 'End-of-term ABET Summary', 'abet', 'All courses', NULL, 'pdf', 'term', NOW() + INTERVAL '60 days', '["Course summary"]', 'Fall 2026');
-
-    -- ======================================================================
-    -- STUDENT (student@smartqa.test)
-    -- ======================================================================
 
     INSERT INTO enrollments (student_id, term, term_start, code, name, professor, credits, room, description, status, progress, hours_per_week, workload, schedule, components, clos, class_avg, trend, course_id)
     VALUES (stu, 'Fall 2026', ts, 'CS301', 'Database Systems', 'Dr. Hala Mansour', 3, 'IT-204',

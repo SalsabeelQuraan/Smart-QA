@@ -6,8 +6,14 @@
   var A = window.api;
   var esc = M.esc;
   var INPUT = M.INPUT;
+  var read = window.qaStore.read;
 
-  var state = { courses: [], course: "", posts: [], tab: "all" };
+  var CONFIG = {
+    langKey: "qa-lang",
+  };
+
+  var i18n = null;
+  var state = { courses: [], courseId: "", posts: [], tab: "all" };
   var bound = false;
 
   function $(id) {
@@ -15,6 +21,10 @@
   }
   function notify(m) {
     A.notify(m);
+  }
+  function t(key, params) {
+    if (!i18n || typeof i18n.t !== "function") return key;
+    return i18n.t(key, params);
   }
   function fdate(d) {
     var x = new Date(d);
@@ -41,13 +51,20 @@
     var s = String(u || "").trim();
     return /^https?:\/\//i.test(s) ? s : "";
   }
+  function getSelectedCourse() {
+    return (
+      state.courses.find(function (c) {
+        return String(c.id) === String(state.courseId);
+      }) || null
+    );
+  }
 
   function loadPosts() {
-    if (!state.course) {
+    if (!state.courseId) {
       state.posts = [];
       return render();
     }
-    return A.get("/api/student/community", { course: state.course })
+    return A.get("/api/student/community", { courseId: state.courseId })
       .then(function (d) {
         state.posts = d.posts || [];
         render();
@@ -58,45 +75,52 @@
   }
 
   function render() {
+    document.title = t("community.pageTitle");
+
     var meta = $("meta");
-    if (meta)
-      meta.textContent = state.course
-        ? state.course + " · " + state.posts.length + " posts"
-        : "Join a course to use the community.";
+    if (meta) {
+      var currentCourse = getSelectedCourse();
+      meta.textContent = currentCourse
+        ? t("community.metaCoursePosts", {
+            course: currentCourse.code,
+            count: state.posts.length,
+          })
+        : t("community.joinToUse");
+    }
 
     var tabs = $("tabs");
     if (tabs) {
       var defs = [
-        ["all", "All", state.posts.length],
+        ["all", t("community.tabAll"), state.posts.length],
         [
           "question",
-          "Questions",
+          t("community.tabQuestions"),
           state.posts.filter(function (p) {
             return p.kind === "question";
           }).length,
         ],
         [
           "share",
-          "Shared",
+          t("community.tabShared"),
           state.posts.filter(function (p) {
             return p.kind === "share";
           }).length,
         ],
       ];
       tabs.innerHTML = defs
-        .map(function (t) {
-          var active = state.tab === t[0];
+        .map(function (tabItem) {
+          var active = state.tab === tabItem[0];
           return (
             '<button type="button" data-tab="' +
-            t[0] +
+            tabItem[0] +
             '" aria-pressed="' +
             (active ? "true" : "false") +
             '" class="px-3 py-1.5 rounded-lg text-sm font-semibold ' +
             (active ? "bg-pri text-onpri" : "bg-low text-onv hover:bg-high") +
             '">' +
-            t[1] +
+            esc(tabItem[1]) +
             ' <span class="text-[11px] opacity-75">' +
-            t[2] +
+            tabItem[2] +
             "</span></button>"
           );
         })
@@ -110,7 +134,9 @@
       });
       postsEl.innerHTML = list.length
         ? list.map(card).join("")
-        : '<div class="p-8 text-center text-onv text-sm">Nothing here yet. Be the first to post!</div>';
+        : '<div class="p-8 text-center text-onv text-sm">' +
+          esc(t("community.emptyPosts")) +
+          "</div>";
     }
   }
 
@@ -118,7 +144,9 @@
     return (
       '<button type="button" data-del="' +
       esc(id) +
-      '" class="px-2 py-0.5 rounded-lg bg-errc text-err text-[11px] font-semibold">Delete</button>'
+      '" class="px-2 py-0.5 rounded-lg bg-errc text-err text-[11px] font-semibold">' +
+      esc(t("community.deleteBtn")) +
+      "</button>"
     );
   }
 
@@ -129,7 +157,7 @@
       .map(function (a) {
         return (
           '<div class="p-3 rounded-lg bg-card text-sm flex flex-col gap-1">' +
-          '<div class="flex items-center justify-between gap-2 text-[11px] text-onv"><span>' +
+          '<div class="flex items-center justify-between gap-2 text-[11px] text-onv"><span data-user>' +
           esc(a.author) +
           " · " +
           fdate(a.createdAt) +
@@ -151,10 +179,10 @@
       '<div class="text-[11px] font-semibold text-onv flex items-center gap-1"><span class="material-symbols-outlined" style="font-size:16px">' +
       (isQ ? "help" : "share") +
       "</span>" +
-      (isQ ? "Question" : "Shared") +
-      " · " +
+      esc(isQ ? t("community.kindQuestion") : t("community.kindShared")) +
+      " · <span data-user>" +
       esc(p.author) +
-      " · " +
+      "</span> · " +
       fdate(p.createdAt) +
       "</div>" +
       '<h3 class="font-semibold text-pri" data-user>' +
@@ -178,64 +206,72 @@
         ? (answers
             ? '<div class="flex flex-col gap-2 pt-1">' + answers + "</div>"
             : "") +
-          '<div class="flex gap-2 pt-1"><input data-answer maxlength="2000" placeholder="Write an answer..." class="' +
+          '<div class="flex gap-2 pt-1"><input data-answer maxlength="2000" placeholder="' +
+          esc(t("community.answerPlaceholder")) +
+          '" class="' +
           INPUT +
           '"/>' +
           '<button type="button" data-reply="' +
           esc(p.id) +
-          '" class="px-4 py-2 rounded-lg bg-pri text-onpri text-sm font-semibold hover:opacity-90 whitespace-nowrap">Reply</button></div>'
+          '" class="px-4 py-2 rounded-lg bg-pri text-onpri text-sm font-semibold hover:opacity-90 whitespace-nowrap">' +
+          esc(t("community.replyBtn")) +
+          "</button></div>"
         : "") +
       "</article>"
     );
   }
 
   function post(kind) {
-    if (!state.course) return notify("Join a course first.");
+    if (!state.courseId) return notify(t("community.joinFirst"));
     var share = kind === "share";
     var body =
       field(
-        share ? "Title" : "Your question",
+        share ? t("community.fieldTitle") : t("community.fieldQuestion"),
         '<input name="title" maxlength="150" class="' + INPUT + '"/>',
       ) +
       (share
         ? field(
-            "Link (optional)",
-            '<input name="url" placeholder="https://" class="' + INPUT + '"/>',
+            t("community.fieldLink"),
+            '<input name="url" placeholder="' +
+              esc(t("community.linkPlaceholder")) +
+              '" class="' +
+              INPUT +
+              '"/>',
           )
         : "") +
       field(
-        share ? "Note (optional if you add a link)" : "Details (optional)",
+        share ? t("community.fieldNote") : t("community.fieldDetails"),
         '<textarea name="body" rows="4" maxlength="2000" class="' +
           INPUT +
           '"></textarea>',
       );
     M.open(
-      share ? "Share a resource" : "Ask a question",
+      share ? t("community.modalShareTitle") : t("community.modalAskTitle"),
       body,
       function (m) {
         var title = val(m, "title").trim();
         var url = share ? val(m, "url").trim() : "";
         var note = val(m, "body").trim();
         if (!title) {
-          notify("Please enter a title.");
+          notify(t("community.errTitleReq"));
           return Promise.reject(new Error("validation"));
         }
         if (share && !url && !note) {
-          notify("Add a link or a note to share.");
+          notify(t("community.errShareEmpty"));
           return Promise.reject(new Error("validation"));
         }
         return A.post("/api/student/community", {
-          course: state.course,
+          courseId: state.courseId,
           kind: kind,
           title: title,
           url: url,
           body: note,
         }).then(function () {
-          notify("Posted.");
+          notify(t("community.postedToast"));
           return loadPosts();
         });
       },
-      { saveText: "Post" },
+      { saveText: t("community.modalPostSave") },
     );
   }
 
@@ -258,12 +294,12 @@
           )
             .then(function () {
               r.disabled = false;
-              notify("Answer posted.");
+              notify(t("community.answerPostedToast"));
               return loadPosts();
             })
             .catch(function (err) {
               r.disabled = false;
-              notify(err.message || "Could not post the answer.");
+              notify((err && err.message) || t("community.answerPostFailed"));
             });
           return;
         }
@@ -271,15 +307,17 @@
         if (d) {
           var id = d.getAttribute("data-del");
           M.open(
-            "Delete post",
-            '<p class="text-sm text-onv">This cannot be undone. Answers under a question are deleted with it.</p>',
+            t("community.deleteModalTitle"),
+            '<p class="text-sm text-onv">' +
+              esc(t("community.deleteModalBody")) +
+              "</p>",
             function () {
               return A.del("/api/student/community/" + id).then(function () {
-                notify("Deleted.");
+                notify(t("community.deletedToast"));
                 return loadPosts();
               });
             },
-            { saveText: "Delete", danger: true },
+            { saveText: t("community.deleteModalSave"), danger: true },
           );
         }
       });
@@ -313,10 +351,18 @@
     var sel = $("courseSelect");
     if (sel) {
       sel.addEventListener("change", function () {
-        state.course = sel.value;
+        state.courseId = sel.value;
         loadPosts();
       });
     }
+
+    window.addEventListener("qa:prefs", async function (e) {
+      var nextLang = e && e.detail && e.detail.lang;
+      if (nextLang && i18n && typeof i18n.setLang === "function") {
+        await i18n.setLang(nextLang);
+        render();
+      }
+    });
   }
 
   function loadCourses() {
@@ -332,16 +378,18 @@
             .map(function (c) {
               return (
                 '<option value="' +
-                esc(c.code) +
+                esc(String(c.id)) +
                 '" data-user>' +
                 esc(c.code + " — " + c.name) +
                 "</option>"
               );
             })
             .join("");
-          state.course = state.courses.length ? sel.value : "";
+          state.courseId = state.courses.length ? sel.value : "";
         } else {
-          state.course = state.courses.length ? state.courses[0].code : "";
+          state.courseId = state.courses.length
+            ? String(state.courses[0].id)
+            : "";
         }
         return loadPosts();
       })
@@ -350,7 +398,11 @@
       });
   }
 
-  function init() {
+  async function init() {
+    var savedLang = read(CONFIG.langKey) === "ar" ? "ar" : "en";
+    if (window.qaI18n && typeof window.qaI18n.init === "function") {
+      i18n = await window.qaI18n.init(savedLang);
+    }
     if (!bound) {
       bindEvents();
       bound = true;

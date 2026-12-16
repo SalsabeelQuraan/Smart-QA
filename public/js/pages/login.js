@@ -1,13 +1,13 @@
 /* Smart QA - public/js/pages/login.js
-   Login page (login.html): theme, language (EN/AR + RTL), password toggle, validation,
-   POST /api/auth/login, sync saved preferences, then redirect to role dashboard. */
+   Login page (login.html): theme, language (EN/AR + RTL) from unified locale JSON,
+   password toggle, validation, POST /api/auth/login, sync saved preferences,
+   then redirect to role dashboard. */
 (function () {
   "use strict";
 
   var CONFIG = {
     endpoint: "/api/auth/login",
     meEndpoint: "/api/auth/me",
-    tokenKey: "qa-token",
     userKey: "qa-user",
     themeKey: "qa-theme",
     langKey: "qa-lang",
@@ -17,82 +17,46 @@
     },
   };
 
-  var I18N = {
-    en: {
-      brandTitle: "Course quality you can measure.",
-      brandSub:
-        "Log in to audit workload, assessments and learning outcomes — or to plan your own semester.",
-      b1: "Workload heatmaps and early warnings",
-      b2: "CLO alignment and exam analysis",
-      b3: "Study planner, grades and achievements",
-      brandFoot: "Academic Governance Platform",
-      back: "Back to home",
-      title: "Welcome back",
-      sub: "Log in to continue to your dashboard.",
-      email: "Email",
-      emailPh: "name@university.edu",
-      password: "Password",
-      passwordPh: "Enter your password",
-      showPw: "Show password",
-      hidePw: "Hide password",
-      toggleTheme: "Toggle theme",
-      forgot: "Forgot password?",
-      remember: "Keep me signed in",
-      submit: "Log in",
-      noAccount: "Don't have an account?",
-      signup: "Create one",
-      msgEmailReq: "Please enter your email.",
-      msgEmailBad: "Please enter a valid email address.",
-      msgPwReq: "Please enter your password.",
-      msgInvalid: "Incorrect email or password.",
-      msgNetwork: "Could not reach the server. Please try again.",
-      msgSuccess: "Signed in successfully.",
-      msgVerifiedOk: "Email verified. You can log in now.",
-      msgVerifiedBad: "The verification link is invalid or has expired.",
-    },
-
-    ar: {
-      brandTitle: "جودة مقررات يمكن قياسها.",
-      brandSub:
-        "سجّل الدخول لتدقيق العبء الدراسي والتقييمات ومخرجات التعلّم — أو لتخطيط فصلك الدراسي.",
-      b1: "خرائط حرارية للعبء وإنذارات مبكرة",
-      b2: "مواءمة مخرجات التعلّم وتحليل الامتحانات",
-      b3: "مخطط الدراسة والدرجات والإنجازات",
-      brandFoot: "منصة الحوكمة الأكاديمية",
-      back: "العودة للرئيسية",
-      title: "مرحباً بعودتك",
-      sub: "سجّل الدخول للمتابعة إلى لوحة التحكم.",
-      email: "البريد الإلكتروني",
-      emailPh: "name@university.edu",
-      password: "كلمة المرور",
-      passwordPh: "أدخل كلمة المرور",
-      showPw: "إظهار كلمة المرور",
-      hidePw: "إخفاء كلمة المرور",
-      toggleTheme: "تبديل المظهر",
-      forgot: "نسيت كلمة المرور؟",
-      remember: "أبقِني مسجلاً للدخول",
-      submit: "تسجيل الدخول",
-      noAccount: "ليس لديك حساب؟",
-      signup: "أنشئ حساباً",
-      msgEmailReq: "يرجى إدخال البريد الإلكتروني.",
-      msgEmailBad: "يرجى إدخال بريد إلكتروني صحيح.",
-      msgPwReq: "يرجى إدخال كلمة المرور.",
-      msgInvalid: "البريد الإلكتروني أو كلمة المرور غير صحيحة.",
-      msgNetwork: "تعذّر الاتصال بالخادم. حاول مرة أخرى.",
-      msgSuccess: "تم تسجيل الدخول بنجاح.",
-      msgVerifiedOk: "تم تأكيد بريدك الإلكتروني. يمكنك تسجيل الدخول الآن.",
-      msgVerifiedBad: "رابط التأكيد غير صالح أو منتهي الصلاحية.",
-    },
+  var LOCALE_PATHS = {
+    en: "/i18n/en.json",
+    ar: "/i18n/ar.json",
   };
 
+  var locales = {
+    en: {},
+    ar: {},
+  };
+  var localesPromise = null;
   var EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
   var currentLang = "en";
+
+  function loadLocales() {
+    if (localesPromise) return localesPromise;
+    localesPromise = Promise.all(
+      ["en", "ar"].map(function (code) {
+        return fetch(LOCALE_PATHS[code], { cache: "no-store" })
+          .then(function (res) {
+            return res.ok ? res.json() : {};
+          })
+          .then(function (data) {
+            locales[code] = (data && data.login) || {};
+          })
+          .catch(function () {});
+      }),
+    );
+    return localesPromise;
+  }
 
   function $(id) {
     return document.getElementById(id);
   }
+
   function t(key) {
-    return (I18N[currentLang] && I18N[currentLang][key]) || I18N.en[key] || key;
+    var cur = locales[currentLang] || {};
+    var en = locales.en || {};
+    if (Object.prototype.hasOwnProperty.call(cur, key)) return cur[key];
+    if (Object.prototype.hasOwnProperty.call(en, key)) return en[key];
+    return key;
   }
 
   var read = window.qaStore.read;
@@ -160,30 +124,39 @@
   }
 
   function applyLang(lang) {
-    currentLang = I18N[lang] ? lang : "en";
+    currentLang = lang === "ar" ? "ar" : "en";
+    var dict = locales[currentLang] || {};
     document.documentElement.lang = currentLang;
     document.documentElement.dir = currentLang === "ar" ? "rtl" : "ltr";
 
     var nodes = document.querySelectorAll("[data-i18n]");
     for (var i = 0; i < nodes.length; i++) {
       var key = nodes[i].getAttribute("data-i18n");
-      if (I18N[currentLang][key] !== undefined)
-        nodes[i].textContent = I18N[currentLang][key];
+      if (dict[key] !== undefined) nodes[i].textContent = dict[key];
     }
 
     var langTxt = $("langTxt");
-    if (langTxt)
+    if (langTxt) {
       langTxt.textContent =
-        currentLang === "ar" ? "English / LTR" : "العربية / RTL";
+        dict.toLang ||
+        (currentLang === "ar" ? "English / LTR" : "العربية / RTL");
+    }
 
     document.title =
-      currentLang === "ar" ? "Smart QA — تسجيل الدخول" : "Smart QA — Log in";
+      dict.pageTitle ||
+      (currentLang === "ar" ? "Smart QA — تسجيل الدخول" : "Smart QA — Log in");
 
     syncFieldLabels();
   }
 
   function initLang() {
-    applyLang(read(CONFIG.langKey) === "ar" ? "ar" : "en");
+    currentLang = read(CONFIG.langKey) === "ar" ? "ar" : "en";
+    applyLang(currentLang);
+
+    loadLocales().then(function () {
+      applyLang(currentLang);
+    });
+
     var btn = $("lang");
     if (!btn) return;
     btn.addEventListener("click", function () {
@@ -261,8 +234,6 @@
     var area = remember ? localStorage : sessionStorage;
     var other = remember ? sessionStorage : localStorage;
     remove(CONFIG.userKey, other);
-    remove(CONFIG.tokenKey, other);
-    if (data && data.token) write(CONFIG.tokenKey, data.token, area);
     if (data && data.user)
       write(CONFIG.userKey, JSON.stringify(data.user), area);
   }
@@ -367,7 +338,6 @@
 
   function clearSession() {
     [localStorage, sessionStorage].forEach(function (area) {
-      remove(CONFIG.tokenKey, area);
       remove(CONFIG.userKey, area);
     });
   }

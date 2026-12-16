@@ -23,18 +23,29 @@
 (function () {
   "use strict";
 
+  var LANG_KEY = "qa-lang";
+  var LOCALE_PATHS = {
+    en: "/i18n/en.json",
+    ar: "/i18n/ar.json",
+  };
+
   var CONFIG = {
     base: "/api/professor/reports",
     pollMs: 3000,
     pollMax: 20,
+    pageLimit: 50,
+    demoGenDelayMs: 1800,
+    demoRetryDelayMs: 1500,
+    readiness: { goodMin: 80, warnMin: 60 },
   };
 
   var TYPES = {
     course: {
-      label: "Course Quality",
+      fallbackLabel: "Course Quality",
       icon: "verified",
-      desc: "Workload, assessment quality and performance for one course.",
-      sections: [
+      fallbackDesc:
+        "Workload, assessment quality and performance for one course.",
+      fallbackSections: [
         "Executive summary",
         "Workload analysis",
         "Assessment quality",
@@ -43,10 +54,11 @@
       ],
     },
     clo: {
-      label: "CLO Alignment",
+      fallbackLabel: "CLO Alignment",
       icon: "checklist_rtl",
-      desc: "Which outcomes are taught and assessed, and where the gaps are.",
-      sections: [
+      fallbackDesc:
+        "Which outcomes are taught and assessed, and where the gaps are.",
+      fallbackSections: [
         "Learning outcomes",
         "Coverage gaps",
         "Assessment alignment",
@@ -54,10 +66,10 @@
       ],
     },
     exam: {
-      label: "Exam Analysis",
+      fallbackLabel: "Exam Analysis",
       icon: "assignment_turned_in",
-      desc: "Item difficulty, discrimination and distractor analysis.",
-      sections: [
+      fallbackDesc: "Item difficulty, discrimination and distractor analysis.",
+      fallbackSections: [
         "Score distribution",
         "Item analysis",
         "Bloom balance",
@@ -66,16 +78,22 @@
       ],
     },
     risk: {
-      label: "Student Risk",
+      fallbackLabel: "Student Risk",
       icon: "warning",
-      desc: "At-risk students, risk factors and interventions.",
-      sections: ["At-risk students", "Risk factors", "Interventions", "Trends"],
+      fallbackDesc: "At-risk students, risk factors and interventions.",
+      fallbackSections: [
+        "At-risk students",
+        "Risk factors",
+        "Interventions",
+        "Trends",
+      ],
     },
     abet: {
-      label: "ABET Summary",
+      fallbackLabel: "ABET Summary",
       icon: "school",
-      desc: "Accreditation-ready summary with evidence and improvement actions.",
-      sections: [
+      fallbackDesc:
+        "Accreditation-ready summary with evidence and improvement actions.",
+      fallbackSections: [
         "Student outcomes mapping",
         "Learning outcomes",
         "Continuous improvement",
@@ -85,15 +103,32 @@
   };
 
   var FORMATS = {
-    pdf: { label: "PDF", icon: "picture_as_pdf" },
-    xlsx: { label: "Excel", icon: "table_view" },
-    csv: { label: "CSV", icon: "csv" },
+    pdf: { fallbackLabel: "PDF", icon: "picture_as_pdf" },
+    xlsx: { fallbackLabel: "Excel", icon: "table_view" },
+    csv: { fallbackLabel: "CSV", icon: "csv" },
   };
-  var FREQUENCIES = {
-    weekly: "Every week",
-    monthly: "Every month",
-    term: "End of term",
+
+  var FREQUENCY_KEYS = ["weekly", "monthly", "term"];
+
+  var locales = {
+    en: {
+      types: {},
+      formats: {},
+      frequencies: {},
+      statuses: {},
+      messages: {},
+      labels: {},
+    },
+    ar: {
+      types: {},
+      formats: {},
+      frequencies: {},
+      statuses: {},
+      messages: {},
+      labels: {},
+    },
   };
+  var localesPromise = null;
 
   var state = {
     reports: [],
@@ -115,26 +150,113 @@
   var notify = window.qa.notify;
   var kpi = window.qa.kpi;
 
-  function request(url, opts) {
-    opts = opts || {};
-    return window.api.request(url, {
-      method: opts.method,
-      body: opts.body,
-      headers: opts.headers,
+  function currentLang() {
+    var attr = document.documentElement.getAttribute("lang");
+    if (attr === "ar" || attr === "en") return attr;
+    try {
+      return localStorage.getItem(LANG_KEY) === "ar" ? "ar" : "en";
+    } catch (e) {
+      return "en";
+    }
+  }
+
+  function loadLocales() {
+    if (localesPromise) return localesPromise;
+    localesPromise = Promise.all(
+      ["en", "ar"].map(function (code) {
+        return fetch(LOCALE_PATHS[code], { cache: "no-store" })
+          .then(function (res) {
+            return res.ok ? res.json() : {};
+          })
+          .then(function (data) {
+            var d = (data && data.reports) || {};
+            locales[code] = {
+              types: d.types || {},
+              formats: d.formats || {},
+              frequencies: d.frequencies || {},
+              statuses: d.statuses || {},
+              messages: d.messages || {},
+              labels: d.labels || {},
+            };
+          })
+          .catch(function () {});
+      }),
+    );
+    return localesPromise;
+  }
+
+  function lookupSection(section, key) {
+    var lang = currentLang();
+    var secCur = (locales[lang] && locales[lang][section]) || {};
+    var secEn = (locales.en && locales.en[section]) || {};
+    if (Object.prototype.hasOwnProperty.call(secCur, key)) return secCur[key];
+    if (Object.prototype.hasOwnProperty.call(secEn, key)) return secEn[key];
+    return null;
+  }
+
+  function formatTemplate(str, args) {
+    if (!args || !args.length) return str;
+    return str.replace(/\{(\d+)\}/g, function (_, idx) {
+      var val = args[Number(idx)];
+      return val != null ? String(val) : "";
     });
   }
+
+  function msg(key, args) {
+    var raw = lookupSection("messages", key);
+    return formatTemplate(raw != null ? String(raw) : key, args);
+  }
+
+  function lbl(key, args) {
+    var raw = lookupSection("labels", key);
+    return formatTemplate(raw != null ? String(raw) : key, args);
+  }
+
+  function typeInfo(typeKey) {
+    var meta = TYPES[typeKey] || {
+      fallbackLabel: typeKey,
+      icon: "description",
+      fallbackDesc: "",
+      fallbackSections: [],
+    };
+    var entry = lookupSection("types", typeKey);
+    var obj = entry && typeof entry === "object" ? entry : {};
+    return {
+      label: obj.label != null ? String(obj.label) : meta.fallbackLabel,
+      desc: obj.desc != null ? String(obj.desc) : meta.fallbackDesc,
+      sections: Array.isArray(obj.sections)
+        ? obj.sections.map(String)
+        : meta.fallbackSections,
+      icon: meta.icon,
+    };
+  }
+
+  function formatLabel(fmtKey) {
+    var val = lookupSection("formats", fmtKey);
+    if (val != null) return String(val);
+    return (
+      (FORMATS[fmtKey] && FORMATS[fmtKey].fallbackLabel) || String(fmtKey || "")
+    );
+  }
+
+  function frequencyLabel(freqKey) {
+    var val = lookupSection("frequencies", freqKey);
+    return val != null ? String(val) : String(freqKey || "");
+  }
+
   function formatDate(d) {
     if (!d) return "—";
     var date = new Date(d);
     if (isNaN(date.getTime())) return esc(d);
-    return date.toLocaleDateString(
-      document.documentElement.lang === "ar" ? "ar" : "en-GB",
-      { day: "2-digit", month: "short", year: "numeric" },
-    );
+    return date.toLocaleDateString(currentLang() === "ar" ? "ar" : "en-GB", {
+      day: "2-digit",
+      month: "short",
+      year: "numeric",
+    });
   }
 
   function courseName(id) {
-    if (id === "all" || id == null || id === "") return "All courses";
+    if (id === "all" || id == null || id === "") return lbl("allCourses");
     var c = state.courses.filter(function (x) {
       return String(x.id) === String(id);
     })[0];
@@ -246,8 +368,9 @@
   }
 
   function load() {
-    return request(CONFIG.base)
-      .then(function (d) {
+    return Promise.all([loadLocales(), window.api.request(CONFIG.base)])
+      .then(function (results) {
+        var d = results[1] || {};
         adopt(d);
         state.demo = false;
       })
@@ -256,7 +379,7 @@
         if (!(window.api && window.api.demoEnabled())) throw err;
         adopt(sampleData());
         state.demo = true;
-        notify("Demo mode: server not reachable.");
+        notify(msg("demoMode"));
       });
   }
 
@@ -277,18 +400,22 @@
     var tries = 0;
     state.polls[id] = setInterval(function () {
       tries++;
-      request(CONFIG.base + "/" + encodeURIComponent(id))
+      window.api
+        .request(CONFIG.base + "/" + encodeURIComponent(id))
         .then(function (res) {
           var updated = res.report || res;
           var r = findReport(id);
-          if (r && updated)
+          if (r && updated) {
             Object.keys(updated).forEach(function (k) {
               r[k] = updated[k];
             });
+          }
           if (!r || r.status !== "generating" || tries >= CONFIG.pollMax) {
             clearInterval(state.polls[id]);
             delete state.polls[id];
-            if (r && r.status === "ready") notify("Report ready: " + r.title);
+            if (r && r.status === "ready") {
+              notify(msg("reportReadyTitle", [r.title]));
+            }
           }
           renderAll();
         })
@@ -305,13 +432,11 @@
     var ready = state.reports.filter(function (r) {
       return r.status === "ready";
     }).length;
-    meta.textContent =
-      state.total +
-      " reports · " +
-      ready +
-      " ready · " +
-      state.scheduled.length +
-      " scheduled";
+    meta.textContent = lbl("metaSummary", [
+      state.total,
+      ready,
+      state.scheduled.length,
+    ]);
   }
 
   function renderKpis() {
@@ -344,31 +469,31 @@
     el.innerHTML =
       kpi(
         "description",
-        "Reports",
+        lbl("reportsKpi"),
         state.total,
-        ready.length + " ready to download",
+        lbl("readyToDownload", [ready.length]),
         "",
       ) +
       kpi(
         "progress_activity",
-        "In progress",
+        lbl("inProgressKpi"),
         gen,
-        failed ? failed + " failed" : "No failures",
+        failed ? lbl("failedCount", [failed]) : lbl("noFailures"),
         failed ? "bad" : "",
       ) +
       kpi(
         "event_repeat",
-        "Scheduled",
+        lbl("scheduledKpi"),
         state.scheduled.length,
-        last ? "Last report " + formatDate(last) : "No reports yet",
+        last ? lbl("lastReportDate", [formatDate(last)]) : lbl("noReportsYet"),
         "",
       ) +
       kpi(
         "verified",
-        "Accreditation readiness",
+        lbl("accreditationReadiness"),
         avgReady + "%",
-        "Average across criteria",
-        avgReady < 60 ? "warn" : "",
+        lbl("avgAcrossCriteria"),
+        avgReady < CONFIG.readiness.warnMin ? "warn" : "",
       );
   }
 
@@ -377,7 +502,7 @@
     if (!el) return;
     el.innerHTML = Object.keys(TYPES)
       .map(function (k) {
-        var t = TYPES[k];
+        var t = typeInfo(k);
         return (
           '<button data-template="' +
           k +
@@ -397,17 +522,18 @@
   }
 
   function statusBadge(s) {
-    var map = {
-      ready: ["bg-emerald-100 text-emerald-900", "Ready"],
-      generating: ["bg-amber-100 text-amber-900", "Generating…"],
-      failed: ["bg-errc text-err", "Failed"],
+    var styleMap = {
+      ready: "bg-high text-pri",
+      generating: "bg-high text-onv",
+      failed: "bg-errc text-err",
     };
-    var m = map[s] || ["bg-high text-onv", esc(s)];
+    var cls = styleMap[s] || "bg-high text-onv";
+    var stText = lookupSection("statuses", s);
     return (
       '<span class="px-2 py-0.5 rounded-md text-[11px] font-semibold ' +
-      m[0] +
+      cls +
       '">' +
-      m[1] +
+      esc(stText != null ? String(stText) : s) +
       "</span>"
     );
   }
@@ -425,8 +551,9 @@
           (r.title + " " + (r.course || "") + " " + (r.term || ""))
             .toLowerCase()
             .indexOf(q) < 0
-        )
+        ) {
           return false;
+        }
         return true;
       })
       .sort(function (a, b) {
@@ -441,30 +568,48 @@
 
     if (!list.length) {
       body.innerHTML =
-        '<tr><td colspan="7" class="p-6 text-center text-onv">No reports found.</td></tr>';
+        '<tr><td colspan="7" class="p-6 text-center text-onv">' +
+        esc(msg("noReportsFound")) +
+        "</td></tr>";
     } else {
+      var dlLbl = esc(lbl("download"));
+      var rtLbl = esc(lbl("retry"));
+      var delLbl = esc(lbl("delete"));
       body.innerHTML = list
         .map(function (r) {
-          var t = TYPES[r.type] || { label: r.type, icon: "description" };
-          var f = FORMATS[r.format] || {
-            label: String(r.format || "").toUpperCase(),
-            icon: "description",
-          };
+          var t = typeInfo(r.type);
+          var fIcon =
+            (FORMATS[r.format] && FORMATS[r.format].icon) || "description";
+          var fLbl = formatLabel(r.format);
           var actions = "";
-          if (r.status === "ready")
+          if (r.status === "ready") {
             actions +=
               '<button data-dl="' +
               esc(r.id) +
-              '" class="p-1.5 rounded-lg hover:bg-high" title="Download" aria-label="Download"><span class="material-symbols-outlined">download</span></button>';
-          if (r.status === "failed")
+              '" class="p-1.5 rounded-lg hover:bg-high" title="' +
+              dlLbl +
+              '" aria-label="' +
+              dlLbl +
+              '"><span class="material-symbols-outlined">download</span></button>';
+          }
+          if (r.status === "failed") {
             actions +=
               '<button data-retry="' +
               esc(r.id) +
-              '" class="p-1.5 rounded-lg hover:bg-high" title="Retry" aria-label="Retry"><span class="material-symbols-outlined">refresh</span></button>';
+              '" class="p-1.5 rounded-lg hover:bg-high" title="' +
+              rtLbl +
+              '" aria-label="' +
+              rtLbl +
+              '"><span class="material-symbols-outlined">refresh</span></button>';
+          }
           actions +=
             '<button data-del="' +
             esc(r.id) +
-            '" class="p-1.5 rounded-lg hover:bg-high text-err" title="Delete" aria-label="Delete"><span class="material-symbols-outlined">delete</span></button>';
+            '" class="p-1.5 rounded-lg hover:bg-high text-err" title="' +
+            delLbl +
+            '" aria-label="' +
+            delLbl +
+            '"><span class="material-symbols-outlined">delete</span></button>';
 
           return (
             '<tr class="hover:bg-low">' +
@@ -483,9 +628,9 @@
             formatDate(r.generatedAt) +
             "</td>" +
             '<td class="p-3"><span class="inline-flex items-center gap-1"><span class="material-symbols-outlined text-onv" style="font-size:18px">' +
-            f.icon +
+            fIcon +
             "</span>" +
-            esc(f.label) +
+            esc(fLbl) +
             "</span></td>" +
             '<td class="p-3">' +
             statusBadge(r.status) +
@@ -498,37 +643,45 @@
         .join("");
     }
     var foot = $("tfoot");
-    if (foot)
-      foot.textContent =
-        "Showing " + list.length + " of " + state.total + " reports";
+    if (foot) {
+      foot.textContent = lbl("showingReports", [list.length, state.total]);
+    }
     renderMore();
   }
 
   function renderMore() {
     var foot = $("tfoot");
-    if (!foot || state.reports.length >= state.total) return;
+    if (!foot) return;
     var oldBtn = foot.querySelector("[data-load-more]");
     if (oldBtn) oldBtn.remove();
+    if (state.reports.length >= state.total) return;
 
     var btn = document.createElement("button");
     btn.type = "button";
     btn.setAttribute("data-load-more", "1");
     btn.className =
       "ms-3 px-3 py-1 rounded-lg bg-high text-pri text-xs font-semibold hover:opacity-80";
-    btn.textContent = "Load more";
+    btn.textContent = lbl("loadMore");
     btn.addEventListener("click", loadMore);
     foot.appendChild(btn);
   }
 
   function loadMore() {
-    request(CONFIG.base + "?limit=50&offset=" + state.reports.length)
+    window.api
+      .request(
+        CONFIG.base +
+          "?limit=" +
+          CONFIG.pageLimit +
+          "&offset=" +
+          state.reports.length,
+      )
       .then(function (d) {
         state.reports = state.reports.concat(d.reports || []);
         state.total = d.total != null ? d.total : state.reports.length;
         renderAll();
       })
       .catch(function () {
-        notify("Could not load more reports.");
+        notify(msg("loadMoreFailed"));
       });
   }
 
@@ -537,7 +690,9 @@
     if (course) {
       var prevCourse = course.value;
       course.innerHTML =
-        '<option value="all">All courses</option>' +
+        '<option value="all">' +
+        esc(lbl("allCourses")) +
+        "</option>" +
         state.courses
           .map(function (c) {
             return (
@@ -555,7 +710,9 @@
     if (term) {
       var prevTerm = term.value;
       term.innerHTML =
-        '<option value="">All terms</option>' +
+        '<option value="">' +
+        esc(lbl("allTerms")) +
+        "</option>" +
         state.terms
           .map(function (t) {
             return '<option value="' + esc(t) + '">' + esc(t) + "</option>";
@@ -571,9 +728,11 @@
     var el = $("repSections");
     if (!el) return;
     var type = $("repType") ? $("repType").value : "course";
-    var list = (TYPES[type] || TYPES.course).sections;
+    var list = typeInfo(type).sections;
     el.innerHTML =
-      '<div class="text-xs font-semibold text-onv">Include sections</div>' +
+      '<div class="text-xs font-semibold text-onv">' +
+      esc(lbl("includeSections")) +
+      "</div>" +
       list
         .map(function (s) {
           return (
@@ -594,13 +753,16 @@
     var el = $("scheduled");
     if (!el) return;
     if (!state.scheduled.length) {
-      el.innerHTML = '<p class="text-sm text-onv">No scheduled reports.</p>';
+      el.innerHTML =
+        '<p class="text-sm text-onv">' +
+        esc(msg("noScheduledReports")) +
+        "</p>";
       return;
     }
 
+    var rmLbl = esc(lbl("removeSchedule"));
     el.innerHTML = state.scheduled
       .map(function (s) {
-        var f = FORMATS[s.format] || { label: s.format };
         return (
           '<div class="flex items-center gap-2 p-3 rounded-lg bg-low text-sm">' +
           '<span class="material-symbols-outlined text-sec">event_repeat</span>' +
@@ -608,15 +770,19 @@
           esc(s.title) +
           "</div>" +
           '<div class="text-[11px] text-onv">' +
-          esc(FREQUENCIES[s.frequency] || s.frequency) +
+          esc(frequencyLabel(s.frequency)) +
           " · " +
-          esc(f.label) +
-          " · next " +
-          formatDate(s.nextRun) +
+          esc(formatLabel(s.format)) +
+          " · " +
+          esc(lbl("nextRunPrefix", [formatDate(s.nextRun)])) +
           "</div></div>" +
           '<button data-unsched="' +
           esc(s.id) +
-          '" class="p-1.5 rounded-lg hover:bg-high text-err" title="Remove schedule" aria-label="Remove schedule"><span class="material-symbols-outlined">close</span></button></div>'
+          '" class="p-1.5 rounded-lg hover:bg-high text-err" title="' +
+          rmLbl +
+          '" aria-label="' +
+          rmLbl +
+          '"><span class="material-symbols-outlined">close</span></button></div>'
         );
       })
       .join("");
@@ -627,16 +793,16 @@
     if (!el) return;
     if (!state.readiness.length) {
       el.innerHTML =
-        '<p class="text-sm text-onv">No accreditation data yet.</p>';
+        '<p class="text-sm text-onv">' + esc(msg("noReadinessData")) + "</p>";
       return;
     }
     el.innerHTML = state.readiness
       .map(function (x) {
         var bar =
-          x.pct >= 80
-            ? "bg-emerald-500"
-            : x.pct >= 60
-              ? "bg-amber-400"
+          x.pct >= CONFIG.readiness.goodMin
+            ? "bg-sec"
+            : x.pct >= CONFIG.readiness.warnMin
+              ? "bg-acc"
               : "bg-err";
         return (
           '<div><div class="flex justify-between text-xs font-semibold mb-1"><span class="text-pri">' +
@@ -682,19 +848,19 @@
   }
 
   function titleFor(cfg) {
-    var t = TYPES[cfg.type] || { label: cfg.type };
+    var t = typeInfo(cfg.type);
     var base =
       t.label +
       (cfg.courseId && cfg.courseId !== "all"
         ? " — " + courseName(cfg.courseId)
-        : " — All courses");
+        : " — " + lbl("allCourses"));
     return cfg.term ? base + " (" + cfg.term + ")" : base;
   }
 
   function generate() {
     var cfg = builderConfig();
     if (!cfg.sections.length) {
-      notify("Select at least one section.");
+      notify(msg("selectOneSection"));
       return;
     }
 
@@ -716,30 +882,33 @@
       state.reports.unshift(rep);
       state.total++;
       renderAll();
-      notify("Generating report…");
+      notify(msg("generatingReport"));
       setTimeout(function () {
         rep.status = "ready";
         renderAll();
-        notify("Report ready: " + rep.title);
-      }, 1800);
+        notify(msg("reportReadyTitle", [rep.title]));
+      }, CONFIG.demoGenDelayMs);
       if (btn) btn.disabled = false;
       return;
     }
 
-    request(CONFIG.base, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(cfg),
-    })
+    window.api
+      .request(CONFIG.base, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(cfg),
+      })
       .then(function (res) {
         var rep = res.report || res;
         state.reports.unshift(rep);
         state.total++;
         if (rep.status === "generating") poll(rep.id);
-        notify(rep.status === "ready" ? "Report ready." : "Generating report…");
+        notify(
+          rep.status === "ready" ? msg("reportReady") : msg("generatingReport"),
+        );
       })
       .catch(function (err) {
-        notify((err && err.message) || "Could not generate the report.");
+        notify((err && err.message) || msg("generateFailed"));
       })
       .then(function () {
         if (btn) btn.disabled = false;
@@ -773,17 +942,15 @@
         "",
         "Section",
       ].concat(
-        (r.sections || (TYPES[r.type] || { sections: [] }).sections).map(
-          function (s) {
-            return JSON.stringify(s);
-          },
-        ),
+        (r.sections || typeInfo(r.type).sections).map(function (s) {
+          return JSON.stringify(s);
+        }),
       );
       saveBlob(
         new Blob([lines.join("\n")], { type: "text/csv;charset=utf-8" }),
         r.title.replace(/[^\p{L}\p{N}\-]+/gu, "_") + ".csv",
       );
-      notify("Demo file downloaded (CSV).");
+      notify(msg("demoCsvDownloaded"));
       return;
     }
 
@@ -800,7 +967,7 @@
           );
           return;
         }
-        notify("Could not download the report.");
+        notify(msg("downloadFailed"));
       });
   }
 
@@ -814,13 +981,14 @@
         r.status = "ready";
         r.generatedAt = new Date().toISOString();
         renderAll();
-        notify("Report ready: " + r.title);
-      }, 1500);
+        notify(msg("reportReadyTitle", [r.title]));
+      }, CONFIG.demoRetryDelayMs);
       return;
     }
-    request(CONFIG.base + "/" + encodeURIComponent(id) + "/retry", {
-      method: "POST",
-    })
+    window.api
+      .request(CONFIG.base + "/" + encodeURIComponent(id) + "/retry", {
+        method: "POST",
+      })
       .then(function (res) {
         var u = res.report || res;
         Object.keys(u).forEach(function (k) {
@@ -829,27 +997,30 @@
         if (r.status === "generating") poll(r.id);
       })
       .catch(function () {
-        notify("Retry failed.");
+        notify(msg("retryFailed"));
       })
       .then(renderAll);
   }
 
   function remove(id) {
     var r = findReport(id);
-    if (!r || !window.confirm('Delete "' + r.title + '"?')) return;
+    if (!r || !window.confirm(msg("confirmDelete", [r.title]))) return;
     var done = function () {
       state.reports = state.reports.filter(function (x) {
         return String(x.id) !== String(id);
       });
       state.total = Math.max(0, state.total - 1);
       renderAll();
-      notify("Report deleted.");
+      notify(msg("reportDeleted"));
     };
     if (state.demo) return done();
-    request(CONFIG.base + "/" + encodeURIComponent(id), { method: "DELETE" })
+    window.api
+      .request(CONFIG.base + "/" + encodeURIComponent(id), {
+        method: "DELETE",
+      })
       .then(done)
       .catch(function () {
-        notify("Could not delete the report.");
+        notify(msg("deleteFailed"));
       });
   }
 
@@ -859,15 +1030,16 @@
         return String(x.id) !== String(id);
       });
       renderAll();
-      notify("Schedule removed.");
+      notify(msg("scheduleRemoved"));
     };
     if (state.demo) return done();
-    request(CONFIG.base + "/schedules/" + encodeURIComponent(id), {
-      method: "DELETE",
-    })
+    window.api
+      .request(CONFIG.base + "/schedules/" + encodeURIComponent(id), {
+        method: "DELETE",
+      })
       .then(done)
       .catch(function () {
-        notify("Could not remove the schedule.");
+        notify(msg("removeScheduleFailed"));
       });
   }
 
@@ -882,7 +1054,7 @@
   function openScheduleModal() {
     var cfg = builderConfig();
     if (!cfg.sections.length) {
-      notify("Select at least one section in the builder first.");
+      notify(msg("selectSectionForSchedule"));
       return;
     }
 
@@ -893,24 +1065,30 @@
     wrap.setAttribute("aria-modal", "true");
     wrap.innerHTML =
       '<div class="bg-card rounded-xl w-full max-w-md p-6 flex flex-col gap-3 shadow-xl">' +
-      '<div class="flex justify-between items-center"><h3 class="text-lg font-semibold text-pri">Schedule report</h3>' +
-      '<button data-x class="p-1 rounded-lg hover:bg-high" aria-label="Close"><span class="material-symbols-outlined">close</span></button></div>' +
+      '<div class="flex justify-between items-center"><h3 class="text-lg font-semibold text-pri">' +
+      esc(lbl("scheduleReportTitle")) +
+      "</h3>" +
+      '<button data-x class="p-1 rounded-lg hover:bg-high" aria-label="' +
+      esc(lbl("close")) +
+      '"><span class="material-symbols-outlined">close</span></button></div>' +
       '<p class="text-sm text-onv">' +
       esc(titleFor(cfg)) +
       " · " +
-      esc((FORMATS[cfg.format] || {}).label || cfg.format) +
+      esc(formatLabel(cfg.format)) +
       "</p>" +
       '<select data-freq class="bg-low rounded-lg px-3 py-2 text-sm font-semibold focus:outline-none">' +
-      Object.keys(FREQUENCIES)
-        .map(function (k) {
-          return (
-            '<option value="' + k + '">' + esc(FREQUENCIES[k]) + "</option>"
-          );
-        })
-        .join("") +
+      FREQUENCY_KEYS.map(function (k) {
+        return (
+          '<option value="' + k + '">' + esc(frequencyLabel(k)) + "</option>"
+        );
+      }).join("") +
       "</select>" +
-      '<div class="flex justify-end gap-2 pt-2"><button data-x class="px-4 py-2 rounded-lg bg-high text-pri text-sm font-semibold hover:opacity-80">Cancel</button>' +
-      '<button data-ok class="px-4 py-2 rounded-lg bg-pri text-onpri text-sm font-semibold hover:opacity-90">Schedule</button></div></div>';
+      '<div class="flex justify-end gap-2 pt-2"><button data-x class="px-4 py-2 rounded-lg bg-high text-pri text-sm font-semibold hover:opacity-80">' +
+      esc(lbl("cancel")) +
+      "</button>" +
+      '<button data-ok class="px-4 py-2 rounded-lg bg-pri text-onpri text-sm font-semibold hover:opacity-90">' +
+      esc(lbl("schedule")) +
+      "</button></div></div>";
     document.body.appendChild(wrap);
 
     function close() {
@@ -928,7 +1106,7 @@
 
       var freq = wrap.querySelector("[data-freq]").value;
       var sched = {
-        title: FREQUENCIES[freq] + " " + titleFor(cfg),
+        title: frequencyLabel(freq) + " " + titleFor(cfg),
         type: cfg.type,
         course: courseName(cfg.courseId),
         format: cfg.format,
@@ -939,7 +1117,7 @@
       var added = function (s) {
         state.scheduled.push(s);
         renderAll();
-        notify("Report scheduled.");
+        notify(msg("reportScheduled"));
         close();
       };
       if (state.demo) {
@@ -948,16 +1126,17 @@
       }
 
       var payload = Object.assign({}, cfg, { frequency: freq });
-      request(CONFIG.base + "/schedules", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(payload),
-      })
+      window.api
+        .request(CONFIG.base + "/schedules", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(payload),
+        })
         .then(function (res) {
           added(res.schedule || res);
         })
         .catch(function () {
-          notify("Could not schedule the report.");
+          notify(msg("scheduleFailed"));
         });
     });
     wrap.querySelector("[data-freq]").focus();
@@ -965,7 +1144,7 @@
 
   function init() {
     var tpl = $("templates");
-    if (tpl)
+    if (tpl) {
       tpl.addEventListener("click", function (e) {
         var b = e.target.closest("[data-template]");
         if (!b) return;
@@ -977,9 +1156,10 @@
           type.focus();
         }
       });
+    }
 
     var rows = $("repRows");
-    if (rows)
+    if (rows) {
       rows.addEventListener("click", function (e) {
         var dl = e.target.closest("[data-dl]");
         if (dl) return download(dl.getAttribute("data-dl"));
@@ -988,13 +1168,15 @@
         var dx = e.target.closest("[data-del]");
         if (dx) return remove(dx.getAttribute("data-del"));
       });
+    }
 
     var sch = $("scheduled");
-    if (sch)
+    if (sch) {
       sch.addEventListener("click", function (e) {
         var b = e.target.closest("[data-unsched]");
         if (b) removeSchedule(b.getAttribute("data-unsched"));
       });
+    }
 
     ["repFilter"].forEach(function (id) {
       var el = $(id);
@@ -1012,7 +1194,7 @@
     if (gen) gen.addEventListener("click", generate);
 
     var nr = $("newReport");
-    if (nr)
+    if (nr) {
       nr.addEventListener("click", function () {
         var t = $("repType");
         if (t) {
@@ -1020,9 +1202,19 @@
           t.focus();
         }
       });
+    }
 
     var sb = $("scheduleBtn");
     if (sb) sb.addEventListener("click", openScheduleModal);
+
+    window.addEventListener("qa:prefs", function () {
+      loadLocales().then(function () {
+        renderSections();
+        renderTemplates();
+        renderBuilderOptions();
+        renderAll();
+      });
+    });
 
     renderSections();
     renderTemplates();

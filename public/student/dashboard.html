@@ -10,7 +10,7 @@
     <title>Smart QA — Student Dashboard</title>
 
     <link
-      href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@600;700&family=Inter:wght@400;500;600&family=Cairo:wght@400;600;700&display=swap"
+      href="https://fonts.googleapis.com/css2?family=Manrope:wght@600;700;800&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&display=swap"
       rel="stylesheet"
     />
     <link
@@ -58,14 +58,14 @@
                 class="inline-flex items-center gap-1 px-4 py-2 rounded-lg bg-high text-pri text-sm font-semibold hover:opacity-80"
               >
                 <span class="material-symbols-outlined">event_note</span
-                ><span data-i18n="openPlanner">Open Planner</span>
+                ><span>Open Planner</span>
               </a>
               <button
                 id="syncBtn"
                 class="inline-flex items-center gap-1 px-4 py-2 rounded-lg bg-pri text-onpri text-sm font-semibold hover:opacity-90"
               >
                 <span class="material-symbols-outlined">sync</span
-                ><span data-i18n="sync">Refresh Data</span>
+                ><span>Refresh Data</span>
               </button>
             </div>
           </section>
@@ -86,9 +86,9 @@
                       <span class="material-symbols-outlined text-sec"
                         >calendar_view_week</span
                       >
-                      <span data-i18n="heat">My Workload (Weeks 1–16)</span>
+                      <span>My Workload (Weeks 1–16)</span>
                     </h2>
-                    <p class="text-xs text-onv" data-i18n="heatSub">
+                    <p class="text-xs text-onv">
                       Assignments, quizzes and exams across all your courses.
                     </p>
                   </div>
@@ -96,8 +96,8 @@
                     class="flex flex-wrap items-center gap-3 p-1 bg-low rounded-lg text-[11px] font-semibold"
                   >
                     <span class="flex items-center gap-1"
-                      ><i class="w-2.5 h-2.5 rounded-sm bg-high"></i
-                      >&lt;3h</span
+                      ><i class="w-2.5 h-2.5 rounded-sm bg-high"></i>less than
+                      3h</span
                     >
                     <span class="flex items-center gap-1"
                       ><i class="w-2.5 h-2.5 rounded-sm bg-sec/30"></i
@@ -108,7 +108,8 @@
                       >6–9h</span
                     >
                     <span class="flex items-center gap-1"
-                      ><i class="w-2.5 h-2.5 rounded-sm bg-err"></i>&gt;9h</span
+                      ><i class="w-2.5 h-2.5 rounded-sm bg-err"></i>greater than
+                      9h</span
                     >
                   </div>
                 </div>
@@ -129,7 +130,7 @@
                   <span class="material-symbols-outlined text-sec"
                     >show_chart</span
                   >
-                  <span data-i18n="trend">Performance Trend</span>
+                  <span>Performance Trend</span>
                 </h2>
                 <div class="relative h-56 rounded-lg bg-low overflow-hidden">
                   <div
@@ -170,12 +171,11 @@
                     <span class="material-symbols-outlined text-sec"
                       >menu_book</span
                     >
-                    <span data-i18n="progress">Course Progress</span>
+                    <span>Course Progress</span>
                   </h2>
                   <a
                     href="courses.html"
                     class="text-sec text-sm font-bold hover:underline"
-                    data-i18n="allCourses"
                     >All courses →</a
                   >
                 </div>
@@ -198,7 +198,7 @@
                     <span class="material-symbols-outlined text-err"
                       >event_upcoming</span
                     >
-                    <span data-i18n="deadlines">Upcoming Deadlines</span>
+                    <span>Upcoming Deadlines</span>
                   </h3>
                   <span
                     id="deadlineCount"
@@ -211,7 +211,7 @@
               <div class="bg-card p-5 rounded-xl flex flex-col gap-3">
                 <h3 class="font-semibold text-pri flex items-center gap-1">
                   <span class="material-symbols-outlined text-sec">grade</span>
-                  <span data-i18n="grades">Current Grades</span>
+                  <span>Current Grades</span>
                 </h3>
                 <div id="gradeBars" class="flex flex-col gap-3"></div>
               </div>
@@ -221,7 +221,7 @@
                   <span class="material-symbols-outlined text-sec"
                     >donut_small</span
                   >
-                  <span data-i18n="split">Study Time by Course</span>
+                  <span>Study Time by Course</span>
                 </h3>
                 <div class="flex justify-center">
                   <div
@@ -254,12 +254,11 @@
                     <span class="material-symbols-outlined text-sec"
                       >military_tech</span
                     >
-                    <span data-i18n="ach">Latest Achievements</span>
+                    <span>Latest Achievements</span>
                   </h3>
                   <a
                     href="achievements.html"
                     class="text-sec text-[11px] font-bold hover:underline"
-                    data-i18n="viewAll"
                     >View all →</a
                   >
                 </div>

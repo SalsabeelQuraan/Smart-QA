@@ -1,20 +1,54 @@
 /* Smart QA - server/routes/i18n.js
-   GET  /api/i18n/dictionary   -> every cached Arabic translation
-   POST /api/i18n/translate    body { strings: [...] } -> { translations: { english: arabic } } */
+   GET  /api/i18n/dictionary   -> cached Arabic translations from DB + ar.json fallback (auth required)
+   POST /api/i18n/translate    body { strings: [...] } -> { translations: { english: arabic } } (auth required) */
 const express = require('express');
+const fs = require('fs');
+const path = require('path');
 const rateLimit = require('express-rate-limit');
 const pool = require('../db');
+const config = require('../config');
+const { requireAuth } = require('../middleware/auth');
 const { translateBatch } = require('../services/translator');
 
 const router = express.Router();
 
 const translateLimiter = rateLimit({
     windowMs: 15 * 60 * 1000,
-    max: 30,
+    max: config.env === 'test' ? 1000 : 30,
+    keyGenerator: (req) => (req.user && req.user.id ? `user:${req.user.id}` : req.ip),
     standardHeaders: true,
     legacyHeaders: false,
     message: { error: 'Too many translation requests, please try again later.' },
 });
+
+function flattenStrings(obj, out = new Set()) {
+    if (!obj || typeof obj !== 'object') return out;
+    for (const val of Object.values(obj)) {
+        if (typeof val === 'string') {
+            const clean = val.replace(/\s+/g, ' ').trim();
+            if (clean) out.add(clean);
+        } else if (val && typeof val === 'object') {
+            flattenStrings(val, out);
+        }
+    }
+    return out;
+}
+
+function loadLocaleStrings(localeFile) {
+    const publicDir = config.publicDir || path.join(__dirname, '..', '..', 'public');
+    const fullPath = path.join(publicDir, 'i18n', localeFile);
+    try {
+        if (!fs.existsSync(fullPath)) return {};
+        const parsed = JSON.parse(fs.readFileSync(fullPath, 'utf8'));
+        return parsed && typeof parsed === 'object' ? parsed : {};
+    } catch (err) {
+        console.error(`[i18n] failed reading ${localeFile}:`, err.message || err);
+        return {};
+    }
+}
+
+const EN_LOCALE = loadLocaleStrings('en.json');
+const EN_STRINGS = flattenStrings(EN_LOCALE);
 
 function looksLikePersonName(str) {
     if (/^(dr\.?|prof\.?|mr\.?|mrs\.?|ms\.?|eng\.?)\s+/i.test(str)) return true;
@@ -25,7 +59,14 @@ function looksLikePersonName(str) {
     return false;
 }
 
-router.get('/dictionary', async (req, res) => {
+function isAllowedDynamicString(s) {
+    if (s.length < 2 || s.length > 200) return false;
+    if (!/[A-Za-z]{3,}/.test(s) || s.indexOf('@') >= 0) return false;
+    if (looksLikePersonName(s)) return false;
+    return true;
+}
+
+router.get('/dictionary', requireAuth, async (req, res) => {
     try {
         const { rows } = await pool.query('SELECT source, target FROM translations WHERE lang = $1', ['ar']);
         const dict = {};
@@ -41,16 +82,18 @@ router.get('/dictionary', async (req, res) => {
     }
 });
 
-router.post('/translate', translateLimiter, async (req, res) => {
+router.post('/translate', requireAuth, translateLimiter, async (req, res) => {
     try {
         const raw = Array.isArray((req.body || {}).strings) ? req.body.strings : [];
         const strings = Array.from(
             new Set(
                 raw
-                    .map((s) => String(s == null ? '' : s).trim())
-                    .filter(
-                        (s) => s.length >= 2 && s.length <= 200 && /[A-Za-z]{3,}/.test(s) && s.indexOf('@') < 0 && !looksLikePersonName(s),
-                    ),
+                    .map((s) =>
+                        String(s == null ? '' : s)
+                            .replace(/\s+/g, ' ')
+                            .trim(),
+                    )
+                    .filter((s) => !EN_STRINGS.has(s) && isAllowedDynamicString(s)),
             ),
         ).slice(0, 40);
 
@@ -58,7 +101,7 @@ router.post('/translate', translateLimiter, async (req, res) => {
             return res.json({ translations: {} });
         }
 
-        const userId = req.user && req.user.id != null ? req.user.id : null;
+        const userId = req.user.id;
         try {
             const translations = await translateBatch(strings, userId);
             return res.json({

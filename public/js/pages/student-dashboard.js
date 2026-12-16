@@ -22,8 +22,8 @@
 
   var CONFIG = {
     endpoint: "/api/student/dashboard",
-    tokenKey: "qa-token",
     userKey: "qa-user",
+    langKey: "qa-lang",
     weeks: 16,
     heavyWeekHours: 24,
     useSampleOnError: !!(window.api && window.api.demoEnabled()),
@@ -38,6 +38,7 @@
     "slate-400",
   ];
 
+  var i18n = null;
   var state = { data: null, demo: false };
 
   function $(id) {
@@ -47,20 +48,17 @@
   var esc = window.qa.esc;
   var notify = window.qa.notify;
   var kpi = window.qa.kpi;
-
-  function readStore(key) {
-    try {
-      return localStorage.getItem(key) || sessionStorage.getItem(key);
-    } catch (e) {
-      return null;
-    }
-  }
-
   var sum = window.qa.sum;
+  var read = window.qaStore.read;
+
+  function t(key, params) {
+    if (!i18n || typeof i18n.t !== "function") return key;
+    return i18n.t(key, params);
+  }
 
   function currentUser() {
     try {
-      return JSON.parse(readStore(CONFIG.userKey) || "null") || {};
+      return JSON.parse(read(CONFIG.userKey) || "null") || {};
     } catch (e) {
       return {};
     }
@@ -249,7 +247,7 @@
       .catch(function (err) {
         if (err && err.message === "unauthorized") throw err;
         if (!CONFIG.useSampleOnError) throw err;
-        if (!state.demo) notify("Demo mode: server not reachable.");
+        if (!state.demo) notify(t("dashboard.demoMode"));
         state.demo = true;
         return normalize(sampleData());
       });
@@ -302,28 +300,43 @@
   }
 
   function renderHeader() {
+    document.title = t("dashboard.pageTitle");
+
     var user = currentUser();
     var title = $("title");
-    if (title)
+    if (title) {
       title.textContent = user.name
-        ? "Welcome back, " + String(user.name).split(" ")[0]
-        : "Student Dashboard";
+        ? t("dashboard.welcomeBack", {
+            name: String(user.name).split(" ")[0],
+          })
+        : t("dashboard.defaultTitle");
+    }
     var badge = $("termBadge");
-    if (badge)
+    if (badge) {
       badge.textContent =
-        state.data.term + (state.data.week ? " · Week " + state.data.week : "");
+        state.data.term +
+        (state.data.week
+          ? " · " +
+            t("dashboard.termWeek", {
+              term: "",
+              week: state.data.week,
+            }).replace(/^ · /, "")
+          : "");
+    }
     var meta = $("meta");
     if (meta) {
       var n = upcoming().filter(function (d) {
         return daysUntil(d.due) <= 7;
       }).length;
-      meta.textContent =
-        state.data.courses.length +
-        " courses · " +
-        n +
-        " deadline" +
-        (n === 1 ? "" : "s") +
-        " in the next 7 days";
+      meta.textContent = t(
+        n === 1
+          ? "dashboard.metaSummarySingular"
+          : "dashboard.metaSummaryPlural",
+        {
+          courses: state.data.courses.length,
+          count: n,
+        },
+      );
     }
   }
 
@@ -349,30 +362,34 @@
     el.innerHTML =
       kpi(
         "grade",
-        "Average grade",
+        t("dashboard.kpiGradeTitle"),
         gpa != null ? gpa + "%" : "—",
-        gpa != null ? gradeLetter(gpa) + " overall" : "No grades yet",
+        gpa != null
+          ? t("dashboard.kpiGradeSub", { grade: gradeLetter(gpa) })
+          : t("dashboard.kpiNoGrades"),
         gpa >= 85 ? "good" : gpa != null && gpa < 70 ? "bad" : "",
       ) +
       kpi(
         "schedule",
-        "This week",
-        thisWeek + " h",
-        "Planned study & assessments",
+        t("dashboard.kpiWeekTitle"),
+        t("dashboard.kpiHoursVal", { hours: thisWeek }),
+        t("dashboard.kpiWeekSub"),
         thisWeek >= CONFIG.heavyWeekHours ? "warn" : "",
       ) +
       kpi(
         "event_upcoming",
-        "Due in 7 days",
+        t("dashboard.kpiDueTitle"),
         soon,
-        up[0] ? "Next: " + up[0].title : "Nothing due soon",
+        up[0]
+          ? t("dashboard.kpiNextDue", { title: up[0].title })
+          : t("dashboard.kpiNothingDue"),
         soon >= 3 ? "warn" : "",
       ) +
       kpi(
         "trending_up",
-        "Term progress",
+        t("dashboard.kpiProgressTitle"),
         progress + "%",
-        "Across all courses",
+        t("dashboard.kpiProgressSub"),
         "",
       );
   }
@@ -392,15 +409,15 @@
       html +=
         '<div class="font-semibold ' +
         (w === state.data.week ? "text-sec" : "text-onv") +
-        '">W' +
-        w +
+        '">' +
+        esc(t("dashboard.weekPrefix", { week: w })) +
         "</div>";
     }
     state.data.courses.forEach(function (c) {
       html +=
         '<div class="text-start font-semibold text-onv truncate" title="' +
         esc(c.name) +
-        '">' +
+        '" data-user>' +
         esc(c.code) +
         "</div>";
       for (var i = 0; i < CONFIG.weeks; i++) {
@@ -410,7 +427,13 @@
           heatClass(v) +
           (i + 1 === state.data.week ? " ring-1 ring-sec" : "") +
           '" title="' +
-          esc(c.code + " · Week " + (i + 1) + ": " + v + " h") +
+          esc(
+            t("dashboard.heatCellTitle", {
+              code: c.code,
+              week: i + 1,
+              hours: v,
+            }),
+          ) +
           '">' +
           Math.round(v) +
           "</div>";
@@ -429,14 +452,19 @@
       });
       warn.innerHTML = hot.length
         ? '<div class="flex gap-2 p-3 rounded-lg bg-errc text-err text-sm"><span class="material-symbols-outlined">warning</span>' +
-          "<div><b>Heavy week" +
-          (hot.length > 1 ? "s" : "") +
-          " ahead: " +
-          hot.join(", ") +
+          "<div><b>" +
+          esc(
+            t(
+              hot.length > 1
+                ? "dashboard.heavyWeeksPlural"
+                : "dashboard.heavyWeeksSingular",
+              { weeks: hot.join(", ") },
+            ),
+          ) +
           "</b>" +
-          '<p class="text-xs">Over ' +
-          CONFIG.heavyWeekHours +
-          " hours planned. Start preparing early in the Study Planner.</p></div></div>"
+          '<p class="text-xs">' +
+          esc(t("dashboard.heavyWeeksDesc", { hours: CONFIG.heavyWeekHours })) +
+          "</p></div></div>"
         : "";
     }
   }
@@ -494,11 +522,14 @@
                 p[1].toFixed(1) +
                 '" r="3.5" fill="currentColor" class="' +
                 cls +
-                '"><title>Week ' +
-                (i + 1) +
-                ": " +
-                values[i] +
-                "%</title></circle>"
+                '"><title>' +
+                esc(
+                  t("dashboard.chartPointTitle", {
+                    week: i + 1,
+                    pct: values[i],
+                  }),
+                ) +
+                "</title></circle>"
               );
             })
             .join("");
@@ -513,14 +544,17 @@
       var best = values.length ? Math.max.apply(null, values) : null;
       var change = values.length > 1 ? last - values[0] : 0;
       stats.innerHTML = [
-        ["Latest", last != null ? last + "%" : "—"],
-        ["Best week", best != null ? best + "%" : "—"],
-        ["Change since W1", (change > 0 ? "+" : "") + change + " pts"],
+        [t("dashboard.statLatest"), last != null ? last + "%" : "—"],
+        [t("dashboard.statBestWeek"), best != null ? best + "%" : "—"],
+        [
+          t("dashboard.statChangeW1"),
+          t("dashboard.statPts", { val: (change > 0 ? "+" : "") + change }),
+        ],
       ]
         .map(function (s) {
           return (
             '<div class="p-3 rounded-lg bg-low"><div class="text-[11px] uppercase text-onv font-semibold">' +
-            s[0] +
+            esc(s[0]) +
             '</div><div class="text-lg font-bold text-pri">' +
             esc(s[1]) +
             "</div></div>"
@@ -535,7 +569,10 @@
     if (!el) return;
     var list = state.data.courses;
     if (!list.length) {
-      el.innerHTML = '<p class="text-sm text-onv">No courses this term.</p>';
+      el.innerHTML =
+        '<p class="text-sm text-onv">' +
+        esc(t("dashboard.noCoursesTerm")) +
+        "</p>";
       return;
     }
 
@@ -564,7 +601,7 @@
           (c.grade != null ? Math.round(c.grade) + "%" : "—") +
           "</div>" +
           '<div class="text-[10px] uppercase text-onv">' +
-          gradeLetter(c.grade) +
+          esc(gradeLetter(c.grade)) +
           "</div></div></div>" +
           '<div class="h-2 rounded-full bg-high overflow-hidden"><div class="h-full rounded-full bg-' +
           COLORS[i % COLORS.length] +
@@ -572,10 +609,10 @@
           c.progress +
           '%"></div></div>' +
           '<div class="flex justify-between text-xs text-onv"><span>' +
-          c.progress +
-          "% complete</span><span>" +
-          esc(c.hoursPerWeek) +
-          " h / week</span></div></a>"
+          esc(t("dashboard.completePct", { pct: c.progress })) +
+          "</span><span>" +
+          esc(t("dashboard.hoursPerWeek", { hours: c.hoursPerWeek })) +
+          "</span></div></a>"
         );
       })
       .join("");
@@ -608,38 +645,41 @@
 
     if (urgent) {
       var n = daysUntil(urgent.due);
-      title =
-        urgent.title +
-        " is due " +
-        (n === 0 ? "today" : n === 1 ? "tomorrow" : "in " + n + " days");
-      text =
-        "Block focused time for " +
-        urgent.course +
-        " in your planner so it does not collide with other work.";
+      title = t(
+        n === 0
+          ? "dashboard.recoDueToday"
+          : n === 1
+            ? "dashboard.recoDueTomorrow"
+            : "dashboard.recoDueInDays",
+        { title: urgent.title, days: n },
+      );
+      text = t("dashboard.recoUrgentDesc", { course: urgent.course });
     } else if (nextHeavy) {
-      title = "Week " + nextHeavy + " looks heavy";
-      text =
-        totals[nextHeavy - 1] +
-        " hours are planned. Spread preparation over the weeks before it.";
+      title = t("dashboard.recoHeavyTitle", { week: nextHeavy });
+      text = t("dashboard.recoHeavyDesc", { hours: totals[nextHeavy - 1] });
     } else if (weakest && weakest.grade < 75) {
-      title = "Boost " + weakest.code + " (" + Math.round(weakest.grade) + "%)";
-      text =
-        "This is your lowest grade. Review its learning outcomes and add extra study sessions.";
+      title = t("dashboard.recoWeakTitle", {
+        code: weakest.code,
+        grade: Math.round(weakest.grade),
+      });
+      text = t("dashboard.recoWeakDesc");
     } else {
-      title = "You are on track";
-      text =
-        "No urgent deadlines and a balanced workload. Keep your study streak going.";
+      title = t("dashboard.recoOnTrackTitle");
+      text = t("dashboard.recoOnTrackDesc");
     }
     el.innerHTML =
-      '<div class="flex justify-between text-[11px]"><span class="px-2 py-0.5 rounded-full bg-white/15 font-semibold">Smart Recommendation</span>' +
+      '<div class="flex justify-between text-[11px]"><span class="px-2 py-0.5 rounded-full bg-white/15 font-semibold">' +
+      esc(t("dashboard.recoBadge")) +
+      "</span>" +
       '<span class="material-symbols-outlined">auto_awesome</span></div>' +
-      '<div class="text-lg font-semibold">' +
+      '<div class="text-lg font-semibold" data-user>' +
       esc(title) +
       "</div>" +
       '<p class="text-sm text-slate-300">' +
       esc(text) +
-      "</p>" +
-      '<a href="planner.html" class="self-start px-4 py-2 rounded-lg bg-blue-600 hover:bg-blue-500 text-sm font-semibold">Open Planner</a>';
+      '</p><a href="planner.html" class="self-start px-4 py-2 rounded-lg bg-blue-600 hover:bg-blue-500 text-sm font-semibold">' +
+      esc(t("dashboard.openPlannerBtn")) +
+      "</a>";
   }
 
   function renderDeadlines() {
@@ -649,7 +689,10 @@
     var el = $("deadlines");
     if (!el) return;
     if (!list.length) {
-      el.innerHTML = '<p class="text-sm text-onv">No upcoming deadlines.</p>';
+      el.innerHTML =
+        '<p class="text-sm text-onv">' +
+        esc(t("dashboard.noUpcomingDeadlines")) +
+        "</p>";
       return;
     }
 
@@ -660,7 +703,11 @@
         var n = daysUntil(d.due);
         var urgent = n <= 2;
         var when =
-          n === 0 ? "Today" : n === 1 ? "Tomorrow" : "In " + n + " days";
+          n === 0
+            ? t("dashboard.dueToday")
+            : n === 1
+              ? t("dashboard.dueTomorrow")
+              : t("dashboard.dueInDays", { days: n });
         return (
           '<div class="flex items-center gap-2 p-3 rounded-lg ' +
           (urgent ? "bg-errc text-err" : "bg-low") +
@@ -683,7 +730,7 @@
           formatDate(d.due) +
           "</div></div>" +
           '<span class="text-[11px] font-bold whitespace-nowrap">' +
-          when +
+          esc(when) +
           "</span></div>"
         );
       })
@@ -701,7 +748,10 @@
         return b.grade - a.grade;
       });
     if (!list.length) {
-      el.innerHTML = '<p class="text-sm text-onv">No grades yet.</p>';
+      el.innerHTML =
+        '<p class="text-sm text-onv">' +
+        esc(t("dashboard.noGradesYet")) +
+        "</p>";
       return;
     }
 
@@ -719,7 +769,7 @@
           '</span><span class="text-onv">' +
           Math.round(c.grade) +
           "% · " +
-          gradeLetter(c.grade) +
+          esc(gradeLetter(c.grade)) +
           "</span></div>" +
           '<div class="h-2 rounded-full bg-high overflow-hidden"><div class="h-full rounded-full ' +
           bar +
@@ -749,7 +799,10 @@
         return {
           value: c.hoursPerWeek,
           color: COLORS[i % COLORS.length],
-          title: c.code + ": " + c.hoursPerWeek + " h",
+          title: t("dashboard.donutPointTitle", {
+            code: c.code,
+            hours: c.hoursPerWeek,
+          }),
         };
       }),
     );
@@ -766,14 +819,20 @@
                   '"></i>' +
                   esc(c.code) +
                   '</span><span class="font-semibold text-pri">' +
-                  esc(c.hoursPerWeek) +
-                  ' h <span class="text-onv font-normal">(' +
-                  Math.round((c.hoursPerWeek / total) * 100) +
-                  "%)</span></span></div>"
+                  esc(t("dashboard.donutHoursVal", { hours: c.hoursPerWeek })) +
+                  ' <span class="text-onv font-normal">' +
+                  esc(
+                    t("dashboard.donutSharePct", {
+                      pct: Math.round((c.hoursPerWeek / total) * 100),
+                    }),
+                  ) +
+                  "</span></span></div>"
                 );
               })
               .join("")
-          : '<p class="text-sm text-onv">No study time recorded.</p>';
+          : '<p class="text-sm text-onv">' +
+            esc(t("dashboard.noStudyTime")) +
+            "</p>";
     }
   }
 
@@ -788,7 +847,9 @@
       .slice(0, 3);
     if (!list.length) {
       el.innerHTML =
-        '<p class="text-sm text-onv">No achievements yet. Your first badge is close!</p>';
+        '<p class="text-sm text-onv">' +
+        esc(t("dashboard.noAchievements")) +
+        "</p>";
       return;
     }
 
@@ -799,14 +860,14 @@
           '<span class="w-9 h-9 rounded-lg bg-sec text-onpri flex items-center justify-center"><span class="material-symbols-outlined">' +
           esc(a.icon || "military_tech") +
           "</span></span>" +
-          '<div class="flex-1 min-w-0"><div class="font-semibold text-pri truncate">' +
+          '<div class="flex-1 min-w-0"><div class="font-semibold text-pri truncate" data-user>' +
           esc(a.name) +
           "</div>" +
           '<div class="text-[11px] text-onv">' +
           formatDate(a.earnedAt) +
           "</div></div>" +
-          '<span class="text-xs font-bold text-emerald-600">+' +
-          esc(a.points || 0) +
+          '<span class="text-xs font-bold text-emerald-600">' +
+          esc(t("dashboard.pointsPlus", { points: a.points || 0 })) +
           "</span></div>"
         );
       })
@@ -833,7 +894,7 @@
       .then(function (d) {
         state.data = d;
         renderAll();
-        if (showToast) notify("Data refreshed.");
+        if (showToast) notify(t("dashboard.dataRefreshed"));
       })
       .catch(function (err) {
         window.api.showLoadError(err, function () {
@@ -845,15 +906,32 @@
       });
   }
 
-  document.addEventListener("DOMContentLoaded", function () {
+  async function init() {
+    var savedLang = read(CONFIG.langKey) === "ar" ? "ar" : "en";
+    if (window.qaI18n && typeof window.qaI18n.init === "function") {
+      i18n = await window.qaI18n.init(savedLang);
+    }
+
     var sync = $("syncBtn");
-    if (sync)
+    if (sync) {
       sync.addEventListener("click", function () {
         refresh(true);
       });
+    }
     window.qa.onResize(function () {
       if (state.data) renderChart();
     });
+
+    window.addEventListener("qa:prefs", async function (e) {
+      var nextLang = e && e.detail && e.detail.lang;
+      if (nextLang && i18n && typeof i18n.setLang === "function") {
+        await i18n.setLang(nextLang);
+        if (state.data) renderAll();
+      }
+    });
+
     refresh(false);
-  });
+  }
+
+  document.addEventListener("DOMContentLoaded", init);
 })();

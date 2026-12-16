@@ -4,68 +4,66 @@ process.env.TZ = process.env.TZ || 'Asia/Amman';
    Express application: static frontend (public/), JSON API (/api/*), error handling.
 
    Run:  node app.js        (or: npm start)
-   Requires: npm i express dotenv pg bcryptjs jsonwebtoken multer
+   Requires: npm i express dotenv pg bcryptjs jsonwebtoken multer helmet express-rate-limit
    Env (.env): PORT=3000  DATABASE_URL=postgres://user:pass@localhost:5432/smartqa  JWT_SECRET=<long random string>
 */
 require('dotenv').config({ path: require('path').join(__dirname, '.env') });
 
 const path = require('path');
 const express = require('express');
+const helmet = require('helmet');
+const rateLimit = require('express-rate-limit');
 const pool = require('./db');
 const config = require('./config');
-const { requireAuth, optionalAuth, requireRole, sameOriginOnly } = require('./middleware/auth');
+const { requireAuth, requireRole, sameOriginOnly } = require('./middleware/auth');
 const { sendMail } = require('./services/mailer');
 const { sendDeadlineReminders } = require('./services/reminders');
-
+const { sendEarlyWarningAlerts } = require('./services/alertsMail');
+const { sendWeeklyDigests } = require('./services/weeklyDigest');
 const professorRoutes = require('./routes/professor');
 
 const app = express();
 const PORT = config.port;
 const IS_PROD = config.isProd;
 
-function optional(name) {
-    try {
-        return require(name);
-    } catch (e) {
-        return null;
-    }
-}
-
 app.disable('x-powered-by');
 if (process.env.TRUST_PROXY) {
     app.set('trust proxy', Number(process.env.TRUST_PROXY) || process.env.TRUST_PROXY === 'true');
 }
-const helmet = optional('helmet');
-if (helmet) {
-    app.use(
-        helmet({
-            contentSecurityPolicy: {
-                useDefaults: false,
-                reportOnly: config.cspReportOnly,
-                directives: {
-                    defaultSrc: ["'self'"],
-                    scriptSrc: ["'self'"],
-                    // allow own CSS + Google Fonts CSS
-                    styleSrc: ["'self'", 'https://fonts.googleapis.com'],
-                    // allow style="..." attributes only (NOT <style> tags and NOT scripts)
-                    styleSrcAttr: ["'unsafe-inline'"],
-                    // allow font files
-                    fontSrc: ["'self'", 'https://fonts.gstatic.com', 'data:'],
-                    imgSrc: ["'self'", 'data:'],
-                    connectSrc: ["'self'"],
-                    objectSrc: ["'none'"],
-                    baseUri: ["'self'"],
-                    formAction: ["'self'"],
-                    frameAncestors: ["'none'"],
-                    ...(IS_PROD ? { upgradeInsecureRequests: [] } : {}),
-                },
-            },
-        }),
-    );
-}
 
-app.use(express.json({ limit: '10mb' }));
-app.use(express.urlencoded({ extended: false }));
+app.use(
+    helmet({
+        contentSecurityPolicy: {
+            useDefaults: false,
+            reportOnly: config.cspReportOnly,
+            directives: {
+                defaultSrc: ["'self'"],
+                scriptSrc: ["'self'"],
+                styleSrc: ["'self'", 'https://fonts.googleapis.com'],
+                styleSrcAttr: ["'unsafe-inline'"],
+                fontSrc: ["'self'", 'https://fonts.gstatic.com', 'data:'],
+                imgSrc: ["'self'", 'data:'],
+                connectSrc: ["'self'"],
+                objectSrc: ["'none'"],
+                baseUri: ["'self'"],
+                formAction: ["'self'"],
+                frameAncestors: ["'none'"],
+                ...(IS_PROD ? { upgradeInsecureRequests: [] } : {}),
+            },
+        },
+    }),
+);
+app.post('/api/professor/courses/:id/exams', sameOriginOnly, requireAuth, requireRole('professor'), express.json({ limit: '10mb' }));
+app.post(
+    '/api/professor/courses/:id/exams/precheck',
+    sameOriginOnly,
+    requireAuth,
+    requireRole('professor'),
+    express.json({ limit: '10mb' }),
+);
+
+app.use(express.json({ limit: '1mb' }));
+app.use(express.urlencoded({ extended: false, limit: '1mb' }));
 
 app.use((req, res, next) => {
     if (!req.path.startsWith('/api')) return next();
@@ -76,48 +74,69 @@ app.use((req, res, next) => {
     next();
 });
 
-const rateLimit = optional('express-rate-limit');
-if (rateLimit) {
-    const loginLimiter = rateLimit({
-        windowMs: 15 * 60 * 1000,
-        max: 20,
-        skipSuccessfulRequests: true,
-        standardHeaders: true,
-        legacyHeaders: false,
-        message: { message: 'Too many attempts. Please try again in a few minutes.' },
-    });
+const loginLimiter = rateLimit({
+    windowMs: config.rateLimit.windowMs,
+    max: config.env === 'test' ? 1000 : 20,
+    skipSuccessfulRequests: true,
+    standardHeaders: true,
+    legacyHeaders: false,
+    message: { message: 'Too many attempts. Please try again in a few minutes.' },
+});
 
-    const strictAuthLimiter = rateLimit({
-        windowMs: 15 * 60 * 1000,
-        max: 5,
-        standardHeaders: true,
-        legacyHeaders: false,
-        message: { message: 'Too many attempts. Please try again in a few minutes.' },
-    });
+const loginEmailLimiter = rateLimit({
+    windowMs: config.rateLimit.windowMs,
+    max: config.env === 'test' ? 1000 : 8,
+    skipSuccessfulRequests: true,
+    keyGenerator: (req) => {
+        const rawEmail = (req.body && req.body.email) || '';
+        const normalized = String(rawEmail).trim().toLowerCase();
+        return normalized ? `login-email:${normalized}` : `login-ip-fallback:${req.ip}`;
+    },
+    standardHeaders: true,
+    legacyHeaders: false,
+    message: { message: 'Too many attempts. Please try again in a few minutes.' },
+});
 
-    const limiter = rateLimit({
-        windowMs: config.rateLimit.windowMs,
-        max: config.rateLimit.max,
-        standardHeaders: true,
-        legacyHeaders: false,
-        message: { message: 'Too many attempts. Please try again in a few minutes.' },
-    });
+const forgotLimiter = rateLimit({
+    windowMs: config.rateLimit.windowMs,
+    max: config.rateLimit.forgotMax || (config.env === 'test' ? 1000 : 5),
+    standardHeaders: true,
+    legacyHeaders: false,
+    message: { message: 'Too many attempts. Please try again in a few minutes.' },
+});
 
-    app.use('/api/auth/login', loginLimiter);
-    app.use('/api/auth/forgot', strictAuthLimiter);
-    app.use('/api/auth/reset', strictAuthLimiter);
-    app.use('/api/auth/register', limiter);
-    ['password', 'account'].forEach((p) => app.use('/api/auth/' + p, limiter));
+const resetLimiter = rateLimit({
+    windowMs: config.rateLimit.windowMs,
+    max: config.rateLimit.resetMax || (config.env === 'test' ? 1000 : 10),
+    standardHeaders: true,
+    legacyHeaders: false,
+    message: { message: 'Too many attempts. Please try again in a few minutes.' },
+});
 
-    const enrollLimiter = rateLimit({
-        windowMs: 15 * 60 * 1000,
-        max: 10,
-        standardHeaders: true,
-        legacyHeaders: false,
-        message: { message: 'Too many join attempts. Please try again later.' },
-    });
-    app.post('/api/student/enroll', enrollLimiter);
-}
+app.use('/api/auth/request-invite', forgotLimiter);
+
+const limiter = rateLimit({
+    windowMs: config.rateLimit.windowMs,
+    max: config.rateLimit.max,
+    standardHeaders: true,
+    legacyHeaders: false,
+    message: { message: 'Too many attempts. Please try again in a few minutes.' },
+});
+
+app.use('/api/auth/login', loginLimiter, loginEmailLimiter);
+app.use('/api/auth/forgot', forgotLimiter);
+app.use('/api/auth/reset', resetLimiter);
+app.use('/api/auth/register', limiter);
+['password', 'account'].forEach((p) => app.use('/api/auth/' + p, limiter));
+
+const enrollLimiter = rateLimit({
+    windowMs: config.rateLimit.windowMs,
+    max: config.rateLimit.enrollMax || (config.env === 'test' ? 1000 : 10),
+    standardHeaders: true,
+    legacyHeaders: false,
+    message: { message: 'Too many join attempts. Please try again later.' },
+});
+app.post('/api/student/enroll', enrollLimiter);
 
 app.use('/api', sameOriginOnly);
 app.get('/api/health', async (req, res) => {
@@ -130,9 +149,9 @@ app.get('/api/health', async (req, res) => {
 });
 
 app.use('/api/auth', require('./routes/auth'));
-app.use('/api/professor', requireAuth, requireRole('professor'), require('./routes/professor'));
+app.use('/api/professor', requireAuth, requireRole('professor'), professorRoutes);
 app.use('/api/student', requireAuth, requireRole('student'), require('./routes/student'));
-app.use('/api/i18n', optionalAuth, require('./routes/i18n'));
+app.use('/api/i18n', requireAuth, require('./routes/i18n'));
 
 app.use('/api', (req, res) => res.status(404).json({ message: 'Not found.' }));
 
@@ -157,6 +176,50 @@ app.use((err, req, res, next) => {
     if (res.headersSent) return next(err);
     res.status(500).json({ message: 'Server error. Please try again.' });
 });
+
+async function pruneAuditLogBatch(batchSize = 500, retentionDays = 90) {
+    let totalDeleted = 0;
+    while (true) {
+        const { rowCount } = await pool.query(
+            `WITH expired AS (
+                 SELECT ctid
+                   FROM audit_log
+                  WHERE created_at < NOW() - ($1::int * INTERVAL '1 day')
+                  LIMIT $2
+             )
+             DELETE FROM audit_log a
+              USING expired e
+              WHERE a.ctid = e.ctid`,
+            [retentionDays, batchSize],
+        );
+        const deleted = rowCount || 0;
+        totalDeleted += deleted;
+        if (deleted < batchSize) break;
+    }
+    return totalDeleted;
+}
+
+async function pruneAiDailyQuotaBatch(batchSize = 500, retentionDays = 30) {
+    let totalDeleted = 0;
+    while (true) {
+        const { rowCount } = await pool.query(
+            `WITH expired AS (
+                 SELECT ctid
+                   FROM ai_daily_quota
+                  WHERE quota_date < CURRENT_DATE - ($1::int * INTERVAL '1 day')
+                  LIMIT $2
+             )
+             DELETE FROM ai_daily_quota q
+              USING expired e
+              WHERE q.ctid = e.ctid`,
+            [retentionDays, batchSize],
+        );
+        const deleted = rowCount || 0;
+        totalDeleted += deleted;
+        if (deleted < batchSize) break;
+    }
+    return totalDeleted;
+}
 
 async function runDueSchedules() {
     const dueJobs = [];
@@ -248,7 +311,20 @@ function startServer() {
             });
     };
     remindTick();
-    const remindTimer = setInterval(remindTick, 60 * 60 * 1000); // every hour
+    const remindTimer = setInterval(remindTick, 60 * 60 * 1000);
+
+    let runningMore = false;
+    const moreTick = () => {
+        if (runningMore) return;
+        runningMore = true;
+        Promise.all([sendEarlyWarningAlerts(), sendWeeklyDigests()])
+            .catch((err) => console.error('[mail jobs]', err))
+            .finally(() => {
+                runningMore = false;
+            });
+    };
+    moreTick();
+    const moreTimer = setInterval(moreTick, 60 * 60 * 1000);
 
     let runningCleanup = false;
     const cleanup = () => {
@@ -258,6 +334,8 @@ function startServer() {
             pool.query('DELETE FROM revoked_tokens WHERE expires_at < NOW()'),
             pool.query('DELETE FROM password_resets WHERE expires_at < NOW()'),
             pool.query('DELETE FROM email_verifications WHERE expires_at < NOW()'),
+            pruneAuditLogBatch(500, 90),
+            pruneAiDailyQuotaBatch(500, 30),
         ])
             .catch((err) => console.error('[cleanup]', err))
             .finally(() => {
@@ -271,6 +349,7 @@ function startServer() {
         clearInterval(timer);
         clearInterval(remindTimer);
         clearInterval(cleanupTimer);
+        clearInterval(moreTimer);
         if (typeof server.closeIdleConnections === 'function') server.closeIdleConnections();
         server.close(async () => {
             await professorRoutes.closeBrowser();

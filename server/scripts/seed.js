@@ -2,8 +2,8 @@
 const fs = require('fs');
 const path = require('path');
 
-if (process.env.NODE_ENV === 'production') {
-    console.error('Refusing to seed a production database.');
+if (process.env.NODE_ENV === 'production' || process.env.ALLOW_SEED !== 'true') {
+    console.error('Seeding needs ALLOW_SEED=true and a non-production NODE_ENV.');
     process.exit(1);
 }
 

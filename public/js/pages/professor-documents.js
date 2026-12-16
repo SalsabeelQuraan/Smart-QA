@@ -16,18 +16,33 @@
 (function () {
   "use strict";
 
-  var CONFIG = {
-    base: "/api/professor/documents",
-    maxBytes: 20 * 1024 * 1024,
-    allowed: ["pdf", "doc", "docx", "ppt", "pptx"],
+  var MB = 1024 * 1024;
+  var LANG_KEY = "qa-lang";
+  var LOCALE_PATHS = {
+    en: "/i18n/en.json",
+    ar: "/i18n/ar.json",
   };
 
-  var TYPES = {
-    syllabus: { label: "Syllabus", icon: "menu_book" },
-    lecture: { label: "Lecture Slides", icon: "co_present" },
-    exam: { label: "Exam / Quiz", icon: "assignment_turned_in" },
-    assignment: { label: "Assignment", icon: "assignment" },
+  var CONFIG = {
+    base: "/api/professor/documents",
+    maxBytes: 20 * MB,
+    allowed: ["pdf", "doc", "docx", "ppt", "pptx"],
+    analyzeTimeout: 150000,
+    pageSize: 50,
   };
+
+  var TYPE_ICONS = {
+    syllabus: "menu_book",
+    lecture: "co_present",
+    exam: "assignment_turned_in",
+    assignment: "assignment",
+  };
+
+  var locales = {
+    en: { types: {}, statuses: {}, stats: {}, messages: {}, labels: {} },
+    ar: { types: {}, statuses: {}, stats: {}, messages: {}, labels: {} },
+  };
+  var localesPromise = null;
 
   var state = {
     docs: [],
@@ -43,34 +58,94 @@
   }
 
   var esc = window.qa.esc;
+  var notify = window.qa.notify;
 
-  function request(url, opts) {
-    opts = opts || {};
-    return window.api.request(url, {
-      method: opts.method,
-      body: opts.body,
-      headers: opts.headers,
-      timeout: opts.timeout,
+  function currentLang() {
+    var attr = document.documentElement.getAttribute("lang");
+    if (attr === "ar" || attr === "en") return attr;
+    try {
+      return localStorage.getItem(LANG_KEY) === "ar" ? "ar" : "en";
+    } catch (e) {
+      return "en";
+    }
+  }
+
+  function loadLocales() {
+    if (localesPromise) return localesPromise;
+    localesPromise = Promise.all(
+      ["en", "ar"].map(function (code) {
+        return fetch(LOCALE_PATHS[code], { cache: "no-store" })
+          .then(function (res) {
+            return res.ok ? res.json() : {};
+          })
+          .then(function (data) {
+            var d = (data && data.documents) || {};
+            locales[code] = {
+              types: d.types || {},
+              statuses: d.statuses || {},
+              stats: d.stats || {},
+              messages: d.messages || {},
+              labels: d.labels || {},
+            };
+          })
+          .catch(function () {});
+      }),
+    );
+    return localesPromise;
+  }
+
+  function lookupSection(section, key) {
+    var lang = currentLang();
+    var secCur = (locales[lang] && locales[lang][section]) || {};
+    var secEn = (locales.en && locales.en[section]) || {};
+    if (Object.prototype.hasOwnProperty.call(secCur, key)) return secCur[key];
+    if (Object.prototype.hasOwnProperty.call(secEn, key)) return secEn[key];
+    return null;
+  }
+
+  function msg(key, args) {
+    var raw = lookupSection("messages", key);
+    var str = raw != null ? String(raw) : key;
+    if (!args || !args.length) return str;
+    return str.replace(/\{(\d+)\}/g, function (_, idx) {
+      var val = args[Number(idx)];
+      return val != null ? String(val) : "";
     });
   }
 
-  var notify = window.qa.notify;
+  function labelText(key) {
+    var v = lookupSection("labels", key);
+    return v != null ? String(v) : key;
+  }
+
+  function statText(key) {
+    var v = lookupSection("stats", key);
+    return v != null ? String(v) : key;
+  }
+
+  function typeInfo(type) {
+    var lbl = lookupSection("types", type);
+    return {
+      label: lbl != null ? String(lbl) : type,
+      icon: TYPE_ICONS[type] || "description",
+    };
+  }
 
   function formatSize(bytes) {
     if (!bytes) return "";
-    if (bytes < 1024 * 1024)
-      return Math.max(1, Math.round(bytes / 1024)) + " KB";
-    return (bytes / (1024 * 1024)).toFixed(1) + " MB";
+    if (bytes < MB) return Math.max(1, Math.round(bytes / 1024)) + " KB";
+    return (bytes / MB).toFixed(1) + " MB";
   }
 
   function formatDate(d) {
     if (!d) return "—";
     var date = new Date(d);
     if (isNaN(date.getTime())) return esc(d);
-    return date.toLocaleDateString(
-      document.documentElement.lang === "ar" ? "ar" : "en-GB",
-      { day: "2-digit", month: "short", year: "numeric" },
-    );
+    return date.toLocaleDateString(currentLang() === "ar" ? "ar" : "en-GB", {
+      day: "2-digit",
+      month: "short",
+      year: "numeric",
+    });
   }
 
   function extOf(name) {
@@ -177,8 +252,9 @@
   }
 
   function load() {
-    return request(CONFIG.base)
-      .then(function (data) {
+    return Promise.all([loadLocales(), window.api.request(CONFIG.base)])
+      .then(function (results) {
+        var data = results[1] || {};
         state.docs = data.documents || [];
         state.courses = data.courses || [];
         state.total = data.total != null ? data.total : state.docs.length;
@@ -192,22 +268,23 @@
         state.courses = s.courses;
         state.demo = true;
         state.total = state.docs.length;
-        notify("Demo mode: server not reachable.");
+        notify(msg("demoMode"));
       });
   }
 
   function statusBadge(s) {
-    var map = {
-      analyzed: ["bg-emerald-100 text-emerald-900", "Analyzed"],
-      pending: ["bg-amber-100 text-amber-900", "Pending"],
-      flagged: ["bg-errc text-err", "Flagged"],
+    var styleMap = {
+      analyzed: "bg-emerald-100 text-emerald-900",
+      pending: "bg-amber-100 text-amber-900",
+      flagged: "bg-errc text-err",
     };
-    var m = map[s] || ["bg-high text-onv", esc(s)];
+    var cls = styleMap[s] || "bg-high text-onv";
+    var text = lookupSection("statuses", s);
     return (
       '<span class="px-2 py-0.5 rounded-md text-[11px] font-semibold ' +
-      m[0] +
+      cls +
       '">' +
-      m[1] +
+      esc(text != null ? String(text) : s) +
       "</span>"
     );
   }
@@ -245,17 +322,17 @@
     var el = $("docStats");
     if (el) {
       el.innerHTML =
-        statCard("folder_open", "Documents", state.docs.length, "") +
-        statCard("task_alt", "Analyzed", count("analyzed"), "") +
+        statCard("folder_open", statText("documents"), state.docs.length, "") +
+        statCard("task_alt", statText("analyzed"), count("analyzed"), "") +
         statCard(
           "schedule",
-          "Pending",
+          statText("pending"),
           count("pending"),
           count("pending") ? "warn" : "",
         ) +
         statCard(
           "flag",
-          "Flagged",
+          statText("flagged"),
           count("flagged"),
           count("flagged") ? "bad" : "",
         );
@@ -264,9 +341,12 @@
     if (meta && state.docs.length) {
       meta.textContent =
         state.docs.length +
-        " documents · " +
+        " " +
+        statText("documents") +
+        " · " +
         count("pending") +
-        " pending analysis";
+        " " +
+        statText("pending");
     }
   }
 
@@ -277,8 +357,9 @@
     return state.docs.filter(function (d) {
       if (type && d.type !== type) return false;
       if (status && d.status !== status) return false;
-      if (q && (d.name + " " + courseLabel(d)).toLowerCase().indexOf(q) < 0)
+      if (q && (d.name + " " + courseLabel(d)).toLowerCase().indexOf(q) < 0) {
         return false;
+      }
       return true;
     });
   }
@@ -290,12 +371,17 @@
 
     if (!list.length) {
       body.innerHTML =
-        '<tr><td colspan="6" class="p-6 text-center text-onv">No documents found.</td></tr>';
+        '<tr><td colspan="6" class="p-6 text-center text-onv">' +
+        esc(msg("noDocsFound")) +
+        "</td></tr>";
     } else {
       body.innerHTML = list
         .map(function (d) {
-          var t = TYPES[d.type] || { label: d.type, icon: "description" };
+          var t = typeInfo(d.type);
           var sel = state.selected === d.id ? " bg-low" : "";
+          var analyzeLbl = esc(labelText("analyze"));
+          var downloadLbl = esc(labelText("download"));
+          var deleteLbl = esc(labelText("delete"));
           return (
             '<tr class="hover:bg-low cursor-pointer' +
             sel +
@@ -326,50 +412,72 @@
             (d.status === "pending"
               ? '<button data-act="analyze" data-id="' +
                 esc(d.id) +
-                '" class="p-1.5 rounded-lg hover:bg-high" title="Analyze" aria-label="Analyze"><span class="material-symbols-outlined">auto_awesome</span></button>'
+                '" class="p-1.5 rounded-lg hover:bg-high" title="' +
+                analyzeLbl +
+                '" aria-label="' +
+                analyzeLbl +
+                '"><span class="material-symbols-outlined">auto_awesome</span></button>'
               : "") +
             '<button data-act="download" data-id="' +
             esc(d.id) +
-            '" class="p-1.5 rounded-lg hover:bg-high" title="Download" aria-label="Download"><span class="material-symbols-outlined">download</span></button>' +
+            '" class="p-1.5 rounded-lg hover:bg-high" title="' +
+            downloadLbl +
+            '" aria-label="' +
+            downloadLbl +
+            '"><span class="material-symbols-outlined">download</span></button>' +
             '<button data-act="delete" data-id="' +
             esc(d.id) +
-            '" class="p-1.5 rounded-lg hover:bg-high text-err" title="Delete" aria-label="Delete"><span class="material-symbols-outlined">delete</span></button>' +
+            '" class="p-1.5 rounded-lg hover:bg-high text-err" title="' +
+            deleteLbl +
+            '" aria-label="' +
+            deleteLbl +
+            '"><span class="material-symbols-outlined">delete</span></button>' +
             "</div></td></tr>"
           );
         })
         .join("");
     }
     var foot = $("tfoot");
-    if (foot)
+    if (foot) {
       foot.textContent =
         "Showing " + list.length + " of " + state.total + " documents";
+    }
     renderMore();
   }
 
   function renderMore() {
     var foot = $("tfoot");
-    if (!foot || state.docs.length >= state.total) return;
+    if (!foot) return;
     var oldBtn = foot.querySelector("[data-load-more]");
     if (oldBtn) oldBtn.remove();
+    if (state.docs.length >= state.total) return;
+
     var btn = document.createElement("button");
     btn.type = "button";
     btn.setAttribute("data-load-more", "1");
     btn.className =
       "ms-3 px-3 py-1 rounded-lg bg-high text-pri text-xs font-semibold hover:opacity-80";
-    btn.textContent = "Load more";
+    btn.textContent = msg("loadMore");
     btn.addEventListener("click", loadMore);
     foot.appendChild(btn);
   }
 
   function loadMore() {
-    request(CONFIG.base + "?limit=50&offset=" + state.docs.length)
+    var url =
+      CONFIG.base +
+      "?limit=" +
+      CONFIG.pageSize +
+      "&offset=" +
+      state.docs.length;
+    window.api
+      .request(url)
       .then(function (d) {
         state.docs = state.docs.concat(d.documents || []);
         state.total = d.total != null ? d.total : state.docs.length;
         renderAll();
       })
       .catch(function () {
-        notify("Could not load more documents.");
+        notify(msg("loadMoreFailed"));
       });
   }
 
@@ -381,10 +489,10 @@
     })[0];
     if (!d) {
       el.innerHTML =
-        '<p class="text-onv text-sm">Select a document to see its analysis summary.</p>';
+        '<p class="text-onv text-sm">' + esc(msg("selectDocHint")) + "</p>";
       return;
     }
-    var t = TYPES[d.type] || { label: d.type };
+    var t = typeInfo(d.type);
     var s = d.summary;
     var row = function (k, v) {
       return (
@@ -399,24 +507,31 @@
       '<div class="font-semibold text-pri break-words" data-user>' +
       esc(d.name) +
       "</div>" +
-      row("Type", esc(t.label)) +
-      row("Course", esc(courseLabel(d))) +
-      row("Uploaded", formatDate(d.uploadedAt)) +
-      row("Status", statusBadge(d.status)) +
+      row(esc(labelText("type")), esc(t.label)) +
+      row(esc(labelText("course")), esc(courseLabel(d))) +
+      row(esc(labelText("uploaded")), formatDate(d.uploadedAt)) +
+      row(esc(labelText("status")), statusBadge(d.status)) +
       (s
-        ? row("Quality score", esc(s.score) + "%") +
-          row("Pages / slides", esc(s.pages)) +
-          row("CLOs detected", esc(s.clos)) +
+        ? row(esc(labelText("qualityScore")), esc(s.score) + "%") +
+          row(esc(labelText("pagesOrSlides")), esc(s.pages)) +
+          row(esc(labelText("closDetected")), esc(s.clos)) +
           (s.skills
-            ? row("Tasks found", esc(s.skills.tasks)) +
-              row("Highest skill level", esc(s.skills.top)) +
-              row("Skills", esc(s.skills.tags.join(", ") || "—"))
+            ? row(esc(labelText("tasksFound")), esc(s.skills.tasks)) +
+              row(esc(labelText("highestSkillLevel")), esc(s.skills.top)) +
+              row(
+                esc(labelText("skills")),
+                esc(s.skills.tags.join(", ") || "—"),
+              )
             : "")
-        : '<p class="text-xs text-onv">Not analyzed yet.</p>') +
+        : '<p class="text-xs text-onv">' +
+          esc(msg("notAnalyzedYet")) +
+          "</p>") +
       (d.status === "pending"
         ? '<button data-act="analyze" data-id="' +
           esc(d.id) +
-          '" class="inline-flex items-center justify-center gap-1 px-4 py-2 rounded-lg bg-pri text-onpri text-sm font-semibold hover:opacity-90"><span class="material-symbols-outlined">auto_awesome</span>Analyze now</button>'
+          '" class="inline-flex items-center justify-center gap-1 px-4 py-2 rounded-lg bg-pri text-onpri text-sm font-semibold hover:opacity-90"><span class="material-symbols-outlined">auto_awesome</span>' +
+          esc(msg("analyzeNow")) +
+          "</button>"
         : "");
   }
 
@@ -424,15 +539,17 @@
     var el = $("typeBreakdown");
     if (!el) return;
     var total = state.docs.length || 1;
-    el.innerHTML = Object.keys(TYPES)
+    var keys = Object.keys(TYPE_ICONS);
+    el.innerHTML = keys
       .map(function (k) {
+        var info = typeInfo(k);
         var n = state.docs.filter(function (d) {
           return d.type === k;
         }).length;
         var pct = Math.round((n / total) * 100);
         return (
           '<div><div class="flex justify-between text-xs font-semibold mb-1"><span class="text-pri">' +
-          TYPES[k].label +
+          esc(info.label) +
           '</span><span class="text-onv">' +
           n +
           "</span></div>" +
@@ -454,7 +571,8 @@
       });
     });
     if (!items.length) {
-      el.innerHTML = '<p class="text-sm text-onv">No issues found.</p>';
+      el.innerHTML =
+        '<p class="text-sm text-onv">' + esc(msg("noIssues")) + "</p>";
       return;
     }
     el.innerHTML = items
@@ -527,21 +645,23 @@
           ? [
               {
                 severity: "medium",
-                text: "Low alignment with course learning outcomes.",
+                text: msg("lowCloAlignment"),
               },
             ]
           : [];
       return Promise.resolve();
     }
-    return request(CONFIG.base + "/" + encodeURIComponent(id) + "/analyze", {
-      method: "POST",
-      timeout: 150000,
-    }).then(function (res) {
-      var updated = res.document || res;
-      Object.keys(updated).forEach(function (k) {
-        d[k] = updated[k];
+    return window.api
+      .request(CONFIG.base + "/" + encodeURIComponent(id) + "/analyze", {
+        method: "POST",
+        timeout: CONFIG.analyzeTimeout,
+      })
+      .then(function (res) {
+        var updated = res.document || res;
+        Object.keys(updated).forEach(function (k) {
+          d[k] = updated[k];
+        });
       });
-    });
   }
 
   function analyzePending() {
@@ -549,7 +669,7 @@
       return d.status === "pending";
     });
     if (!pending.length) {
-      notify("No pending documents.");
+      notify(msg("noPending"));
       return;
     }
 
@@ -574,10 +694,9 @@
       }, Promise.resolve())
       .then(function () {
         notify(
-          okCount +
-            " analyzed" +
-            (failCount ? ", " + failCount + " failed" : "") +
-            ".",
+          failCount
+            ? msg("analyzedResultWithFailed", [okCount, failCount])
+            : msg("analyzedResult", [okCount]),
         );
       })
       .then(function () {
@@ -588,7 +707,7 @@
 
   function deleteDoc(id) {
     var d = findDoc(id);
-    if (!d || !window.confirm('Delete "' + d.name + '"?')) return;
+    if (!d || !window.confirm(msg("confirmDelete", [d.name]))) return;
 
     var done = function () {
       state.docs = state.docs.filter(function (x) {
@@ -597,22 +716,23 @@
       if (state.selected === d.id) state.selected = null;
       state.total = Math.max(0, state.total - 1);
       renderAll();
-      notify("Document deleted.");
+      notify(msg("docDeleted"));
     };
     if (state.demo) return done();
-    request(CONFIG.base + "/" + encodeURIComponent(id), { method: "DELETE" })
+    window.api
+      .request(CONFIG.base + "/" + encodeURIComponent(id), { method: "DELETE" })
       .then(done)
       .catch(function (e) {
-        notify(e.message || "Could not delete the document.");
+        notify((e && e.message) || msg("deleteFailed"));
       });
   }
 
   function downloadDoc(id) {
     var d = findDoc(id);
     if (!d) return;
-    if (state.demo) return notify("Download is not available in demo mode.");
+    if (state.demo) return notify(msg("demoDownload"));
     window.api.professor.downloadDocument(id, d.name).catch(function () {
-      notify("Could not download the file.");
+      notify(msg("downloadFailed"));
     });
   }
 
@@ -624,17 +744,21 @@
       '<div class="flex justify-between gap-2 text-sm"><span class="font-semibold text-pri truncate" data-user>' +
       esc(file.name) +
       "</span>" +
-      '<span class="q-status text-xs text-onv">Waiting…</span></div>' +
+      '<span class="q-status text-xs text-onv">' +
+      esc(msg("waiting")) +
+      "</span></div>" +
       '<div class="h-1.5 rounded-full bg-high overflow-hidden"><div class="q-bar h-full w-0 bg-sec transition-all"></div></div>';
     if (q) q.appendChild(el);
     return {
       status: function (text, bad) {
         var s = el.querySelector(".q-status");
+        if (!s) return;
         s.textContent = text;
         s.className = "q-status text-xs " + (bad ? "text-err" : "text-onv");
       },
       progress: function (p) {
-        el.querySelector(".q-bar").style.width = p + "%";
+        var bar = el.querySelector(".q-bar");
+        if (bar) bar.style.width = p + "%";
       },
       remove: function (ms) {
         setTimeout(function () {
@@ -652,12 +776,12 @@
       type === "lecture" && $("uploadWeek") ? $("uploadWeek").value : "";
 
     if (CONFIG.allowed.indexOf(extOf(file.name)) < 0) {
-      ui.status("Unsupported file type", true);
+      ui.status(msg("unsupportedType"), true);
       ui.remove(4000);
       return Promise.resolve();
     }
     if (file.size > CONFIG.maxBytes) {
-      ui.status("Larger than 20 MB", true);
+      ui.status(msg("tooLarge", [Math.round(CONFIG.maxBytes / MB)]), true);
       ui.remove(4000);
       return Promise.resolve();
     }
@@ -666,7 +790,7 @@
       state.docs.unshift(doc);
       state.total++;
       ui.progress(100);
-      ui.status("Uploaded");
+      ui.status(msg("uploaded"));
       ui.remove(2500);
       renderAll();
     }
@@ -696,11 +820,11 @@
     return window.api
       .upload(CONFIG.base, fd, function (p) {
         ui.progress(p);
-        ui.status("Uploading…");
+        ui.status(msg("uploading"));
       })
       .then(function (body) {
         added(
-          body.document || {
+          (body && body.document) || {
             id: state.nextId++,
             name: file.name,
             type: type,
@@ -714,7 +838,7 @@
         );
       })
       .catch(function (err) {
-        ui.status(err.message || "Upload failed", true);
+        ui.status((err && err.message) || msg("uploadFailed"), true);
         ui.remove(5000);
       });
   }
@@ -737,16 +861,18 @@
   function initDropzone() {
     var zone = $("dropzone");
     var input = $("fileInput");
-    if (input)
+    if (input) {
       input.addEventListener("change", function () {
         handleFiles(input.files);
       });
+    }
 
     var btn = $("uploadBtn");
-    if (btn && input)
+    if (btn && input) {
       btn.addEventListener("click", function () {
         input.click();
       });
+    }
 
     if (!zone) return;
     ["dragenter", "dragover"].forEach(function (ev) {
@@ -778,15 +904,20 @@
     }
     ["docFilter", "typeFilter", "statusFilter"].forEach(function (id) {
       var el = $(id);
-      if (el)
+      if (el) {
         el.addEventListener(
           id === "docFilter" ? "input" : "change",
           renderTable,
         );
+      }
     });
 
     var all = $("analyzeAll");
     if (all) all.addEventListener("click", analyzePending);
+
+    window.addEventListener("qa:prefs", function () {
+      loadLocales().then(renderAll);
+    });
 
     document.addEventListener("click", function (e) {
       var actBtn = e.target.closest("[data-act]");
@@ -798,11 +929,11 @@
           actBtn.disabled = true;
           analyzeDoc(id)
             .then(function () {
-              notify("Analysis complete.");
+              notify(msg("analysisComplete"));
             })
             .catch(function (err) {
               actBtn.disabled = false;
-              notify(err.message || "Analysis failed.");
+              notify((err && err.message) || msg("analysisFailed"));
             })
             .then(renderAll);
         } else if (act === "download") downloadDoc(id);

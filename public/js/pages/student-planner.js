@@ -26,13 +26,28 @@
   var CONFIG = {
     base: "/api/student/planner",
     demoKey: "qa-planner-demo",
+    langKey: "qa-lang",
     heavyDayHours: 6,
+    warnLoadHours: 4,
+    urgentDays: 2,
+    lookaheadDays: 10,
+    defaultExamHours: 4,
+    defaultDeadlineHours: 2,
+    msPerDay: 86400000,
     focusMin: 25,
     breakMin: 5,
     useSampleOnError: !!(window.api && window.api.demoEnabled()),
   };
 
-  var DAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+  var DAY_KEYS = [
+    "planner.daySun",
+    "planner.dayMon",
+    "planner.dayTue",
+    "planner.dayWed",
+    "planner.dayThu",
+    "planner.dayFri",
+    "planner.daySat",
+  ];
   var COLORS = [
     "sec",
     "emerald-500",
@@ -41,13 +56,18 @@
     "err",
     "slate-400",
   ];
-  var TYPE_LABEL = { study: "Study", deadline: "Deadline", exam: "Exam" };
+  var TYPE_KEYS = {
+    study: "planner.typeStudy",
+    deadline: "planner.typeDeadline",
+    exam: "planner.typeExam",
+  };
   var TYPE_ICON = {
     study: "menu_book",
     deadline: "assignment",
     exam: "school",
   };
 
+  var i18n = null;
   var state = {
     data: { courses: [], tasks: [] },
     weekStart: null,
@@ -70,16 +90,21 @@
   var esc = window.qa.esc;
   var notify = window.qa.notify;
   var kpi = window.qa.kpi;
+  var sum = window.qa.sum;
+  var readStore = window.qaStore.read;
 
-  function readStore(key) {
-    try {
-      return localStorage.getItem(key) || sessionStorage.getItem(key);
-    } catch (e) {
-      return null;
-    }
+  function t(key, params) {
+    if (!i18n || typeof i18n.t !== "function") return key;
+    return i18n.t(key, params);
   }
 
-  var sum = window.qa.sum;
+  function dayLabel(dayIndex) {
+    return t(DAY_KEYS[dayIndex] || DAY_KEYS[0]);
+  }
+
+  function typeLabel(type) {
+    return t(TYPE_KEYS[type] || TYPE_KEYS.study);
+  }
 
   function pad(n) {
     return (n < 10 ? "0" : "") + n;
@@ -90,6 +115,7 @@
       d.getFullYear() + "-" + pad(d.getMonth() + 1) + "-" + pad(d.getDate())
     );
   }
+
   function toDay(v) {
     if (!v) return "";
     var str = String(v).trim();
@@ -97,28 +123,33 @@
     var d = new Date(str);
     return isNaN(d.getTime()) ? str.slice(0, 10) : iso(d);
   }
+
   function parseDate(s) {
     var p = String(s).slice(0, 10).split("-");
     return new Date(Number(p[0]), Number(p[1]) - 1, Number(p[2]));
   }
+
   function addDays(d, n) {
     var x = new Date(d);
     x.setDate(x.getDate() + n);
     return x;
   }
+
   function startOfWeek(d) {
     var x = new Date(d);
     x.setHours(0, 0, 0, 0);
     x.setDate(x.getDate() - x.getDay());
     return x;
   }
+
   function today() {
     var d = new Date();
     d.setHours(0, 0, 0, 0);
     return d;
   }
+
   function daysUntil(s) {
-    return Math.round((parseDate(s) - today()) / 86400000);
+    return Math.round((parseDate(s) - today()) / CONFIG.msPerDay);
   }
 
   function fmtDate(s, withYear) {
@@ -133,10 +164,10 @@
   }
 
   function when(n) {
-    if (n < 0) return Math.abs(n) + "d overdue";
-    if (n === 0) return "Today";
-    if (n === 1) return "Tomorrow";
-    return "In " + n + " days";
+    if (n < 0) return t("planner.whenOverdue", { days: Math.abs(n) });
+    if (n === 0) return t("planner.whenToday");
+    if (n === 1) return t("planner.whenTomorrow");
+    return t("planner.whenInDays", { days: n });
   }
 
   function weekDates() {
@@ -145,8 +176,8 @@
     return out;
   }
 
-  function inWeek(t) {
-    var d = parseDate(t.date);
+  function inWeek(taskItem) {
+    var d = parseDate(taskItem.date);
     return d >= state.weekStart && d < addDays(state.weekStart, 7);
   }
 
@@ -157,15 +188,6 @@
       })
       .indexOf(code);
     return COLORS[(i < 0 ? 0 : i) % COLORS.length];
-  }
-
-  function request(url, opts) {
-    opts = opts || {};
-    return window.api.request(url, {
-      method: opts.method,
-      body: opts.body,
-      headers: opts.headers,
-    });
   }
 
   function sampleData() {
@@ -260,15 +282,15 @@
     raw = raw || {};
     var mapType = { assignment: "deadline", quiz: "exam", exam: "exam" };
 
-    var own = (raw.tasks || []).map(function (t) {
+    var own = (raw.tasks || []).map(function (taskItem) {
       return {
-        id: t.id,
-        title: t.title || "",
-        course: t.course || t.courseCode || "",
-        date: toDay(t.date || t.dueDate || ""),
-        hours: Number(t.hours) || 1,
-        type: TYPE_LABEL[t.type] ? t.type : "study",
-        done: !!t.done,
+        id: taskItem.id,
+        title: taskItem.title || "",
+        course: taskItem.course || taskItem.courseCode || "",
+        date: toDay(taskItem.date || taskItem.dueDate || ""),
+        hours: Number(taskItem.hours) || 1,
+        type: TYPE_KEYS[taskItem.type] ? taskItem.type : "study",
+        done: !!taskItem.done,
         readonly: false,
         overdueTag: false,
         hasProfHours: false,
@@ -343,7 +365,8 @@
   }
 
   function load() {
-    return request(CONFIG.base)
+    return window.api
+      .request(CONFIG.base)
       .then(function (d) {
         state.demo = false;
         state.data = normalize(d);
@@ -358,17 +381,18 @@
           saved = JSON.parse(readStore(CONFIG.demoKey) || "null");
         } catch (e) {}
         state.data = normalize(saved || sampleData());
-        state.data.tasks.forEach(function (t) {
-          if (typeof t.id === "number")
-            state.nextId = Math.max(state.nextId, t.id + 1);
+        state.data.tasks.forEach(function (taskItem) {
+          if (typeof taskItem.id === "number") {
+            state.nextId = Math.max(state.nextId, taskItem.id + 1);
+          }
         });
-        notify("Demo mode: server not reachable.");
+        notify(t("planner.demoMode"));
       });
   }
 
   function findTask(id) {
-    return state.data.tasks.filter(function (t) {
-      return String(t.id) === String(id);
+    return state.data.tasks.filter(function (taskItem) {
+      return String(taskItem.id) === String(id);
     })[0];
   }
 
@@ -380,39 +404,43 @@
       saveDemo();
       return Promise.resolve(task);
     }
-    return request(CONFIG.base + "/tasks", {
-      method: "POST",
-      body: JSON.stringify(task),
-    }).then(function (res) {
-      var t = normalize({ tasks: [res.task || res] }).tasks[0];
-      state.data.tasks.push(t);
-      return t;
-    });
+    return window.api
+      .request(CONFIG.base + "/tasks", {
+        method: "POST",
+        body: JSON.stringify(task),
+      })
+      .then(function (res) {
+        var created = normalize({ tasks: [res.task || res] }).tasks[0];
+        state.data.tasks.push(created);
+        return created;
+      });
   }
 
   function setDone(id, done) {
-    var t = findTask(id);
-    if (!t) return Promise.resolve();
-    if (t.readonly) {
-      notify("This item comes from your professor.");
+    var taskItem = findTask(id);
+    if (!taskItem) return Promise.resolve();
+    if (taskItem.readonly) {
+      notify(t("planner.readonlyNotice"));
       return Promise.resolve();
     }
     if (state.demo) {
-      t.done = done;
+      taskItem.done = done;
       saveDemo();
       return Promise.resolve();
     }
-    return request(CONFIG.base + "/tasks/" + encodeURIComponent(id), {
-      method: "PUT",
-      body: JSON.stringify({ done: done }),
-    }).then(function () {
-      t.done = done;
-    });
+    return window.api
+      .request(CONFIG.base + "/tasks/" + encodeURIComponent(id), {
+        method: "PUT",
+        body: JSON.stringify({ done: done }),
+      })
+      .then(function () {
+        taskItem.done = done;
+      });
   }
 
   function deleteTask(id) {
-    var t = findTask(id);
-    if (!t || t.readonly) return Promise.resolve();
+    var taskItem = findTask(id);
+    if (!taskItem || taskItem.readonly) return Promise.resolve();
     var done = function () {
       state.data.tasks = state.data.tasks.filter(function (item) {
         return String(item.id) !== String(id);
@@ -423,9 +451,11 @@
       done();
       return Promise.resolve();
     }
-    return request(CONFIG.base + "/tasks/" + encodeURIComponent(id), {
-      method: "DELETE",
-    }).then(done);
+    return window.api
+      .request(CONFIG.base + "/tasks/" + encodeURIComponent(id), {
+        method: "DELETE",
+      })
+      .then(done);
   }
 
   function weekTasks() {
@@ -435,22 +465,22 @@
   function studyHours(list) {
     return sum(
       list
-        .filter(function (t) {
-          return t.type === "study";
+        .filter(function (taskItem) {
+          return taskItem.type === "study";
         })
-        .map(function (t) {
-          return t.hours;
+        .map(function (taskItem) {
+          return taskItem.hours;
         }),
     );
   }
 
   function upcomingDeadlines() {
     return state.data.tasks
-      .filter(function (t) {
+      .filter(function (taskItem) {
         return (
-          (t.type === "deadline" || t.type === "exam") &&
-          !t.done &&
-          daysUntil(t.date) >= 0
+          (taskItem.type === "deadline" || taskItem.type === "exam") &&
+          !taskItem.done &&
+          daysUntil(taskItem.date) >= 0
         );
       })
       .sort(function (a, b) {
@@ -459,45 +489,55 @@
   }
 
   function overdue() {
-    return state.data.tasks.filter(function (t) {
-      return !t.done && daysUntil(t.date) < 0 && t.type !== "exam";
+    return state.data.tasks.filter(function (taskItem) {
+      return (
+        !taskItem.done &&
+        daysUntil(taskItem.date) < 0 &&
+        taskItem.type !== "exam"
+      );
     });
   }
 
   function dayLoad(d) {
     return sum(
       state.data.tasks
-        .filter(function (t) {
-          return t.date === iso(d) && t.type === "study";
+        .filter(function (taskItem) {
+          return taskItem.date === iso(d) && taskItem.type === "study";
         })
-        .map(function (t) {
-          return t.hours;
+        .map(function (taskItem) {
+          return taskItem.hours;
         }),
     );
   }
 
-  function requiredHoursForTarget(t) {
-    if (t.hasProfHours && Number(t.hours) > 0) return Number(t.hours);
-    return t.type === "exam" ? 4 : 2;
+  function requiredHoursForTarget(taskItem) {
+    if (taskItem.hasProfHours && Number(taskItem.hours) > 0) {
+      return Number(taskItem.hours);
+    }
+    return taskItem.type === "exam"
+      ? CONFIG.defaultExamHours
+      : CONFIG.defaultDeadlineHours;
   }
 
   function renderHeader() {
+    document.title = t("planner.pageTitle");
+
     var end = addDays(state.weekStart, 6);
     var label = $("weekLabel");
-    if (label)
+    if (label) {
       label.textContent =
         fmtDate(iso(state.weekStart)) + " – " + fmtDate(iso(end), true);
+    }
 
     var meta = $("meta");
     if (meta) {
       var wt = weekTasks();
-      var open = wt.filter(function (t) {
-        return !t.done;
+      var open = wt.filter(function (taskItem) {
+        return !taskItem.done;
       }).length;
       meta.textContent = [
         state.data.term,
-        wt.length + " items this week",
-        open + " still open",
+        t("planner.metaSummary", { count: wt.length, open: open }),
       ]
         .filter(Boolean)
         .join(" · ");
@@ -511,48 +551,57 @@
     var planned = window.qa.round(studyHours(wt), 1);
     var doneH = window.qa.round(
       studyHours(
-        wt.filter(function (t) {
-          return t.done;
+        wt.filter(function (taskItem) {
+          return taskItem.done;
         }),
       ),
       1,
     );
     var pct = planned ? Math.round((doneH / planned) * 100) : 0;
-    var due = wt.filter(function (t) {
-      return (t.type === "deadline" || t.type === "exam") && !t.done;
+    var due = wt.filter(function (taskItem) {
+      return (
+        (taskItem.type === "deadline" || taskItem.type === "exam") &&
+        !taskItem.done
+      );
     }).length;
     var late = overdue().length;
 
     el.innerHTML =
-      kpi("schedule", "Planned study", planned + " h", "This week", "") +
+      kpi(
+        "schedule",
+        t("planner.kpiPlannedTitle"),
+        t("planner.loadHoursSuffix", { hours: planned }),
+        t("planner.kpiPlannedSub"),
+        "",
+      ) +
       kpi(
         "task_alt",
-        "Completed",
-        doneH + " h",
-        pct + "% of planned study",
+        t("planner.kpiDoneTitle"),
+        t("planner.loadHoursSuffix", { hours: doneH }),
+        t("planner.kpiDoneSub", { pct: pct }),
         pct >= 70 ? "good" : "",
       ) +
       kpi(
         "event_upcoming",
-        "Due this week",
+        t("planner.kpiDueTitle"),
         due,
-        "Deadlines and exams",
+        t("planner.kpiDueSub"),
         due >= 3 ? "warn" : "",
       ) +
       kpi(
         "running_with_errors",
-        "Overdue",
+        t("planner.kpiOverdueTitle"),
         late,
-        late ? "Needs attention" : "All caught up",
+        late ? t("planner.kpiOverdueYes") : t("planner.kpiOverdueNo"),
         late ? "bad" : "good",
       );
   }
 
-  function chipClass(t) {
-    if (t.done) return "bg-emerald-500 text-white";
-    if (t.overdueTag) return "bg-err text-white ring-1 ring-err";
-    if (t.type === "exam") return "bg-err text-white";
-    if (t.type === "deadline") return "bg-amber-400 text-slate-900";
+  function chipClass(taskItem) {
+    if (taskItem.done) return "bg-sec text-onpri";
+    if (taskItem.overdueTag) return "bg-err text-onpri ring-1 ring-err";
+    if (taskItem.type === "exam") return "bg-err text-onpri";
+    if (taskItem.type === "deadline") return "bg-acc text-onpri";
     return "bg-sec text-onpri";
   }
 
@@ -564,18 +613,18 @@
     el.innerHTML = weekDates()
       .map(function (d) {
         var key = iso(d);
-        var items = state.data.tasks.filter(function (t) {
-          return t.date === key;
+        var items = state.data.tasks.filter(function (taskItem) {
+          return taskItem.date === key;
         });
         var isToday = key === t0;
         var load = window.qa.round(
           sum(
             items
-              .filter(function (t) {
-                return t.type === "study";
+              .filter(function (taskItem) {
+                return taskItem.type === "study";
               })
-              .map(function (t) {
-                return t.hours;
+              .map(function (taskItem) {
+                return taskItem.hours;
               }),
           ),
           1,
@@ -587,57 +636,62 @@
           '<div class="flex items-baseline justify-between"><span class="text-[11px] font-semibold uppercase ' +
           (isToday ? "text-sec" : "text-onv") +
           '">' +
-          DAYS[d.getDay()] +
+          esc(dayLabel(d.getDay())) +
           "</span>" +
           '<span class="text-sm font-bold text-pri">' +
           d.getDate() +
           "</span></div>" +
           (items.length
             ? items
-                .map(function (t) {
-                  var tip = t.readonly
-                    ? t.title +
-                      " · " +
-                      t.course +
-                      " · " +
-                      t.hours +
-                      " h" +
-                      (t.overdueTag ? " (Overdue)" : "")
-                    : t.title +
-                      " · " +
-                      t.course +
-                      " · " +
-                      t.hours +
-                      " h (click to " +
-                      (t.done ? "reopen" : "complete") +
-                      ")";
+                .map(function (taskItem) {
+                  var tip = taskItem.readonly
+                    ? t("planner.tipReadonly", {
+                        title: taskItem.title,
+                        course: taskItem.course,
+                        hours: taskItem.hours,
+                        overduePart: taskItem.overdueTag
+                          ? t("planner.tipOverdueSuffix")
+                          : "",
+                      })
+                    : t("planner.tipEditable", {
+                        title: taskItem.title,
+                        course: taskItem.course,
+                        hours: taskItem.hours,
+                        action: taskItem.done
+                          ? t("planner.actionReopen")
+                          : t("planner.actionComplete"),
+                      });
                   return (
                     '<button type="button" data-toggle="' +
-                    esc(t.id) +
+                    esc(taskItem.id) +
                     '" aria-pressed="' +
-                    (t.done ? "true" : "false") +
+                    (taskItem.done ? "true" : "false") +
                     '" class="text-start rounded px-1.5 py-1 text-[11px] leading-tight ' +
-                    chipClass(t) +
+                    chipClass(taskItem) +
                     '" title="' +
                     esc(tip) +
                     '">' +
                     '<span class="font-bold block truncate">' +
-                    esc(t.course) +
-                    (t.overdueTag ? " · Overdue" : "") +
+                    esc(taskItem.course) +
+                    (taskItem.overdueTag
+                      ? esc(t("planner.badgeOverdueSuffix"))
+                      : "") +
                     "</span>" +
                     '<span class="block truncate' +
-                    (t.done ? " line-through" : "") +
-                    '">' +
-                    esc(t.title) +
+                    (taskItem.done ? " line-through" : "") +
+                    '" data-user>' +
+                    esc(taskItem.title) +
                     "</span></button>"
                   );
                 })
                 .join("")
-            : '<span class="text-[11px] text-onv opacity-60">Free day</span>') +
+            : '<span class="text-[11px] text-onv opacity-60">' +
+              esc(t("planner.freeDay")) +
+              "</span>") +
           (load
             ? '<span class="mt-auto text-[10px] font-semibold text-onv">' +
-              load +
-              " h study</span>"
+              esc(t("planner.dayStudyLoad", { hours: load })) +
+              "</span>"
             : "") +
           "</div>"
         );
@@ -649,18 +703,19 @@
       var heavy = weekDates().filter(function (d) {
         return dayLoad(d) > CONFIG.heavyDayHours;
       });
+      var heavyNames = heavy
+        .map(function (d) {
+          return dayLabel(d.getDay());
+        })
+        .join(", ");
       warn.innerHTML = heavy.length
         ? '<div class="flex gap-2 p-3 rounded-lg bg-errc text-err text-sm"><span class="material-symbols-outlined">warning</span>' +
-          "<div><b>Heavy study load on " +
-          heavy
-            .map(function (d) {
-              return DAYS[d.getDay()];
-            })
-            .join(", ") +
+          "<div><b>" +
+          esc(t("planner.heavyLoadTitle", { days: heavyNames })) +
           "</b>" +
-          '<p class="text-xs">More than ' +
-          CONFIG.heavyDayHours +
-          " hours planned. Move some sessions to lighter days.</p></div></div>"
+          '<p class="text-xs">' +
+          esc(t("planner.heavyLoadDesc", { max: CONFIG.heavyDayHours })) +
+          "</p></div></div>"
         : "";
     }
   }
@@ -670,13 +725,15 @@
     if (!sel) return;
     var cur = sel.value || "all";
     sel.innerHTML =
-      '<option value="all">All courses</option>' +
+      '<option value="all">' +
+      esc(t("planner.allCourses")) +
+      "</option>" +
       state.data.courses
         .map(function (c) {
           return (
             '<option value="' +
             esc(c.code) +
-            '">' +
+            '" data-user>' +
             esc(c.code + " — " + c.name) +
             "</option>"
           );
@@ -689,14 +746,25 @@
     var q = ($("taskFilter") ? $("taskFilter").value : "").trim().toLowerCase();
     var course = $("courseFilter") ? $("courseFilter").value : "all";
     return state.data.tasks
-      .filter(function (t) {
-        if (state.tab === "done" && !t.done) return false;
-        if (state.tab !== "all" && state.tab !== "done" && t.type !== state.tab)
+      .filter(function (taskItem) {
+        if (state.tab === "done" && !taskItem.done) return false;
+        if (
+          state.tab !== "all" &&
+          state.tab !== "done" &&
+          taskItem.type !== state.tab
+        ) {
           return false;
-        if (state.tab !== "done" && state.tab !== "all" && t.done) return false;
-        if (course !== "all" && t.course !== course) return false;
-        if (q && (t.title + " " + t.course).toLowerCase().indexOf(q) < 0)
+        }
+        if (state.tab !== "done" && state.tab !== "all" && taskItem.done) {
           return false;
+        }
+        if (course !== "all" && taskItem.course !== course) return false;
+        if (
+          q &&
+          (taskItem.title + " " + taskItem.course).toLowerCase().indexOf(q) < 0
+        ) {
+          return false;
+        }
         return true;
       })
       .sort(function (a, b) {
@@ -709,50 +777,50 @@
     if (!el) return;
     var all = state.data.tasks;
     var tabs = [
-      { key: "all", label: "All", count: all.length },
+      { key: "all", label: t("planner.tabAll"), count: all.length },
       {
         key: "study",
-        label: "Study",
-        count: all.filter(function (t) {
-          return t.type === "study" && !t.done;
+        label: t("planner.tabStudy"),
+        count: all.filter(function (taskItem) {
+          return taskItem.type === "study" && !taskItem.done;
         }).length,
       },
       {
         key: "deadline",
-        label: "Deadlines",
-        count: all.filter(function (t) {
-          return t.type === "deadline" && !t.done;
+        label: t("planner.tabDeadlines"),
+        count: all.filter(function (taskItem) {
+          return taskItem.type === "deadline" && !taskItem.done;
         }).length,
       },
       {
         key: "exam",
-        label: "Exams",
-        count: all.filter(function (t) {
-          return t.type === "exam" && !t.done;
+        label: t("planner.tabExams"),
+        count: all.filter(function (taskItem) {
+          return taskItem.type === "exam" && !taskItem.done;
         }).length,
       },
       {
         key: "done",
-        label: "Done",
-        count: all.filter(function (t) {
-          return t.done;
+        label: t("planner.tabDone"),
+        count: all.filter(function (taskItem) {
+          return taskItem.done;
         }).length,
       },
     ];
     el.innerHTML = tabs
-      .map(function (t) {
-        var on = state.tab === t.key;
+      .map(function (tabItem) {
+        var on = state.tab === tabItem.key;
         return (
           '<button type="button" data-tab="' +
-          t.key +
+          tabItem.key +
           '" aria-pressed="' +
           (on ? "true" : "false") +
           '" class="px-3 py-1.5 rounded-lg text-sm font-semibold ' +
           (on ? "bg-pri text-onpri" : "bg-low text-onv hover:bg-high") +
           '">' +
-          esc(t.label) +
+          esc(tabItem.label) +
           ' <span class="text-[11px] opacity-75">' +
-          t.count +
+          tabItem.count +
           "</span></button>"
         );
       })
@@ -766,95 +834,114 @@
 
     if (!list.length) {
       el.innerHTML =
-        '<div class="p-8 text-center text-onv text-sm">No tasks found. Add one or use Auto-Plan Week.</div>';
+        '<div class="p-8 text-center text-onv text-sm">' +
+        esc(t("planner.noTasksFound")) +
+        "</div>";
     } else {
       el.innerHTML = list
-        .map(function (t) {
-          var n = daysUntil(t.date);
-          var late = !t.done && n < 0 && t.type !== "exam";
+        .map(function (taskItem) {
+          var n = daysUntil(taskItem.date);
+          var late = !taskItem.done && n < 0 && taskItem.type !== "exam";
           var typeCls =
-            t.type === "exam"
+            taskItem.type === "exam"
               ? "bg-errc text-err"
-              : t.type === "deadline"
-                ? "bg-amber-100 text-amber-900"
+              : taskItem.type === "deadline"
+                ? "bg-high text-pri"
                 : "bg-high text-onv";
           return (
             '<div class="flex items-center gap-3 p-3 rounded-lg bg-low' +
-            (t.done ? " opacity-60" : "") +
+            (taskItem.done ? " opacity-60" : "") +
             '">' +
-            (t.readonly
-              ? '<span class="material-symbols-outlined text-onv text-base" title="From course schedule">lock</span>'
+            (taskItem.readonly
+              ? '<span class="material-symbols-outlined text-onv text-base" title="' +
+                esc(t("planner.fromScheduleTitle")) +
+                '">lock</span>'
               : '<input type="checkbox" data-check="' +
-                esc(t.id) +
-                '" class="w-4 h-4 accent-[rgb(var(--sec))]" aria-label="Mark as done"' +
-                (t.done ? " checked" : "") +
+                esc(taskItem.id) +
+                '" class="w-4 h-4 accent-[rgb(var(--sec))]" aria-label="' +
+                esc(t("planner.markDoneAria")) +
+                '"' +
+                (taskItem.done ? " checked" : "") +
                 "/>") +
             '<span class="material-symbols-outlined text-sec">' +
-            TYPE_ICON[t.type] +
+            TYPE_ICON[taskItem.type] +
             "</span>" +
             '<div class="flex-1 min-w-0"><div class="font-semibold text-pri truncate' +
-            (t.done ? " line-through" : "") +
-            '">' +
-            esc(t.title) +
+            (taskItem.done ? " line-through" : "") +
+            '" data-user>' +
+            esc(taskItem.title) +
             "</div>" +
             '<div class="text-[11px] text-onv flex flex-wrap gap-x-2"><span class="font-semibold text-' +
-            courseColor(t.course) +
+            courseColor(taskItem.course) +
             '">' +
-            esc(t.course) +
+            esc(taskItem.course) +
             "</span>" +
             "<span>" +
-            fmtDate(t.date) +
+            fmtDate(taskItem.date) +
             "</span><span>" +
-            esc(t.hours) +
-            " h</span>" +
+            esc(t("planner.loadHoursSuffix", { hours: taskItem.hours })) +
+            "</span>" +
             (late
-              ? '<span class="text-err font-semibold">' + when(n) + "</span>"
-              : !t.done && n >= 0 && n <= 2
-                ? '<span class="text-amber-600 font-semibold">' +
-                  when(n) +
+              ? '<span class="text-err font-semibold">' +
+                esc(when(n)) +
+                "</span>"
+              : !taskItem.done && n >= 0 && n <= CONFIG.urgentDays
+                ? '<span class="text-pri font-semibold">' +
+                  esc(when(n)) +
                   "</span>"
                 : "") +
             "</div></div>" +
-            (t.overdueTag || late
-              ? '<span class="px-2 py-0.5 rounded-md text-[11px] font-semibold bg-errc text-err">Overdue</span>'
+            (taskItem.overdueTag || late
+              ? '<span class="px-2 py-0.5 rounded-md text-[11px] font-semibold bg-errc text-err">' +
+                esc(t("planner.badgeOverdue")) +
+                "</span>"
               : "") +
             '<span class="hidden sm:inline px-2 py-0.5 rounded-md text-[11px] font-semibold ' +
             typeCls +
             '">' +
-            TYPE_LABEL[t.type] +
+            esc(typeLabel(taskItem.type)) +
             "</span>" +
-            (t.readonly
+            (taskItem.readonly
               ? ""
               : '<button type="button" data-del="' +
-                esc(t.id) +
-                '" class="p-1.5 rounded-lg hover:bg-high text-err" title="Delete" aria-label="Delete"><span class="material-symbols-outlined">delete</span></button>') +
+                esc(taskItem.id) +
+                '" class="p-1.5 rounded-lg hover:bg-high text-err" title="' +
+                esc(t("planner.deleteTitle")) +
+                '" aria-label="' +
+                esc(t("planner.deleteTitle")) +
+                '"><span class="material-symbols-outlined">delete</span></button>') +
             "</div>"
           );
         })
         .join("");
     }
     var foot = $("tfoot");
-    if (foot)
-      foot.textContent =
-        "Showing " + list.length + " of " + state.data.tasks.length + " tasks";
+    if (foot) {
+      foot.textContent = t("planner.showingTasks", {
+        shown: list.length,
+        total: state.data.tasks.length,
+      });
+    }
   }
 
   function renderTimerTasks() {
     var sel = $("timerTask");
     if (!sel) return;
     var cur = sel.value;
-    var open = state.data.tasks.filter(function (t) {
-      return t.type === "study" && !t.done;
+    var open = state.data.tasks.filter(function (taskItem) {
+      return taskItem.type === "study" && !taskItem.done;
     });
     sel.innerHTML =
-      '<option value="" class="text-slate-900">No task selected</option>' +
+      '<option value="" class="text-pri bg-card">' +
+      esc(t("planner.noTaskSelected")) +
+      "</option>" +
       open
-        .map(function (t) {
+        .map(function (taskItem) {
           return (
             '<option value="' +
-            esc(t.id) +
-            '" class="text-slate-900">' +
-            esc(t.course + " — " + t.title) +
+            esc(taskItem.id) +
+            '" class="text-pri bg-card" data-user>' +
+            esc(taskItem.course + " — " + taskItem.title) +
             "</option>"
           );
         })
@@ -864,10 +951,15 @@
 
   function renderTimer() {
     var modeEl = $("timerMode");
-    if (modeEl)
+    if (modeEl) {
       modeEl.textContent =
-        (state.timer.mode === "focus" ? "Focus" : "Break") +
-        (state.timer.sessions ? " · " + state.timer.sessions + " done" : "");
+        (state.timer.mode === "focus"
+          ? t("planner.timerFocus")
+          : t("planner.timerBreak")) +
+        (state.timer.sessions
+          ? t("planner.timerSessionsSuffix", { count: state.timer.sessions })
+          : "");
+    }
 
     var disp = $("timerDisplay");
     if (disp) {
@@ -876,8 +968,11 @@
     }
 
     var startBtn = $("timerStart");
-    if (startBtn)
-      startBtn.textContent = state.timer.running ? "Pause" : "Start";
+    if (startBtn) {
+      startBtn.textContent = state.timer.running
+        ? t("planner.timerPause")
+        : t("planner.timerStart");
+    }
   }
 
   function renderReco() {
@@ -887,70 +982,69 @@
     var title, text;
     var late = overdue();
 
-    var needy = up.filter(function (t) {
-      var n = daysUntil(t.date);
-      if (n > 10) return false;
+    var needy = up.filter(function (taskItem) {
+      var n = daysUntil(taskItem.date);
+      if (n > CONFIG.lookaheadDays) return false;
       var planned = sum(
         state.data.tasks
           .filter(function (s) {
             return (
               s.type === "study" &&
               !s.done &&
-              s.course === t.course &&
-              parseDate(s.date) <= parseDate(t.date)
+              s.course === taskItem.course &&
+              parseDate(s.date) <= parseDate(taskItem.date)
             );
           })
           .map(function (s) {
             return s.hours;
           }),
       );
-      t._gap = requiredHoursForTarget(t) - planned;
-      return t._gap > 0;
+      taskItem._gap = requiredHoursForTarget(taskItem) - planned;
+      return taskItem._gap > 0;
     })[0];
 
     if (late.length) {
       title =
-        "Catch up on " +
-        late.length +
-        " overdue item" +
-        (late.length > 1 ? "s" : "");
-      text =
-        late
+        late.length === 1
+          ? t("planner.recoOverdueTitleSingular")
+          : t("planner.recoOverdueTitlePlural", { count: late.length });
+      text = t("planner.recoOverdueText", {
+        items: late
           .slice(0, 2)
-          .map(function (t) {
-            return t.course + " " + t.title;
+          .map(function (taskItem) {
+            return taskItem.course + " " + taskItem.title;
           })
-          .join(", ") + " should be finished first.";
+          .join(", "),
+      });
     } else if (needy) {
-      title = "Plan study time for " + needy.course + " " + needy.title;
-      text =
-        "It is " +
-        when(daysUntil(needy.date)).toLowerCase() +
-        " and only a little prep is planned (" +
-        window.qa.round(needy._gap, 1) +
-        "h more recommended). Press Auto-Plan Week to add sessions.";
+      title = t("planner.recoNeedyTitle", {
+        course: needy.course,
+        title: needy.title,
+      });
+      text = t("planner.recoNeedyText", {
+        when: when(daysUntil(needy.date)),
+        gap: window.qa.round(needy._gap, 1),
+      });
     } else if (up[0]) {
-      title = "You are on track";
-      text =
-        "Next up: " +
-        up[0].course +
-        " " +
-        up[0].title +
-        " (" +
-        when(daysUntil(up[0].date)).toLowerCase() +
-        "). Keep your sessions going.";
+      title = t("planner.recoOnTrackTitle");
+      text = t("planner.recoOnTrackText", {
+        course: up[0].course,
+        title: up[0].title,
+        when: when(daysUntil(up[0].date)),
+      });
     } else {
-      title = "Nothing due soon";
-      text =
-        "Use the free time to review weak topics or get ahead on upcoming work.";
+      title = t("planner.recoNothingTitle");
+      text = t("planner.recoNothingText");
     }
     el.innerHTML =
-      '<div class="flex justify-between text-[11px]"><span class="px-2 py-0.5 rounded-full bg-high text-onv font-semibold">Smart Recommendation</span>' +
+      '<div class="flex justify-between text-[11px]"><span class="px-2 py-0.5 rounded-full bg-high text-onv font-semibold">' +
+      esc(t("planner.recoBadge")) +
+      "</span>" +
       '<span class="material-symbols-outlined text-sec">auto_awesome</span></div>' +
       '<div class="text-lg font-semibold text-pri">' +
       esc(title) +
       "</div>" +
-      '<p class="text-sm text-onv">' +
+      '<p class="text-sm text-onv" data-user>' +
       esc(text) +
       "</p>";
   }
@@ -967,21 +1061,21 @@
         var bar =
           h > CONFIG.heavyDayHours
             ? "bg-err"
-            : h >= 4
-              ? "bg-amber-400"
+            : h >= CONFIG.warnLoadHours
+              ? "bg-acc"
               : "bg-sec";
         return (
-          '<div class="flex items-center gap-2 text-xs"><span class="w-8 font-semibold text-onv">' +
-          DAYS[d.getDay()] +
+          '<div class="flex items-center gap-2 text-xs"><span class="w-10 font-semibold text-onv truncate">' +
+          esc(dayLabel(d.getDay())) +
           "</span>" +
           '<div class="flex-1 h-2 rounded-full bg-high overflow-hidden"><div class="h-full rounded-full ' +
           bar +
           '" style="width:' +
           window.qa.clamp((h / max) * 100, 0, 100) +
           '%"></div></div>' +
-          '<span class="w-10 text-end font-semibold text-pri">' +
-          h +
-          " h</span></div>"
+          '<span class="w-12 text-end font-semibold text-pri">' +
+          esc(t("planner.loadHoursSuffix", { hours: h })) +
+          "</span></div>"
         );
       })
       .join("");
@@ -989,9 +1083,10 @@
 
   function renderDonut() {
     var byCourse = {};
-    weekTasks().forEach(function (t) {
-      if (t.type === "study" && t.course) {
-        byCourse[t.course] = (byCourse[t.course] || 0) + (Number(t.hours) || 0);
+    weekTasks().forEach(function (taskItem) {
+      if (taskItem.type === "study" && taskItem.course) {
+        byCourse[taskItem.course] =
+          (byCourse[taskItem.course] || 0) + (Number(taskItem.hours) || 0);
       }
     });
 
@@ -1024,7 +1119,10 @@
         return {
           value: c.hoursPerWeek,
           color: COLORS[i % COLORS.length],
-          title: c.code + ": " + c.hoursPerWeek + " h",
+          title: t("planner.donutPointTitle", {
+            code: c.code,
+            hours: c.hoursPerWeek,
+          }),
         };
       }),
     );
@@ -1041,14 +1139,19 @@
                   '"></i>' +
                   esc(c.code) +
                   '</span><span class="font-semibold text-pri">' +
-                  esc(c.hoursPerWeek) +
-                  ' h <span class="text-onv font-normal">(' +
-                  Math.round((c.hoursPerWeek / total) * 100) +
-                  "%)</span></span></div>"
+                  esc(
+                    t("planner.legendHoursShare", {
+                      hours: c.hoursPerWeek,
+                      pct: Math.round((c.hoursPerWeek / total) * 100),
+                    }),
+                  ) +
+                  "</span></div>"
                 );
               })
               .join("")
-          : '<p class="text-sm text-onv">No study time recorded.</p>';
+          : '<p class="text-sm text-onv">' +
+            esc(t("planner.noStudyRecorded")) +
+            "</p>";
     }
   }
 
@@ -1059,15 +1162,18 @@
     var el = $("deadlines");
     if (!el) return;
     if (!list.length) {
-      el.innerHTML = '<p class="text-sm text-onv">No upcoming deadlines.</p>';
+      el.innerHTML =
+        '<p class="text-sm text-onv">' +
+        esc(t("planner.noUpcomingDeadlines")) +
+        "</p>";
       return;
     }
 
     el.innerHTML = list
       .slice(0, 5)
-      .map(function (t) {
-        var n = daysUntil(t.date);
-        var urgent = n <= 2;
+      .map(function (taskItem) {
+        var n = daysUntil(taskItem.date);
+        var urgent = n <= CONFIG.urgentDays;
         return (
           '<div class="flex items-center gap-2 p-3 rounded-lg ' +
           (urgent ? "bg-errc text-err" : "bg-low") +
@@ -1075,23 +1181,26 @@
           '<span class="material-symbols-outlined ' +
           (urgent ? "" : "text-sec") +
           '">' +
-          TYPE_ICON[t.type] +
+          TYPE_ICON[taskItem.type] +
           "</span>" +
           '<div class="flex-1 min-w-0"><div class="font-semibold truncate ' +
           (urgent ? "" : "text-pri") +
-          '">' +
-          esc(t.title) +
+          '" data-user>' +
+          esc(taskItem.title) +
           "</div>" +
           '<div class="text-[11px] ' +
           (urgent ? "" : "text-onv") +
           '">' +
-          esc(t.course) +
+          esc(taskItem.course) +
           " · " +
-          fmtDate(t.date) +
-          (t.hasProfHours ? " · " + esc(t.hours) + " h" : "") +
+          fmtDate(taskItem.date) +
+          (taskItem.hasProfHours
+            ? " · " +
+              esc(t("planner.loadHoursSuffix", { hours: taskItem.hours }))
+            : "") +
           "</div></div>" +
           '<span class="text-[11px] font-bold whitespace-nowrap">' +
-          when(n) +
+          esc(when(n)) +
           "</span></div>"
         );
       })
@@ -1113,172 +1222,65 @@
     renderDeadlines();
   }
 
-  function run(promise, okMsg) {
-    return promise
-      .then(function () {
-        if (okMsg) notify(okMsg);
-      })
-      .catch(function (err) {
-        if (!err || err.message !== "unauthorized")
-          notify("Action failed. Please try again.");
-      })
-      .then(renderAll);
-  }
-
-  function autoPlan() {
-    var horizon = addDays(today(), 14);
-    var targets = upcomingDeadlines().filter(function (t) {
-      return parseDate(t.date) <= horizon;
-    });
-    var created = [];
-    var loadMap = {};
-    function loadOn(key) {
-      var base = sum(
-        state.data.tasks
-          .filter(function (t) {
-            return t.date === key && t.type === "study" && !t.done;
-          })
-          .map(function (t) {
-            return t.hours;
-          }),
-      );
-      return base + (loadMap[key] || 0);
-    }
-
-    targets.forEach(function (t) {
-      var planned = sum(
-        state.data.tasks
-          .filter(function (s) {
-            return (
-              s.type === "study" &&
-              !s.done &&
-              s.course === t.course &&
-              parseDate(s.date) <= parseDate(t.date)
-            );
-          })
-          .map(function (s) {
-            return s.hours;
-          }),
-      );
-      var need = requiredHoursForTarget(t) - planned;
-      var end = addDays(parseDate(t.date), t.type === "exam" ? -1 : 0);
-      var from = new Date(
-        Math.max(today().getTime(), addDays(end, -5).getTime()),
-      );
-
-      while (need > 0 && end >= from) {
-        var best = null;
-        for (var d = new Date(from); d <= end; d = addDays(d, 1)) {
-          var key = iso(d);
-          if (loadOn(key) + 0.5 > CONFIG.heavyDayHours) continue;
-          if (!best || loadOn(key) < loadOn(best)) best = key;
-        }
-        if (!best) break;
-        var hours = Math.min(1, need);
-        if (hours < 0.5) hours = 0.5;
-        loadMap[best] = (loadMap[best] || 0) + hours;
-        created.push({
-          title: "Prepare: " + t.title,
-          course: t.course,
-          date: best,
-          hours: hours,
-          type: "study",
-        });
-        need -= hours;
-      }
-    });
-
-    if (!created.length) {
-      notify("Your plan already covers upcoming deadlines.");
+  function logFocusSession(taskId) {
+    if (state.demo) {
+      saveDemo();
       return;
     }
-
-    var btn = $("autoPlan");
-    if (btn) btn.disabled = true;
-    created
-      .reduce(function (chain, item) {
-        return chain.then(function () {
-          return createTask(item);
-        });
-      }, Promise.resolve())
-      .then(function () {
-        notify("Added " + created.length + " study session(s).");
+    window.api
+      .request(CONFIG.base + "/focus", {
+        method: "POST",
+        body: JSON.stringify({
+          minutes: CONFIG.focusMin,
+          taskId: taskId || null,
+        }),
       })
-      .catch(function (err) {
-        if (!err || err.message !== "unauthorized")
-          notify("Could not auto-plan all sessions.");
-      })
-      .then(function () {
-        if (btn) btn.disabled = false;
-        renderAll();
-      });
+      .catch(function () {});
   }
 
-  function stopTimerInterval() {
-    if (state.timer.id != null) {
+  function tickTimer() {
+    if (!state.timer.running) return;
+    state.timer.remaining--;
+    if (state.timer.remaining <= 0) {
+      if (state.timer.mode === "focus") {
+        state.timer.sessions++;
+        var sel = $("timerTask");
+        logFocusSession(sel ? sel.value : null);
+        state.timer.mode = "break";
+        state.timer.remaining = CONFIG.breakMin * 60;
+        notify(t("planner.focusCompleteToast"));
+      } else {
+        state.timer.mode = "focus";
+        state.timer.remaining = CONFIG.focusMin * 60;
+        notify(t("planner.breakOverToast"));
+      }
+    }
+    renderTimer();
+  }
+
+  function toggleTimer() {
+    state.timer.running = !state.timer.running;
+    if (state.timer.running && !state.timer.id) {
+      state.timer.id = setInterval(tickTimer, 1000);
+    } else if (!state.timer.running && state.timer.id) {
+      clearInterval(state.timer.id);
+      state.timer.id = null;
+    }
+    renderTimer();
+  }
+
+  function resetTimer() {
+    if (state.timer.id) {
       clearInterval(state.timer.id);
       state.timer.id = null;
     }
     state.timer.running = false;
-  }
-
-  function toggleTimer() {
-    if (state.timer.running) {
-      stopTimerInterval();
-      renderTimer();
-      return;
-    }
-    state.timer.running = true;
-    state.timer.endAt = Date.now() + state.timer.remaining * 1000;
-    renderTimer();
-
-    state.timer.id = setInterval(function () {
-      state.timer.remaining = Math.max(
-        0,
-        Math.round((state.timer.endAt - Date.now()) / 1000),
-      );
-
-      if (state.timer.remaining <= 0) {
-        stopTimerInterval();
-        if (state.timer.mode === "focus") {
-          state.timer.sessions += 1;
-          if (!state.demo) {
-            var taskSel = $("timerTask");
-            var selectedTaskId =
-              taskSel && taskSel.value ? taskSel.value : null;
-            request(CONFIG.base + "/focus", {
-              method: "POST",
-              body: JSON.stringify({
-                minutes: CONFIG.focusMin,
-                taskId: selectedTaskId,
-              }),
-            }).catch(function () {});
-          }
-          state.timer.mode = "break";
-          state.timer.remaining = CONFIG.breakMin * 60;
-          notify(
-            "Focus session complete! Take a " +
-              CONFIG.breakMin +
-              "-minute break.",
-          );
-        } else {
-          state.timer.mode = "focus";
-          state.timer.remaining = CONFIG.focusMin * 60;
-          notify("Break over! Ready for another focus session.");
-        }
-      }
-      renderTimer();
-    }, 1000);
-  }
-
-  function resetTimer() {
-    stopTimerInterval();
     state.timer.mode = "focus";
     state.timer.remaining = CONFIG.focusMin * 60;
     renderTimer();
   }
 
-  function openTaskModal() {
+  function openModal() {
     var modal = $("taskModal");
     if (!modal) return;
     var courseSel = $("taskCourse");
@@ -1288,118 +1290,195 @@
           return (
             '<option value="' +
             esc(c.code) +
-            '">' +
+            '" data-user>' +
             esc(c.code + " — " + c.name) +
             "</option>"
           );
         })
         .join("");
     }
-    var titleInput = $("taskTitle");
-    if (titleInput) titleInput.value = "";
-    var dateInput = $("taskDate");
-    if (dateInput) dateInput.value = iso(today());
-    var hoursInput = $("taskHours");
-    if (hoursInput) hoursInput.value = "1";
-    var typeSel = $("taskType");
-    if (typeSel) typeSel.value = "study";
+    var titleEl = $("taskTitle");
+    if (titleEl) titleEl.value = "";
+    var dateEl = $("taskDate");
+    if (dateEl) dateEl.value = iso(today());
+    var hoursEl = $("taskHours");
+    if (hoursEl) hoursEl.value = "1.5";
+    var typeEl = $("taskType");
+    if (typeEl) typeEl.value = "study";
+
     modal.classList.remove("hidden");
-    if (titleInput) titleInput.focus();
+    if (titleEl) titleEl.focus();
   }
 
-  function closeTaskModal() {
+  function closeModal() {
     var modal = $("taskModal");
     if (modal) modal.classList.add("hidden");
   }
 
-  function saveTaskModal() {
-    var title = ($("taskTitle") ? $("taskTitle").value : "").trim();
+  function saveModalTask() {
+    var titleEl = $("taskTitle");
+    var title = titleEl ? titleEl.value.trim() : "";
+    if (!title) {
+      notify(t("planner.errMissingTitle"));
+      if (titleEl) titleEl.focus();
+      return;
+    }
     var course = $("taskCourse") ? $("taskCourse").value : "";
-    var date = $("taskDate") ? $("taskDate").value : "";
+    var date = toDay($("taskDate") ? $("taskDate").value : "") || iso(today());
     var hours = Number($("taskHours") ? $("taskHours").value : 1) || 1;
     var type = $("taskType") ? $("taskType").value : "study";
+    if (!TYPE_KEYS[type]) type = "study";
 
-    if (!title) {
-      notify("Please enter a task title.");
-      return;
-    }
-    if (!date) {
-      notify("Please choose a date.");
-      return;
-    }
-    if (!course && state.data.courses[0]) {
-      course = state.data.courses[0].code;
-    }
-
-    var saveBtn = $("modalSave");
-    if (saveBtn) saveBtn.disabled = true;
-    run(
-      createTask({
-        title: title,
-        course: course,
-        date: date,
-        hours: Math.max(0.5, hours),
-        type: TYPE_LABEL[type] ? type : "study",
-      }).then(closeTaskModal),
-      "Task added.",
-    ).then(function () {
-      if (saveBtn) saveBtn.disabled = false;
-    });
+    createTask({
+      title: title,
+      course: course,
+      date: date,
+      hours: hours,
+      type: type,
+    })
+      .then(function () {
+        closeModal();
+        notify(t("planner.taskAddedToast"));
+        renderAll();
+      })
+      .catch(function (err) {
+        notify((err && err.message) || t("planner.errAddTask"));
+      });
   }
 
-  function init() {
+  function autoPlan() {
+    var targets = upcomingDeadlines().filter(function (taskItem) {
+      return daysUntil(taskItem.date) <= CONFIG.lookaheadDays;
+    });
+    if (!targets.length) {
+      notify(t("planner.noAutoPlanTargets", { days: CONFIG.lookaheadDays }));
+      return;
+    }
+
+    var days = weekDates().filter(function (d) {
+      return daysUntil(iso(d)) >= 0;
+    });
+    if (!days.length) days = weekDates();
+
+    var extra = {};
+    function loadOn(d) {
+      return dayLoad(d) + (extra[iso(d)] || 0);
+    }
+
+    var addedCount = 0;
+    var chain = Promise.resolve();
+
+    targets.forEach(function (taskItem) {
+      var planned = sum(
+        state.data.tasks
+          .filter(function (s) {
+            return (
+              s.type === "study" &&
+              !s.done &&
+              s.course === taskItem.course &&
+              parseDate(s.date) <= parseDate(taskItem.date)
+            );
+          })
+          .map(function (s) {
+            return s.hours;
+          }),
+      );
+      var gap = requiredHoursForTarget(taskItem) - planned;
+      if (gap <= 0) return;
+
+      var remaining = gap;
+      while (remaining >= 0.5) {
+        const slotHours = Math.min(2, window.qa.round(remaining, 1));
+        const bestDay =
+          days
+            .filter(function (d) {
+              return parseDate(iso(d)) <= parseDate(taskItem.date);
+            })
+            .sort(function (a, b) {
+              return loadOn(a) - loadOn(b);
+            })[0] || days[0];
+
+        extra[iso(bestDay)] = (extra[iso(bestDay)] || 0) + slotHours;
+        remaining = window.qa.round(remaining - slotHours, 1);
+        addedCount++;
+        chain = chain.then(function () {
+          return createTask({
+            title: t("planner.prepPrefix", { title: taskItem.title }),
+            course: taskItem.course,
+            date: iso(bestDay),
+            hours: slotHours,
+            type: "study",
+          });
+        });
+      }
+    });
+
+    if (!addedCount) {
+      notify(t("planner.nothingToAutoPlan"));
+      return;
+    }
+
+    chain
+      .then(function () {
+        notify(
+          addedCount === 1
+            ? t("planner.autoPlanAddedSingular")
+            : t("planner.autoPlanAddedPlural", { count: addedCount }),
+        );
+        renderAll();
+      })
+      .catch(function () {
+        notify(t("planner.errAutoPlan"));
+        renderAll();
+      });
+  }
+
+  function on(id, evt, fn) {
+    var el = $(id);
+    if (el) el.addEventListener(evt, fn);
+  }
+
+  async function init() {
+    var savedLang = readStore(CONFIG.langKey) === "ar" ? "ar" : "en";
+    if (window.qaI18n && typeof window.qaI18n.init === "function") {
+      i18n = await window.qaI18n.init(savedLang);
+    }
+
     state.weekStart = startOfWeek(today());
 
-    var prev = $("prevWeek");
-    if (prev)
-      prev.addEventListener("click", function () {
-        state.weekStart = addDays(state.weekStart, -7);
-        renderHeader();
-        renderKpis();
-        renderWeek();
-        renderLoad();
-        renderDonut();
+    on("prevWeek", "click", function () {
+      state.weekStart = addDays(state.weekStart, -7);
+      renderAll();
+    });
+    on("nextWeek", "click", function () {
+      state.weekStart = addDays(state.weekStart, 7);
+      renderAll();
+    });
+    on("todayBtn", "click", function () {
+      state.weekStart = startOfWeek(today());
+      renderAll();
+    });
+    on("autoPlan", "click", autoPlan);
+    on("addTaskBtn", "click", openModal);
+
+    on("modalClose", "click", closeModal);
+    on("modalCancel", "click", closeModal);
+    on("modalSave", "click", saveModalTask);
+    var modal = $("taskModal");
+    if (modal) {
+      modal.addEventListener("click", function (e) {
+        if (e.target === modal) closeModal();
       });
+    }
+    document.addEventListener("keydown", function (e) {
+      if (e.key === "Escape") closeModal();
+    });
 
-    var next = $("nextWeek");
-    if (next)
-      next.addEventListener("click", function () {
-        state.weekStart = addDays(state.weekStart, 7);
-        renderHeader();
-        renderKpis();
-        renderWeek();
-        renderLoad();
-        renderDonut();
-      });
-
-    var todayBtn = $("todayBtn");
-    if (todayBtn)
-      todayBtn.addEventListener("click", function () {
-        state.weekStart = startOfWeek(today());
-        renderHeader();
-        renderKpis();
-        renderWeek();
-        renderLoad();
-        renderDonut();
-      });
-
-    var autoBtn = $("autoPlan");
-    if (autoBtn) autoBtn.addEventListener("click", autoPlan);
-
-    var addBtn = $("addTaskBtn");
-    if (addBtn) addBtn.addEventListener("click", openTaskModal);
-
-    var closeBtn = $("modalClose");
-    if (closeBtn) closeBtn.addEventListener("click", closeTaskModal);
-
-    var cancelBtn = $("modalCancel");
-    if (cancelBtn) cancelBtn.addEventListener("click", closeTaskModal);
-
-    var saveBtn = $("modalSave");
-    if (saveBtn) saveBtn.addEventListener("click", saveTaskModal);
+    on("taskFilter", "input", renderTasks);
+    on("courseFilter", "change", renderTasks);
 
     var tabs = $("taskTabs");
-    if (tabs)
+    if (tabs) {
       tabs.addEventListener("click", function (e) {
         var b = e.target.closest("[data-tab]");
         if (!b) return;
@@ -1407,55 +1486,49 @@
         renderTabs();
         renderTasks();
       });
+    }
 
-    var filter = $("taskFilter");
-    if (filter)
-      filter.addEventListener("input", function () {
-        renderTasks();
-      });
-
-    var courseFilter = $("courseFilter");
-    if (courseFilter)
-      courseFilter.addEventListener("change", function () {
-        renderTasks();
-      });
-
-    var weekGrid = $("weekGrid");
-    if (weekGrid)
-      weekGrid.addEventListener("click", function (e) {
+    var wg = $("weekGrid");
+    if (wg) {
+      wg.addEventListener("click", function (e) {
         var b = e.target.closest("[data-toggle]");
         if (!b) return;
-        var t = findTask(b.getAttribute("data-toggle"));
-        if (!t) return;
-        run(setDone(t.id, !t.done));
+        var taskItem = findTask(b.getAttribute("data-toggle"));
+        if (!taskItem) return;
+        setDone(taskItem.id, !taskItem.done).then(renderAll);
       });
+    }
 
-    var taskList = $("taskList");
-    if (taskList)
-      taskList.addEventListener("change", function (e) {
+    var tl = $("taskList");
+    if (tl) {
+      tl.addEventListener("click", function (e) {
         var chk = e.target.closest("[data-check]");
-        if (!chk) return;
-        run(setDone(chk.getAttribute("data-check"), chk.checked));
-      });
-
-    if (taskList)
-      taskList.addEventListener("click", function (e) {
+        if (chk) {
+          setDone(chk.getAttribute("data-check"), !!chk.checked).then(
+            renderAll,
+          );
+          return;
+        }
         var del = e.target.closest("[data-del]");
-        if (!del) return;
-        run(deleteTask(del.getAttribute("data-del")), "Task deleted.");
+        if (del) {
+          deleteTask(del.getAttribute("data-del")).then(renderAll);
+        }
       });
+    }
 
-    var tStart = $("timerStart");
-    if (tStart) tStart.addEventListener("click", toggleTimer);
+    on("timerStart", "click", toggleTimer);
+    on("timerReset", "click", resetTimer);
 
-    var tReset = $("timerReset");
-    if (tReset) tReset.addEventListener("click", resetTimer);
+    window.addEventListener("qa:prefs", async function (e) {
+      var nextLang = e && e.detail && e.detail.lang;
+      if (nextLang && i18n && typeof i18n.setLang === "function") {
+        await i18n.setLang(nextLang);
+        renderAll();
+      }
+    });
 
     load()
-      .then(function () {
-        if (!state.weekStart) state.weekStart = startOfWeek(today());
-        renderAll();
-      })
+      .then(renderAll)
       .catch(function (err) {
         window.api.showLoadError(err);
       });

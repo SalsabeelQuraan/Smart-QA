@@ -1,103 +1,58 @@
 /* Smart QA - public/js/pages/reset.js
-   Reset-password page: theme, language (EN/AR + RTL), validation,
+   Reset-password page: theme, language (EN/AR + RTL via JSON locales), validation,
    POST /api/auth/forgot (without ?token) and POST /api/auth/reset (with ?token=...). */
 (function () {
   "use strict";
+
+  var sharedPolicy = window.qaPasswordPolicy || {};
+  var PASSWORD_POLICY = sharedPolicy.policy || {
+    minLength: 10,
+    maxBytes: 72,
+    hasLetter: /[A-Za-z]/,
+    hasDigit: /\d/,
+  };
+
+  function strongEnough(pw) {
+    if (typeof sharedPolicy.strongEnough === "function") {
+      return sharedPolicy.strongEnough(pw);
+    }
+    if (typeof pw !== "string") return false;
+    return (
+      pw.length >= PASSWORD_POLICY.minLength &&
+      PASSWORD_POLICY.hasLetter.test(pw) &&
+      PASSWORD_POLICY.hasDigit.test(pw)
+    );
+  }
 
   var CONFIG = {
     forgotEndpoint: "/api/auth/forgot",
     resetEndpoint: "/api/auth/reset",
     themeKey: "qa-theme",
     langKey: "qa-lang",
-    minPassword: 10,
+    loginPage: "login.html",
   };
 
-  var I18N = {
-    en: {
-      pageTitle: "Smart QA — Reset Password",
-      brandTitle: "Course quality you can measure.",
-      brandSub:
-        "Log in to audit workload, assessments and learning outcomes — or to plan your own semester.",
-      b1: "Workload heatmaps and early warnings",
-      b2: "CLO alignment and exam analysis",
-      b3: "Study planner, grades and achievements",
-      brandFoot: "Academic Governance Platform",
-      back: "Back to home",
-      title: "Reset your password",
-      askSub: "Enter your email and we will send you a reset link.",
-      newSub: "Choose a new password.",
-      emailPlaceholder: "name@university.edu",
-      emailAria: "Email address",
-      send: "Send reset link",
-      passwordPlaceholder:
-        "New password (at least 10 characters with letters & numbers)",
-      passwordAria: "New password",
-      confirmPlaceholder: "Repeat the password",
-      confirmAria: "Confirm new password",
-      save: "Save new password",
-      backLogin: "Back to log in",
-      toggleThemeAria: "Toggle theme",
-      badEmail: "Please enter a valid email address.",
-      weak: "Password must be at least 10 characters and include both letters and numbers.",
-      mismatch: "Passwords do not match.",
-      sent: "If this email has an account, a reset link is on its way. It is valid for 1 hour.",
-      done: "Password changed. Taking you to the login page...",
-      network: "Could not reach the server.",
-      generic: "Something went wrong.",
-    },
-    ar: {
-      pageTitle: "Smart QA — استعادة كلمة المرور",
-      brandTitle: "جودة مقررات يمكن قياسها.",
-      brandSub:
-        "سجّل الدخول لتدقيق العبء الدراسي والتقييمات ومخرجات التعلّم — أو لتخطيط فصلك الدراسي.",
-      b1: "خرائط حرارية للعبء وإنذارات مبكرة",
-      b2: "مواءمة مخرجات التعلّم وتحليل الامتحانات",
-      b3: "مخطط الدراسة والدرجات والإنجازات",
-      brandFoot: "منصة الحوكمة الأكاديمية",
-      back: "العودة للرئيسية",
-      title: "استعادة كلمة المرور",
-      askSub: "أدخل بريدك الإلكتروني وسنرسل لك رابط الاستعادة.",
-      newSub: "اختر كلمة مرور جديدة.",
-      emailPlaceholder: "name@university.edu",
-      emailAria: "البريد الإلكتروني",
-      send: "أرسل رابط الاستعادة",
-      passwordPlaceholder:
-        "كلمة مرور جديدة (10 أحرف على الأقل وتشمل حروفاً وأرقاماً)",
-      passwordAria: "كلمة المرور الجديدة",
-      confirmPlaceholder: "أعد إدخال كلمة المرور",
-      confirmAria: "تأكيد كلمة المرور الجديدة",
-      save: "حفظ كلمة المرور الجديدة",
-      backLogin: "العودة لتسجيل الدخول",
-      toggleThemeAria: "تبديل المظهر",
-      badEmail: "يرجى إدخال بريد إلكتروني صحيح.",
-      weak: "يجب أن تتكون كلمة المرور من 10 أحرف على الأقل وتحتوي على حروف وأرقام.",
-      mismatch: "كلمتا المرور غير متطابقتين.",
-      sent: "إذا كان لهذا البريد حساب فسيصلك رابط الاستعادة وهو صالح لمدة ساعة.",
-      done: "تم تغيير كلمة المرور. جارٍ تحويلك لصفحة الدخول...",
-      network: "تعذّر الوصول إلى الخادم.",
-      generic: "حدث خطأ ما.",
-    },
-  };
-
+  var i18n = null;
   var currentLang = "en";
-
-  var strongEnough = function (pw) {
-    return (
-      pw.length >= CONFIG.minPassword && /[A-Za-z]/.test(pw) && /\d/.test(pw)
-    );
-  };
 
   function $(id) {
     return document.getElementById(id);
   }
 
-  function t(key) {
-    return (I18N[currentLang] && I18N[currentLang][key]) || I18N.en[key] || key;
+  function t(key, params) {
+    if (!i18n || typeof i18n.t !== "function") return key;
+    return i18n.t(key, params);
+  }
+
+  function policyParams() {
+    return {
+      min: PASSWORD_POLICY.minLength,
+      maxBytes: PASSWORD_POLICY.maxBytes || 72,
+    };
   }
 
   var read = window.qaStore.read;
   var write = window.qaStore.write;
-  var remove = window.qaStore.remove;
 
   var token = "";
   try {
@@ -125,134 +80,179 @@
   }
 
   function applyFieldTexts() {
-    if ($("sub")) $("sub").textContent = token ? t("newSub") : t("askSub");
-    if ($("email")) {
-      $("email").placeholder = t("emailPlaceholder");
-      $("email").setAttribute("aria-label", t("emailAria"));
+    var sub = $("sub");
+    if (sub) {
+      sub.textContent = token ? t("reset.newSub") : t("reset.askSub");
     }
-    if ($("password")) {
-      $("password").placeholder = t("passwordPlaceholder");
-      $("password").setAttribute("aria-label", t("passwordAria"));
+
+    var email = $("email");
+    if (email) {
+      email.placeholder = t("reset.emailPlaceholder");
+      email.setAttribute("aria-label", t("reset.emailAria"));
     }
-    if ($("confirm")) {
-      $("confirm").placeholder = t("confirmPlaceholder");
-      $("confirm").setAttribute("aria-label", t("confirmAria"));
+
+    var pw = $("password");
+    if (pw) {
+      pw.placeholder = t("reset.passwordPlaceholder", policyParams());
+      pw.setAttribute("aria-label", t("reset.passwordAria"));
     }
-    if ($("theme")) $("theme").setAttribute("aria-label", t("toggleThemeAria"));
+
+    var confirm = $("confirm");
+    if (confirm) {
+      confirm.placeholder = t("reset.confirmPlaceholder");
+      confirm.setAttribute("aria-label", t("reset.confirmAria"));
+    }
+
+    var themeBtn = $("theme");
+    if (themeBtn) themeBtn.setAttribute("aria-label", t("common.toggleTheme"));
+  }
+
+  function resolveLocaleKey(rawKey) {
+    if (!rawKey) return "";
+    return rawKey.indexOf(".") === -1 ? "reset." + rawKey : rawKey;
   }
 
   function applyLang(lang) {
-    currentLang = I18N[lang] ? lang : "en";
+    currentLang = lang === "ar" ? "ar" : "en";
     document.documentElement.lang = currentLang;
     document.documentElement.dir = currentLang === "ar" ? "rtl" : "ltr";
 
     var nodes = document.querySelectorAll("[data-i18n]");
     for (var i = 0; i < nodes.length; i++) {
-      var key = nodes[i].getAttribute("data-i18n");
-      if (I18N[currentLang][key] !== undefined) {
-        nodes[i].textContent = I18N[currentLang][key];
+      var key = resolveLocaleKey(nodes[i].getAttribute("data-i18n"));
+      var translated = t(key);
+      if (translated !== key) {
+        nodes[i].textContent = translated;
       }
     }
 
     var langTxt = $("langTxt");
     if (langTxt) {
       langTxt.textContent =
-        currentLang === "ar" ? "English / LTR" : "العربية / RTL";
+        currentLang === "ar"
+          ? t("common.toEnglishLtr")
+          : t("common.toArabicRtl");
     }
 
-    document.title = t("pageTitle");
+    document.title = t("reset.pageTitle");
     applyFieldTexts();
   }
 
-  function initLang() {
-    applyLang(read(CONFIG.langKey) === "ar" ? "ar" : "en");
+  async function initLang() {
+    var saved = read(CONFIG.langKey) === "ar" ? "ar" : "en";
+    i18n = await window.qaI18n.init(saved);
+    applyLang(saved);
+
     var btn = $("lang");
     if (!btn) return;
-    btn.addEventListener("click", function () {
+    btn.addEventListener("click", async function () {
       var next = currentLang === "ar" ? "en" : "ar";
       write(CONFIG.langKey, next);
+      if (i18n && typeof i18n.setLang === "function") {
+        await i18n.setLang(next);
+      }
       applyLang(next);
     });
   }
 
   function setError(msg) {
-    $("formErrorText").textContent = msg || "";
-    $("formError").classList.toggle("hidden", !msg);
-    if (msg) $("formOk").classList.add("hidden");
+    var errText = $("formErrorText");
+    var errBox = $("formError");
+    var okBox = $("formOk");
+    if (errText) errText.textContent = msg || "";
+    if (errBox) errBox.classList.toggle("hidden", !msg);
+    if (msg && okBox) okBox.classList.add("hidden");
   }
 
   function setOk(msg) {
-    $("formOk").textContent = msg || "";
-    $("formOk").classList.toggle("hidden", !msg);
-    if (msg) $("formError").classList.add("hidden");
+    var okBox = $("formOk");
+    var errBox = $("formError");
+    if (okBox) okBox.textContent = msg || "";
+    if (okBox) okBox.classList.toggle("hidden", !msg);
+    if (msg && errBox) errBox.classList.add("hidden");
   }
 
   function busy(form, on) {
-    form.querySelector("button").disabled = on;
+    var btn = form && form.querySelector("button");
+    if (btn) btn.disabled = on;
   }
 
   function formatError(err) {
-    if (err && err.message === "network") return t("network");
-    return (err && err.message) || t("generic");
+    if (err && err.message === "network") return t("common.networkError");
+    return (err && err.message) || t("reset.generic");
   }
 
-  document.addEventListener("DOMContentLoaded", function () {
+  document.addEventListener("DOMContentLoaded", async function () {
     initTheme();
-    initLang();
+    await initLang();
 
     var ask = $("askForm");
     var neu = $("newForm");
 
-    if (token) {
+    if (token && ask && neu) {
       ask.classList.add("hidden");
       neu.classList.remove("hidden");
     }
     applyFieldTexts();
 
-    ask.addEventListener("submit", function (e) {
-      e.preventDefault();
-      setError("");
-      var email = $("email").value.trim();
-      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
-        return setError(t("badEmail"));
-      }
-      busy(ask, true);
-      window.api
-        .post(CONFIG.forgotEndpoint, { email: email }, { auth: false })
-        .then(function () {
-          setOk(t("sent"));
-        })
-        .catch(function (err) {
-          setError(formatError(err));
-        })
-        .then(function () {
-          busy(ask, false);
-        });
-    });
+    if (ask) {
+      ask.addEventListener("submit", function (e) {
+        e.preventDefault();
+        setError("");
+        var emailEl = $("email");
+        var email = emailEl ? emailEl.value.trim() : "";
+        if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+          return setError(t("reset.badEmail"));
+        }
+        busy(ask, true);
+        window.api
+          .post(CONFIG.forgotEndpoint, { email: email }, { auth: false })
+          .then(function () {
+            setOk(t("reset.sent"));
+          })
+          .catch(function (err) {
+            setError(formatError(err));
+          })
+          .then(function () {
+            busy(ask, false);
+          });
+      });
+    }
 
-    neu.addEventListener("submit", function (e) {
-      e.preventDefault();
-      setError("");
-      var pw = $("password").value;
-      if (!strongEnough(pw)) return setError(t("weak"));
-      if (pw !== $("confirm").value) return setError(t("mismatch"));
-      busy(neu, true);
-      window.api
-        .post(
-          CONFIG.resetEndpoint,
-          { token: token, password: pw },
-          { auth: false },
-        )
-        .then(function () {
-          setOk(t("done"));
-          setTimeout(function () {
-            window.location.href = "login.html";
-          }, 1500);
-        })
-        .catch(function (err) {
-          setError(formatError(err));
-          busy(neu, false);
-        });
-    });
+    if (neu) {
+      neu.addEventListener("submit", function (e) {
+        e.preventDefault();
+        setError("");
+        var pwEl = $("password");
+        var confirmEl = $("confirm");
+        var pw = pwEl ? pwEl.value : "";
+        var confirm = confirmEl ? confirmEl.value : "";
+
+        if (!strongEnough(pw)) {
+          return setError(t("reset.weak", policyParams()));
+        }
+        if (pw !== confirm) return setError(t("reset.mismatch"));
+
+        busy(neu, true);
+        window.api
+          .post(
+            CONFIG.resetEndpoint,
+            { token: token, password: pw },
+            { auth: false },
+          )
+          .then(function () {
+            setOk(t("reset.done"));
+            setTimeout(function () {
+              window.location.href = CONFIG.loginPage;
+            }, 1500);
+          })
+          .catch(function (err) {
+            setError(formatError(err));
+          })
+          .then(function () {
+            busy(neu, false);
+          });
+      });
+    }
   });
 })();

@@ -159,5 +159,5 @@ test('buildLectureSet: level comes from the course code when not set', () => {
     const lvl = (code) =>
         buildLectureSet({ course: { code: code, level: null, topics: [], clos: [] }, docs: [], assessed: new Set() }).suitability.level;
     assert.equal(lvl('CS450'), 4);
-    assert.equal(lvl('ABC'), 2); // no digit -> default 2
+    assert.equal(lvl('ABC'), 2);
 });

@@ -144,72 +144,84 @@ function navItems(role) {
     });
 });
 
-// ---------- Translations ----------
-function i18nBlocks(src) {
-    const en = src.search(/\ben: \{/);
-    const ar = src.search(/\bar: \{/);
-    const end = src.indexOf('\n  };', ar);
-    return { en: src.slice(en, ar), ar: src.slice(ar, end) };
-}
-function keysOf(block) {
-    const set = new Set();
-    const re = /([A-Za-z0-9_]+):\s*["'`]/g;
-    let m;
-    while ((m = re.exec(block))) set.add(m[1]);
-    return set;
+// ---------- Translations (public/i18n/en.json & public/i18n/ar.json) ----------
+const enLocale = JSON.parse(read(path.join(PUBLIC, 'i18n', 'en.json')));
+const arLocale = JSON.parse(read(path.join(PUBLIC, 'i18n', 'ar.json')));
+
+function flattenKeys(obj, prefix = '', out = new Set()) {
+    if (!obj || typeof obj !== 'object') return out;
+    Object.keys(obj).forEach((k) => {
+        const next = prefix ? `${prefix}.${k}` : k;
+        if (obj[k] && typeof obj[k] === 'object' && !Array.isArray(obj[k])) {
+            flattenKeys(obj[k], next, out);
+        } else {
+            out.add(next);
+        }
+    });
+    return out;
 }
 
+function resolvePageLocaleKey(section, rawKey) {
+    if (rawKey.includes('.')) return rawKey;
+    const candidate = `${section}.${rawKey}`;
+    if (
+        Object.prototype.hasOwnProperty.call(enLocale[section] || {}, rawKey) ||
+        Object.prototype.hasOwnProperty.call(arLocale[section] || {}, rawKey)
+    ) {
+        return candidate;
+    }
+    return rawKey;
+}
+
+const enAllKeys = flattenKeys(enLocale);
+const arAllKeys = flattenKeys(arLocale);
+
+test('i18n JSON files: English and Arabic have the exact same keys', () => {
+    assert.ok(enAllKeys.size > 0, 'en.json has no keys');
+    assert.deepEqual(
+        [...enAllKeys].filter((k) => !arAllKeys.has(k)),
+        [],
+        'keys in en.json missing from ar.json',
+    );
+    assert.deepEqual(
+        [...arAllKeys].filter((k) => !enAllKeys.has(k)),
+        [],
+        'keys in ar.json missing from en.json',
+    );
+});
+
 const I18N_PAGES = [
-    { html: 'index.html', js: 'js/pages/home.js' },
-    { html: 'login.html', js: 'js/pages/login.js' },
-    { html: 'register.html', js: 'js/pages/register.js' },
-    { html: 'reset.html', js: 'js/pages/reset.js' },
-    { html: 'settings.html', js: 'js/pages/settings.js' },
+    { html: 'index.html', section: 'home' },
+    { html: 'login.html', section: 'login' },
+    { html: 'register.html', section: 'register' },
+    { html: 'reset.html', section: 'reset' },
+    { html: 'settings.html', section: 'settings' },
 ];
 
 I18N_PAGES.forEach((p) => {
-    const src = read(path.join(PUBLIC, p.js));
-    const blocks = i18nBlocks(src);
-    const en = keysOf(blocks.en);
-    const ar = keysOf(blocks.ar);
-
-    test(p.js + ': English and Arabic have exactly the same keys', () => {
-        assert.ok(en.size > 5, 'could not read the English block');
-        assert.deepEqual(
-            [...en].filter((k) => !ar.has(k)),
-            [],
-            'missing in Arabic',
-        );
-        assert.deepEqual(
-            [...ar].filter((k) => !en.has(k)),
-            [],
-            'missing in English',
-        );
-    });
-
-    test(p.html + ': every data-i18n key exists in ' + p.js, () => {
+    test(p.html + ': every data-i18n key exists in en.json and ar.json', () => {
         const html = read(path.join(PUBLIC, p.html));
         const re = /data-i18n(?:-placeholder)?="([^"]+)"/g;
         let m;
         while ((m = re.exec(html))) {
-            assert.ok(en.has(m[1]) && ar.has(m[1]), p.html + ' uses the key "' + m[1] + '" that is not translated in ' + p.js);
+            const fullKey = resolvePageLocaleKey(p.section, m[1]);
+            assert.ok(
+                enAllKeys.has(fullKey) && arAllKeys.has(fullKey),
+                p.html + ' uses the key "' + m[1] + '" (' + fullKey + ') missing from locale JSON',
+            );
         }
     });
 });
 
-test('layout.js: sidebar keys exist in English and Arabic, and both languages match', () => {
-    const blocks = i18nBlocks(layout);
-    const en = keysOf(blocks.en);
-    const ar = keysOf(blocks.ar);
-    assert.deepEqual(
-        [...en].filter((k) => !ar.has(k)),
-        [],
-    );
-    assert.deepEqual(
-        [...ar].filter((k) => !en.has(k)),
-        [],
-    );
+test('layout.js: sidebar keys exist in en.json and ar.json under layout', () => {
+    const enLayout = enLocale.layout || {};
+    const arLayout = arLocale.layout || {};
     const re = /key:\s*"(\w+)"/g;
     let m;
-    while ((m = re.exec(layout))) assert.ok(en.has(m[1]), 'layout.js menu key "' + m[1] + '" has no translation');
+    while ((m = re.exec(layout))) {
+        assert.ok(
+            Object.prototype.hasOwnProperty.call(enLayout, m[1]) && Object.prototype.hasOwnProperty.call(arLayout, m[1]),
+            'layout.js menu key "' + m[1] + '" has no translation in layout locale',
+        );
+    }
 });

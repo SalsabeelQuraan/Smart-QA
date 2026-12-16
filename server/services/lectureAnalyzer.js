@@ -8,6 +8,27 @@ const config = require('../config');
 const C = config.lecture;
 
 const BLOOM = ['Remember', 'Understand', 'Apply', 'Analyze', 'Evaluate', 'Create'];
+const READABILITY = Object.freeze({
+    maxAvgSentenceLen: 10,
+    sentenceLenPenalty: 3,
+    maxAvgWordLen: 5.5,
+    wordLenPenalty: 10,
+});
+const TOPIC_MATCH = Object.freeze({
+    tokenRatio: 0.6,
+    expectedMin: 2,
+    expectedRatio: 0.6,
+});
+const DESIGN = Object.freeze({
+    maxFonts: 2,
+    fontPenalty: 12,
+    smallTextPenaltyFactor: 0.6,
+    minVisualPct: 15,
+    visualPenalty: 15,
+    examplesPenalty: 10,
+    maxSmallTextPct: 20,
+});
+
 const sum = (a) => a.reduce((s, v) => s + Number(v || 0), 0);
 const mean = (a) => (a.length ? sum(a) / a.length : 0);
 const clamp = (n, lo, hi) => Math.max(lo, Math.min(hi, n));
@@ -75,6 +96,12 @@ const EXAMPLE =
     /(?:^|[^\p{L}\p{N}_])(?:example|for instance|case study|demo|scenario|مثال|امثلة|حالة دراسية|تطبيق عملي)(?:[^\p{L}\p{N}_]|$)|e\.g\./iu;
 const QUIZ = /(?:^|[^\p{L}\p{N}_])(?:quiz|exercise|question|practice|اختبار|تمرين|سؤال|تدريب)(?:[^\p{L}\p{N}_]|$)|[?؟]\s*$/imu;
 
+function levelOf(course) {
+    const explicit = parseInt(course.level, 10);
+    if (explicit >= 1 && explicit <= 4) return explicit;
+    return clamp(parseInt((String(course.code).match(/\d/) || ['2'])[0], 10), 1, 4);
+}
+
 function classify(u) {
     const hits = {};
     BLOOM.forEach((b) => (hits[b] = 0));
@@ -106,7 +133,11 @@ function readability(text, words) {
     const sents = Math.max(1, text.split(/[.!؟?\n]+/).filter((s) => s.trim()).length);
     const asl = words / sents;
     const awl = (text.replace(/\s+/g, '').length || 1) / words;
-    return clamp(Math.round(100 - Math.max(0, asl - 10) * 3 - Math.max(0, awl - 5.5) * 10), 0, 100);
+    const score =
+        100 -
+        Math.max(0, asl - READABILITY.maxAvgSentenceLen) * READABILITY.sentenceLenPenalty -
+        Math.max(0, awl - READABILITY.maxAvgWordLen) * READABILITY.wordLenPenalty;
+    return clamp(Math.round(score), 0, 100);
 }
 
 function evalTopics(topics, units, aiTopics) {
@@ -128,7 +159,7 @@ function evalTopics(topics, units, aiTopics) {
         T.forEach((x, i) => {
             if (!x.tk.length) return;
             const hit = x.tk.filter((k) => u.tok.has(k)).length;
-            if (hit >= Math.max(1, Math.ceil(x.tk.length * 0.6))) {
+            if (hit >= Math.max(1, Math.ceil(x.tk.length * TOPIC_MATCH.tokenRatio))) {
                 mentions[i]++;
                 if (hit / x.tk.length > bestScore) {
                     bestScore = hit / x.tk.length;
@@ -158,7 +189,7 @@ function evalTopics(topics, units, aiTopics) {
             slideCount = ai.slides;
         } else {
             const seen = x.tk.length ? x.tk.filter((k) => all.has(k)).length / x.tk.length : 0;
-            const expected = Math.max(2, fair * 0.6);
+            const expected = Math.max(TOPIC_MATCH.expectedMin, fair * TOPIC_MATCH.expectedRatio);
             coverage = Math.round(100 * seen * Math.min(1, mentions[i] / expected));
             slideCount = primary[i];
         }
@@ -201,9 +232,10 @@ function designOf(docs, examplesPct) {
         .sort((a, b) => f[b] - f[a]);
     const smallPct = runs ? Math.round((small / runs) * 100) : 0;
     const visualPct = slides ? Math.round((picSlides / slides) * 100) : 0;
-    let score = 100 - Math.max(0, fonts.length - 2) * 12 - Math.round(smallPct * 0.6);
-    if (visualPct < 15) score -= 15;
-    if (examplesPct < C.examplesMin) score -= 10;
+    let score =
+        100 - Math.max(0, fonts.length - DESIGN.maxFonts) * DESIGN.fontPenalty - Math.round(smallPct * DESIGN.smallTextPenaltyFactor);
+    if (visualPct < DESIGN.minVisualPct) score -= DESIGN.visualPenalty;
+    if (examplesPct < C.examplesMin) score -= DESIGN.examplesPenalty;
     return {
         score: clamp(score, 0, 100),
         files: files,
@@ -212,12 +244,6 @@ function designOf(docs, examplesPct) {
         smallTextPct: smallPct,
         visualPct: visualPct,
     };
-}
-
-function levelOf(course) {
-    const explicit = parseInt(course.level, 10);
-    if (explicit >= 1 && explicit <= 4) return explicit;
-    return clamp(parseInt((String(course.code).match(/\d/) || ['2'])[0], 10), 1, 4);
 }
 
 function buildLectureSet(input) {
@@ -433,14 +459,14 @@ function buildLectureSet(input) {
             text: 'Readability ' + suitability.avgReadability + ' (min ' + prof.minRead + '). Shorter sentences and simpler wording.',
         });
     }
-    if (design && design.fontCount > 2) {
+    if (design && design.fontCount > DESIGN.maxFonts) {
         rec.push({
             sev: 'medium',
             title: 'Inconsistent design',
             text: design.fontCount + ' different fonts are used (' + design.fonts.join(', ') + '). Use one template.',
         });
     }
-    if (design && design.smallTextPct > 20) {
+    if (design && design.smallTextPct > DESIGN.maxSmallTextPct) {
         rec.push({ sev: 'medium', title: 'Small text', text: design.smallTextPct + '% of text is smaller than 14pt.' });
     }
 

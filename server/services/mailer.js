@@ -8,15 +8,15 @@ let transport;
 function getTransport() {
     if (transport !== undefined) return transport;
     const m = config.mail;
-    if (m.host) {
+    if (m.dryRun) {
+        transport = nodemailer.createTransport({ jsonTransport: true });
+    } else if (m.host) {
         transport = nodemailer.createTransport({
             host: m.host,
             port: m.port,
             secure: m.port === 465,
             auth: m.user ? { user: m.user, pass: m.pass } : undefined,
         });
-    } else if (m.dryRun) {
-        transport = nodemailer.createTransport({ jsonTransport: true });
     } else {
         transport = null;
     }
@@ -31,7 +31,7 @@ async function sendMail(opts) {
         throw err;
     }
     const info = await t.sendMail({ from: config.mail.from, to: opts.to, subject: opts.subject, text: opts.text });
-    if (!config.mail.host) console.log('[mail dry run]', info.message);
+    if (config.mail.dryRun) console.log('[mail dry run]', info.message);
     return info;
 }
 

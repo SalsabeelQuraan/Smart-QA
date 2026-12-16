@@ -21,11 +21,19 @@
 (function () {
   "use strict";
 
+  var LANG_KEY = "qa-lang";
+  var LOCALE_PATHS = {
+    en: "/i18n/en.json",
+    ar: "/i18n/ar.json",
+  };
+
   var CONFIG = {
     base: "/api/professor/lectures",
     weeks: 16,
+    overloadThreshold: 75,
     density: { warn: 80, bad: 120 },
     readability: { warn: 60, bad: 45 },
+    reanalyzeTimeout: 90000,
   };
 
   var BLOOM = [
@@ -45,6 +53,12 @@
     "slate-400",
   ];
 
+  var locales = {
+    en: { quality: {}, cloStatus: {}, messages: {}, labels: {} },
+    ar: { quality: {}, cloStatus: {}, messages: {}, labels: {} },
+  };
+  var localesPromise = null;
+
   var state = { sets: [], id: null, demo: false };
 
   function $(id) {
@@ -54,18 +68,67 @@
   var esc = window.qa.esc;
   var notify = window.qa.notify;
   var kpi = window.qa.kpi;
+  var sum = window.qa.sum;
 
-  function request(url, opts) {
-    opts = opts || {};
-    return window.api.request(url, {
-      method: opts.method,
-      body: opts.body,
-      headers: opts.headers,
-      timeout: opts.timeout,
+  function currentLang() {
+    var attr = document.documentElement.getAttribute("lang");
+    if (attr === "ar" || attr === "en") return attr;
+    try {
+      return localStorage.getItem(LANG_KEY) === "ar" ? "ar" : "en";
+    } catch (e) {
+      return "en";
+    }
+  }
+
+  function loadLocales() {
+    if (localesPromise) return localesPromise;
+    localesPromise = Promise.all(
+      ["en", "ar"].map(function (code) {
+        return fetch(LOCALE_PATHS[code], { cache: "no-store" })
+          .then(function (res) {
+            return res.ok ? res.json() : {};
+          })
+          .then(function (data) {
+            var d = (data && data.lectureAnalysis) || {};
+            locales[code] = {
+              quality: d.quality || {},
+              cloStatus: d.cloStatus || {},
+              messages: d.messages || {},
+              labels: d.labels || {},
+            };
+          })
+          .catch(function () {});
+      }),
+    );
+    return localesPromise;
+  }
+
+  function lookupSection(section, key) {
+    var lang = currentLang();
+    var secCur = (locales[lang] && locales[lang][section]) || {};
+    var secEn = (locales.en && locales.en[section]) || {};
+    if (Object.prototype.hasOwnProperty.call(secCur, key)) return secCur[key];
+    if (Object.prototype.hasOwnProperty.call(secEn, key)) return secEn[key];
+    return null;
+  }
+
+  function formatTemplate(str, args) {
+    if (!args || !args.length) return str;
+    return str.replace(/\{(\d+)\}/g, function (_, idx) {
+      var val = args[Number(idx)];
+      return val != null ? String(val) : "";
     });
   }
 
-  var sum = window.qa.sum;
+  function msg(key, args) {
+    var raw = lookupSection("messages", key);
+    return formatTemplate(raw != null ? String(raw) : key, args);
+  }
+
+  function lbl(key, args) {
+    var raw = lookupSection("labels", key);
+    return formatTemplate(raw != null ? String(raw) : key, args);
+  }
 
   function mean(a) {
     return Array.isArray(a) && a.length ? sum(a) / a.length : 0;
@@ -237,24 +300,31 @@
   }
 
   function load() {
-    return request(CONFIG.base)
-      .then(function (d) {
+    return Promise.all([loadLocales(), window.api.request(CONFIG.base)])
+      .then(function (results) {
+        var d = results[1] || {};
         state.sets = d.lectures || [];
         state.demo = false;
+        if (!state.id && state.sets.length) {
+          state.id = state.sets[0].id;
+        }
       })
       .catch(function (err) {
         if (err && err.message === "unauthorized") throw err;
         if (!(window.api && window.api.demoEnabled())) throw err;
         state.sets = sampleData().lectures;
         state.demo = true;
-        notify("Demo mode: server not reachable.");
+        if (!state.id && state.sets.length) {
+          state.id = state.sets[0].id;
+        }
+        notify(msg("demoMode"));
       });
   }
 
   function current() {
     return (
       state.sets.filter(function (s) {
-        return s.id === state.id;
+        return String(s.id) === String(state.id);
       })[0] || null
     );
   }
@@ -268,37 +338,34 @@
 
   function sectionIssues(s, hasClos) {
     var out = [];
-    if (hasClos && (!s.clos || !s.clos.length))
+    if (hasClos && (!s.clos || !s.clos.length)) {
       out.push({
         sev: "high",
-        text: "Not linked to any learning outcome. Map it to a CLO or remove it.",
+        text: msg("noCloLinked"),
       });
-    if (s.density >= CONFIG.density.bad)
+    }
+    if (s.density >= CONFIG.density.bad) {
       out.push({
         sev: "high",
-        text:
-          "Slides are too dense (" +
-          s.density +
-          " words/slide). Split content across more slides.",
+        text: msg("tooDense", [s.density]),
       });
-    else if (s.density >= CONFIG.density.warn)
+    } else if (s.density >= CONFIG.density.warn) {
       out.push({
         sev: "medium",
-        text: "Dense slides (" + s.density + " words/slide). Aim for under 80.",
+        text: msg("denseSlides", [s.density, CONFIG.density.warn]),
       });
-    if (s.readability < CONFIG.readability.bad)
+    }
+    if (s.readability < CONFIG.readability.bad) {
       out.push({
         sev: "high",
-        text:
-          "Hard to read (score " +
-          s.readability +
-          "). Simplify sentences and terminology.",
+        text: msg("hardToRead", [s.readability]),
       });
-    else if (s.readability < CONFIG.readability.warn)
+    } else if (s.readability < CONFIG.readability.warn) {
       out.push({
         sev: "medium",
-        text: "Readability is borderline (score " + s.readability + ").",
+        text: msg("borderlineReadability", [s.readability]),
       });
+    }
     return out;
   }
 
@@ -308,8 +375,9 @@
       issues.some(function (i) {
         return i.sev === "high";
       })
-    )
+    ) {
       return "bad";
+    }
     if (issues.length) return "warn";
     return "ok";
   }
@@ -319,55 +387,48 @@
     var hasClos = (set.clos || []).length > 0;
     (set.topics || []).forEach(function (t) {
       var st = topicStatus(t);
-      if (st === "missing")
+      if (st === "missing") {
         list.push({
           sev: "high",
-          title: "Topic missing: " + t.name,
-          text:
-            "Planned for week " +
-            t.week +
-            " but barely or not at all covered in the slides.",
+          title: msg("topicMissingTitle", [t.name]),
+          text: msg("topicMissingText", [t.week]),
         });
-      else if (st === "partial")
+      } else if (st === "partial") {
         list.push({
           sev: "medium",
-          title: "Partial coverage: " + t.name,
-          text: "Only " + t.coverage + "% of the planned content is covered.",
+          title: msg("partialCoverageTitle", [t.name]),
+          text: msg("partialCoverageText", [t.coverage]),
         });
-      if (t.taughtWeek && t.week && Math.abs(t.taughtWeek - t.week) >= 2)
+      }
+      if (t.taughtWeek && t.week && Math.abs(t.taughtWeek - t.week) >= 2) {
         list.push({
           sev: "medium",
-          title: "Timing gap: " + t.name,
-          text:
-            "Planned for week " +
-            t.week +
-            " but its slides are labelled week " +
-            t.taughtWeek +
-            ".",
+          title: msg("timingGapTitle", [t.name]),
+          text: msg("timingGapText", [t.week, t.taughtWeek]),
         });
+      }
     });
     (set.extra || []).forEach(function (x) {
       list.push({
         sev: "medium",
-        title: "Not in the syllabus: " + x.title,
-        text:
-          x.share +
-          "% of these slides match no syllabus topic. Add the topic to the syllabus or remove the slides.",
+        title: msg("notInSyllabusTitle", [x.title]),
+        text: msg("notInSyllabusText", [x.share]),
       });
     });
     (set.clos || []).forEach(function (c) {
-      if (!c.slides)
+      if (!c.slides) {
         list.push({
           sev: "high",
-          title: c.code + " is never taught",
-          text: "No slide supports this learning outcome.",
+          title: msg("cloNeverTaughtTitle", [c.code]),
+          text: msg("cloNeverTaughtText"),
         });
-      else if (!c.assessed)
+      } else if (!c.assessed) {
         list.push({
           sev: "medium",
-          title: c.code + " is taught but not assessed",
-          text: "Add an exam or assignment item for this outcome.",
+          title: msg("cloNotAssessedTitle", [c.code]),
+          text: msg("cloNotAssessedText"),
         });
+      }
     });
     (set.sections || []).forEach(function (s) {
       sectionIssues(s, hasClos).forEach(function (i) {
@@ -384,18 +445,18 @@
     var load = set.weeklyLoad || [];
     var hot = [];
     load.forEach(function (v, i) {
-      if (v >= 75) hot.push(i + 1);
+      if (v >= CONFIG.overloadThreshold) hot.push(i + 1);
     });
-    if (hot.length)
+    if (hot.length) {
       list.push({
         sev: "medium",
-        title:
-          "Overloaded week" +
-          (hot.length > 1 ? "s" : "") +
-          ": " +
-          hot.join(", "),
-        text: "Content load exceeds the available lecture time.",
+        title: msg(
+          hot.length > 1 ? "overloadedWeeksTitle" : "overloadedWeekTitle",
+          [hot.join(", ")],
+        ),
+        text: msg("overloadedWeekText"),
       });
+    }
 
     var total =
       sum(
@@ -406,14 +467,13 @@
     var text = (set.mix || []).filter(function (m) {
       return /text/i.test(m.type);
     })[0];
-    if (text && text.count / total > 0.6)
+    if (text && text.count / total > 0.6) {
       list.push({
         sev: "medium",
-        title: "Text-heavy slides",
-        text:
-          Math.round((text.count / total) * 100) +
-          "% of slides are text only. Add diagrams, examples or activities.",
+        title: msg("textHeavyTitle"),
+        text: msg("textHeavyText", [Math.round((text.count / total) * 100)]),
       });
+    }
     (set.recommendations || []).forEach(function (r) {
       list.push(r);
     });
@@ -431,7 +491,7 @@
           '<option value="' +
           esc(s.id) +
           '"' +
-          (s.id === state.id ? " selected" : "") +
+          (String(s.id) === String(state.id) ? " selected" : "") +
           ">" +
           esc(s.title) +
           "</option>"
@@ -442,26 +502,23 @@
 
   function renderHeader(set) {
     var badge = $("lecBadge");
-    if (badge)
+    if (badge) {
       badge.textContent =
         (set.slides || 0) +
-        " slides · " +
+        " " +
+        lbl("slidesSuffix") +
+        " · " +
         (set.sections || []).length +
-        " sections";
+        " " +
+        lbl("sectionsSuffix");
+    }
     var meta = $("meta");
     if (meta) {
       var d = set.documents;
       meta.textContent = [
         set.course,
         set.date,
-        d
-          ? d.analyzed +
-            " of " +
-            d.total +
-            " lecture files analyzed · avg. score " +
-            d.avgScore +
-            "%"
-          : "",
+        d ? lbl("lectureFilesAnalyzed", [d.analyzed, d.total, d.avgScore]) : "",
       ]
         .filter(Boolean)
         .join(" · ");
@@ -505,11 +562,11 @@
     el.innerHTML =
       kpi(
         "menu_book",
-        "Topic coverage",
+        lbl("topicCoverage"),
         topics.length ? cov + "%" : "—",
         topics.length
-          ? covered + " of " + topics.length + " topics fully covered"
-          : "Set syllabus topics first",
+          ? lbl("topicsFullyCovered", [covered, topics.length])
+          : lbl("setTopicsFirst"),
         topics.length && cov < 60
           ? "bad"
           : topics.length && cov < 80
@@ -518,16 +575,16 @@
       ) +
       kpi(
         "checklist_rtl",
-        "CLO alignment",
+        lbl("cloAlignment"),
         aligned + "/" + clos.length,
-        "Taught and assessed",
+        lbl("taughtAndAssessed"),
         clos.length && aligned < clos.length ? "warn" : "",
       ) +
       kpi(
         "article",
-        "Avg. density",
+        lbl("avgDensity"),
         density,
-        "Words per slide (ideal under 80)",
+        lbl("wordsPerSlideIdeal", [CONFIG.density.warn]),
         density >= CONFIG.density.bad
           ? "bad"
           : density >= CONFIG.density.warn
@@ -536,9 +593,9 @@
       ) +
       kpi(
         "verified",
-        "Good sections",
+        lbl("goodSections"),
         good + "/" + secs.length,
-        "No issues detected",
+        lbl("noIssuesDetected"),
         secs.length && good / secs.length < 0.5 ? "bad" : "",
       );
   }
@@ -549,7 +606,7 @@
     var topics = set.topics || [];
     if (!topics.length) {
       el.innerHTML =
-        '<p class="text-sm text-onv">No syllabus topics found.</p>';
+        '<p class="text-sm text-onv">' + esc(msg("noTopicsFound")) + "</p>";
     } else {
       var tone = {
         covered: "bg-emerald-500",
@@ -560,19 +617,20 @@
       el.innerHTML = topics
         .map(function (t) {
           var st = topicStatus(t);
+          var barCls = tone[st] || tone.missing;
           return (
             '<div><div class="flex justify-between gap-2 text-xs font-semibold mb-1"><span class="text-pri truncate">' +
             esc(t.name) +
-            ' <span class="text-onv font-normal">· Week ' +
-            esc(t.week) +
+            ' <span class="text-onv font-normal">· ' +
+            esc(lbl("weekPrefix", [t.week])) +
             "</span></span>" +
             '<span class="text-onv whitespace-nowrap">' +
             esc(t.coverage) +
             "% · " +
-            esc(t.slides) +
-            " slides</span></div>" +
+            esc(lbl("slidesUnit", [t.slides])) +
+            "</span></div>" +
             '<div class="h-2.5 rounded-full bg-high overflow-hidden"><div class="h-full rounded-full ' +
-            tone[st] +
+            barCls +
             '" style="width:' +
             window.qa.clamp(t.coverage, 0, 100) +
             '%"></div></div></div>'
@@ -588,10 +646,15 @@
       });
       warn.innerHTML = missing.length
         ? '<div class="flex gap-2 p-3 rounded-lg bg-errc text-err text-sm"><span class="material-symbols-outlined">warning</span><div><b>' +
-          missing.length +
-          " planned topic" +
-          (missing.length > 1 ? "s are" : " is") +
-          ' missing</b><p class="text-xs">' +
+          esc(
+            msg(
+              missing.length > 1
+                ? "missingTopicsBannerTitlePlural"
+                : "missingTopicsBannerTitle",
+              [missing.length],
+            ),
+          ) +
+          '</b><p class="text-xs">' +
           esc(
             missing
               .map(function (t) {
@@ -609,12 +672,13 @@
     if (!svg) return;
     var load = (set.weeklyLoad || []).map(Number);
     var time = (set.weeklyTime || []).map(Number);
-    var S = window.qa.size(svg, 800, 200),
-      W = S.W,
-      H = S.H,
-      pad = 14;
+    var S = window.qa.size(svg, 800, 200);
+    var W = S.W;
+    var H = S.H;
+    var pad = 14;
     var n = CONFIG.weeks;
     var step = (W - pad * 2) / (n - 1);
+
     function pt(v, i) {
       return [
         pad + i * step,
@@ -659,7 +723,7 @@
       html += load
         .map(function (v, i) {
           var p = pt(v, i);
-          var cls = v >= 75 ? "text-err" : "text-sec";
+          var cls = v >= CONFIG.overloadThreshold ? "text-err" : "text-sec";
           return (
             '<circle cx="' +
             p[0].toFixed(1) +
@@ -667,8 +731,8 @@
             p[1].toFixed(1) +
             '" r="3.5" fill="currentColor" class="' +
             cls +
-            '"><title>Week ' +
-            (i + 1) +
+            '"><title>' +
+            esc(lbl("weekPrefix", [i + 1])) +
             ": " +
             v +
             "</title></circle>"
@@ -683,17 +747,17 @@
       var peak = load.length ? Math.max.apply(null, load) : 0;
       var peakWeek = load.indexOf(peak) + 1;
       var over = load.filter(function (v) {
-        return v >= 75;
+        return v >= CONFIG.overloadThreshold;
       }).length;
       stats.innerHTML = [
-        ["Peak load", peak + (peakWeek ? " (W" + peakWeek + ")" : "")],
-        ["Average load", window.qa.round(mean(load), 0) + ""],
-        ["Overloaded weeks", over + ""],
+        [lbl("peakLoad"), peak + (peakWeek ? " (W" + peakWeek + ")" : "")],
+        [lbl("averageLoad"), window.qa.round(mean(load), 0) + ""],
+        [lbl("overloadedWeeks"), over + ""],
       ]
         .map(function (s) {
           return (
             '<div class="p-3 rounded-lg bg-low"><div class="text-[11px] uppercase text-onv font-semibold">' +
-            s[0] +
+            esc(s[0]) +
             '</div><div class="text-lg font-bold text-pri">' +
             esc(s[1]) +
             "</div></div>"
@@ -704,16 +768,17 @@
   }
 
   function qualityBadge(q) {
-    var map = {
-      ok: ["bg-emerald-100 text-emerald-900", "Good"],
-      warn: ["bg-amber-100 text-amber-900", "Review"],
-      bad: ["bg-errc text-err", "Needs Work"],
+    var styleMap = {
+      ok: "bg-emerald-100 text-emerald-900",
+      warn: "bg-amber-100 text-amber-900",
+      bad: "bg-errc text-err",
     };
+    var text = lookupSection("quality", q);
     return (
       '<span class="px-2 py-0.5 rounded-md text-[11px] font-semibold ' +
-      map[q][0] +
+      styleMap[q] +
       '">' +
-      map[q][1] +
+      esc(text != null ? String(text) : q) +
       "</span>"
     );
   }
@@ -727,8 +792,9 @@
       if (
         q &&
         (s.title + " " + (s.clos || []).join(" ")).toLowerCase().indexOf(q) < 0
-      )
+      ) {
         return false;
+      }
       return true;
     });
   }
@@ -738,9 +804,12 @@
     if (!body) return;
     var hasClos = (set.clos || []).length > 0;
     var list = filteredSections(set);
+    var sugLbl = esc(lbl("showSuggestions"));
     if (!list.length) {
       body.innerHTML =
-        '<tr><td colspan="8" class="p-6 text-center text-onv">No sections match your filters.</td></tr>';
+        '<tr><td colspan="8" class="p-6 text-center text-onv">' +
+        esc(msg("noSectionsMatch")) +
+        "</td></tr>";
     } else {
       body.innerHTML = list
         .map(function (s) {
@@ -767,7 +836,9 @@
             '<td class="p-3">' +
             (s.clos && s.clos.length
               ? esc(s.clos.join(", "))
-              : '<span class="text-err font-semibold">None</span>') +
+              : '<span class="text-err font-semibold">' +
+                esc(lbl("none")) +
+                "</span>") +
             "</td>" +
             '<td class="p-3">' +
             esc(s.slides) +
@@ -787,19 +858,22 @@
             "</td>" +
             '<td class="p-3 text-end"><button data-sec="' +
             esc(s.id) +
-            '" class="p-1.5 rounded-lg hover:bg-high" title="Show suggestions" aria-label="Show suggestions"><span class="material-symbols-outlined">lightbulb</span></button></td></tr>'
+            '" class="p-1.5 rounded-lg hover:bg-high" title="' +
+            sugLbl +
+            '" aria-label="' +
+            sugLbl +
+            '"><span class="material-symbols-outlined">lightbulb</span></button></td></tr>'
           );
         })
         .join("");
     }
     var foot = $("tfoot");
-    if (foot)
-      foot.textContent =
-        "Showing " +
-        list.length +
-        " of " +
-        (set.sections || []).length +
-        " sections";
+    if (foot) {
+      foot.textContent = lbl("showingSections", [
+        list.length,
+        (set.sections || []).length,
+      ]);
+    }
   }
 
   function renderDonut(set) {
@@ -844,7 +918,7 @@
             );
           })
           .join("")
-      : '<p class="text-sm text-onv">No content data.</p>';
+      : '<p class="text-sm text-onv">' + esc(msg("noContentData")) + "</p>";
   }
 
   function renderBloom(set) {
@@ -878,7 +952,8 @@
     if (!el) return;
     var list = set.clos || [];
     if (!list.length) {
-      el.innerHTML = '<p class="text-sm text-onv">No CLO data.</p>';
+      el.innerHTML =
+        '<p class="text-sm text-onv">' + esc(msg("noCloData")) + "</p>";
       return;
     }
     var maxSlides = Math.max.apply(
@@ -901,10 +976,11 @@
               : "bg-err";
         var tag =
           state_ === "ok"
-            ? "Taught & assessed"
+            ? lookupSection("cloStatus", "taughtAndAssessed") ||
+              "Taught & assessed"
             : state_ === "warn"
-              ? "Not assessed"
-              : "Not taught";
+              ? lookupSection("cloStatus", "notAssessed") || "Not assessed"
+              : lookupSection("cloStatus", "notTaught") || "Not taught";
         return (
           '<div><div class="flex justify-between gap-2 text-xs font-semibold mb-1"><span class="text-pri">' +
           esc(c.code) +
@@ -923,8 +999,8 @@
           ) +
           '%"></div></div>' +
           '<div class="text-[11px] text-onv mt-0.5">' +
-          esc(c.slides) +
-          " slides</div></div>"
+          esc(lbl("slidesUnit", [c.slides])) +
+          "</div></div>"
         );
       })
       .join("");
@@ -947,14 +1023,15 @@
       );
     }
     if (!s) {
-      el.innerHTML = '<p class="text-sm text-onv">No data yet.</p>';
+      el.innerHTML =
+        '<p class="text-sm text-onv">' + esc(msg("noSuitabilityData")) + "</p>";
       return;
     }
     var html =
-      row("Course level", "Level " + s.level) +
+      row(lbl("courseLevel"), lbl("levelValue", [s.level])) +
       row(
-        "Slides per session",
-        s.slidesPerSession + " (ideal " + s.range[0] + "–" + s.range[1] + ")",
+        lbl("slidesPerSession"),
+        s.slidesPerSession + " " + lbl("idealRange", [s.range[0], s.range[1]]),
         s.slidesPerSession > s.range[1]
           ? "text-err"
           : s.slidesPerSession < s.range[0]
@@ -962,18 +1039,18 @@
             : "text-pri",
       ) +
       row(
-        "Avg. words / slide",
-        s.avgWords + " (max " + s.maxWords + ")",
+        lbl("avgWordsPerSlide"),
+        s.avgWords + " " + lbl("maxValue", [s.maxWords]),
         s.avgWords > s.maxWords ? "text-err" : "text-pri",
       ) +
       row(
-        "Avg. readability",
-        s.avgReadability + " (min " + s.minRead + ")",
+        lbl("avgReadability"),
+        s.avgReadability + " " + lbl("minValue", [s.minRead]),
         s.avgReadability < s.minRead ? "text-err" : "text-pri",
       ) +
-      row("Weeks with content", s.weeksCovered + " / " + s.weeks) +
+      row(lbl("weeksWithContent"), s.weeksCovered + " / " + s.weeks) +
       row(
-        "Slides with examples",
+        lbl("slidesWithExamples"),
         s.examplesPct + "%",
         s.examplesPct < 10 ? "text-amber-600" : "text-pri",
       );
@@ -981,7 +1058,7 @@
       html +=
         '<div class="h-px bg-high"></div>' +
         row(
-          "Design score",
+          lbl("designScore"),
           d.score + "/100",
           d.score < 60
             ? "text-err"
@@ -990,23 +1067,25 @@
               : "text-emerald-600",
         ) +
         row(
-          "Fonts used",
+          lbl("fontsUsed"),
           d.fontCount + (d.fonts.length ? " (" + d.fonts.join(", ") + ")" : ""),
           d.fontCount > 2 ? "text-amber-600" : "text-pri",
         ) +
         row(
-          "Small text (under 14pt)",
+          lbl("smallText"),
           d.smallTextPct + "%",
           d.smallTextPct > 20 ? "text-amber-600" : "text-pri",
         ) +
         row(
-          "Slides with visuals",
+          lbl("slidesWithVisuals"),
           d.visualPct + "%",
           d.visualPct < 15 ? "text-amber-600" : "text-pri",
         );
     } else {
       html +=
-        '<p class="text-[11px] text-onv">Design checks need a .pptx file.</p>';
+        '<p class="text-[11px] text-onv">' +
+        esc(msg("pptxNeededHint")) +
+        "</p>";
     }
     el.innerHTML = html;
   }
@@ -1037,7 +1116,9 @@
               );
             })
             .join("")
-        : '<p class="text-sm text-onv">No content issues detected.</p>';
+        : '<p class="text-sm text-onv">' +
+          esc(msg("noIssuesDetected")) +
+          "</p>";
     }
     return list;
   }
@@ -1096,7 +1177,9 @@
         "Coverage, density and outcomes are all within recommended ranges.";
     }
     el.innerHTML =
-      '<div class="flex justify-between text-[11px]"><span class="px-2 py-0.5 rounded-full bg-white/15 font-semibold">Recommendation</span>' +
+      '<div class="flex justify-between text-[11px]"><span class="px-2 py-0.5 rounded-full bg-white/15 font-semibold">' +
+      esc(lbl("recommendation")) +
+      "</span>" +
       '<span class="material-symbols-outlined">auto_awesome</span></div>' +
       '<div class="text-lg font-semibold">' +
       esc(title) +
@@ -1114,10 +1197,37 @@
   function renderAll() {
     var set = current();
     if (!set) {
+      renderSelect();
+      [
+        "kpis",
+        "topicBars",
+        "coverageWarn",
+        "chart",
+        "chartStats",
+        "donut",
+        "legend",
+        "bloomBars",
+        "clos",
+        "suit",
+        "issues",
+        "reco",
+      ].forEach(function (id) {
+        var el = $(id);
+        if (el) el.innerHTML = "";
+      });
+      ["lecBadge", "meta", "slideCount", "issueCount"].forEach(function (id) {
+        var el = $(id);
+        if (el) el.textContent = "";
+      });
       var body = $("secRows");
-      if (body)
+      if (body) {
         body.innerHTML =
-          '<tr><td colspan="8" class="p-6 text-center text-onv">No lecture material found. Upload slides from the Documents page.</td></tr>';
+          '<tr><td colspan="8" class="p-6 text-center text-onv">' +
+          esc(msg("noLecturesFound")) +
+          "</td></tr>";
+      }
+      var foot = $("tfoot");
+      if (foot) foot.textContent = "";
       return;
     }
     renderSelect();
@@ -1146,105 +1256,144 @@
 
     if (state.demo) {
       setTimeout(function () {
-        notify("Analysis re-run (demo data).");
+        notify(msg("demoReanalyzed"));
         done();
       }, 500);
       return;
     }
-    request(CONFIG.base + "/" + encodeURIComponent(set.id) + "/analyze", {
-      method: "POST",
-      timeout: 90000,
-    })
+
+    window.api
+      .request(CONFIG.base + "/" + encodeURIComponent(set.id) + "/analyze", {
+        method: "POST",
+        timeout: CONFIG.reanalyzeTimeout,
+      })
       .then(function (res) {
-        var updated = res.lecture || res;
+        var updated = (res && (res.lecture || res.set)) || res;
         var i = state.sets.indexOf(set);
-        if (i >= 0 && updated && updated.sections) state.sets[i] = updated;
-        notify("Analysis updated.");
+        if (i >= 0 && updated && typeof updated === "object") {
+          state.sets[i] = updated;
+          state.id = updated.id || state.id;
+        }
+        notify(msg("analysisUpdated"));
       })
       .catch(function (err) {
-        notify((err && err.message) || "Could not re-run the analysis.");
+        notify((err && err.message) || msg("reanalyzeFailed"));
       })
       .then(done);
   }
 
-  function init() {
+  function exportCsv() {
+    var set = current();
+    if (!set) return;
+    var hasClos = (set.clos || []).length > 0;
+    var rows = [
+      [
+        "id",
+        "title",
+        "week",
+        "clos",
+        "slides",
+        "density",
+        "readability",
+        "quality",
+      ],
+    ];
+    (set.sections || []).forEach(function (s) {
+      rows.push([
+        s.id || "",
+        s.title || "",
+        s.week != null ? "W" + s.week : "",
+        (s.clos || []).join("; "),
+        s.slides != null ? s.slides : "",
+        s.density != null ? s.density : "",
+        s.readability != null ? s.readability : "",
+        sectionQuality(s, hasClos),
+      ]);
+    });
+
+    var csv = rows
+      .map(function (r) {
+        return r
+          .map(function (cell) {
+            return window.api.csvCell(cell);
+          })
+          .join(",");
+      })
+      .join("\n");
+
+    var blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+    var url = URL.createObjectURL(blob);
+    var a = document.createElement("a");
+    a.href = url;
+    a.download = (set.id || "lectures") + "-analysis.csv";
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(function () {
+      URL.revokeObjectURL(url);
+    }, 1000);
+  }
+
+  function showSectionSuggestions(secId) {
+    var set = current();
+    if (!set) return;
+    var sec = (set.sections || []).filter(function (s) {
+      return String(s.id) === String(secId);
+    })[0];
+    if (!sec) return;
+    var issues = sectionIssues(sec, (set.clos || []).length > 0);
+    if (!issues.length) {
+      notify(msg("sectionNoIssues", [sec.title]));
+      return;
+    }
+    notify(sec.title + " — " + issues[0].text);
+  }
+
+  function initEvents() {
     var sel = $("lecSelect");
-    if (sel)
+    if (sel) {
       sel.addEventListener("change", function () {
-        state.id = sel.value;
+        state.id = sel.value || null;
         renderAll();
       });
+    }
 
-    var f = $("secFilter");
-    if (f)
-      f.addEventListener("input", function () {
-        var s = current();
-        if (s) renderSections(s);
-      });
-    var st = $("secStatus");
-    if (st)
-      st.addEventListener("change", function () {
-        var s = current();
-        if (s) renderSections(s);
-      });
-
-    var body = $("secRows");
-    if (body)
-      body.addEventListener("click", function (e) {
-        var btn = e.target.closest("[data-sec]");
-        if (!btn) return;
-        var set = current();
-        if (!set) return;
-        var sec = (set.sections || []).filter(function (x) {
-          return x.id === btn.getAttribute("data-sec");
-        })[0];
-        if (!sec) return;
-        var hasClos = (set.clos || []).length > 0;
-        var list = sectionIssues(sec, hasClos);
-        notify(
-          list.length
-            ? sec.title +
-                ": " +
-                list
-                  .map(function (i) {
-                    return i.text;
-                  })
-                  .join(" ")
-            : sec.title + ": no issues detected.",
-        );
-      });
-
-    var exp = $("export");
-    if (exp)
-      exp.addEventListener("click", function () {
-        window.print();
-      });
     var re = $("reanalyze");
     if (re) re.addEventListener("click", reanalyze);
 
+    var exp = $("export");
+    if (exp) exp.addEventListener("click", exportCsv);
+
+    window.addEventListener("qa:prefs", function () {
+      loadLocales().then(renderAll);
+    });
+
+    ["secFilter", "secStatus"].forEach(function (id) {
+      var el = $(id);
+      if (el) {
+        el.addEventListener(
+          id === "secFilter" ? "input" : "change",
+          function () {
+            var cur = current();
+            if (cur) renderSections(cur);
+          },
+        );
+      }
+    });
+
+    document.addEventListener("click", function (e) {
+      var secBtn = e.target.closest("[data-sec]");
+      if (!secBtn) return;
+      showSectionSuggestions(secBtn.getAttribute("data-sec"));
+    });
+  }
+
+  document.addEventListener("DOMContentLoaded", function () {
+    initEvents();
     load()
-      .then(function () {
-        if (state.sets.length) {
-          state.id =
-            state.id &&
-            state.sets.some(function (s) {
-              return s.id === state.id;
-            })
-              ? state.id
-              : state.sets[0].id;
-        }
-        renderAll();
-      })
+      .then(renderAll)
       .catch(function (err) {
         window.api.showLoadError(err);
       });
-  }
-
-  document.addEventListener("DOMContentLoaded", init);
-  if (window.qa && typeof window.qa.onResize === "function") {
-    window.qa.onResize(function () {
-      var s = current();
-      if (s) renderChart(s);
-    });
-  }
+  });
 })();
