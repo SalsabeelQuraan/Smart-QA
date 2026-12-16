@@ -19,7 +19,7 @@ test('clamp', () => {
     assert.equal(qa.clamp(15, 0, 10), 10);
     assert.equal(qa.clamp(-5, 0, 10), 0);
     assert.equal(qa.clamp(5, 0, 10), 5);
-    assert.equal(qa.clamp('abc', 0, 10), 0); // not a number -> the minimum
+    assert.equal(qa.clamp('abc', 0, 10), 0);
 });
 
 test('sum and mean ignore bad values', () => {
@@ -57,14 +57,14 @@ test('rng is deterministic and stays in [0, 1)', () => {
 
 test('kpi: tone colors and escaping', () => {
     assert.ok(qa.kpi('speed', 'Label', 5, 'sub', 'bad').indexOf('text-err') >= 0);
-    assert.ok(qa.kpi('speed', 'Label', 5, 'sub', 'warn').indexOf('text-amber-600') >= 0);
-    assert.ok(qa.kpi('speed', 'Label', 5, 'sub', 'good').indexOf('text-emerald-600') >= 0);
+    assert.ok(qa.kpi('speed', 'Label', 5, 'sub', 'warn').indexOf('text-acc') >= 0);
+    assert.ok(qa.kpi('speed', 'Label', 5, 'sub', 'good').indexOf('text-sec') >= 0);
     assert.ok(qa.kpi('speed', 'Label', 5, 'sub', '').indexOf('text-pri') >= 0);
 
     const html = qa.kpi('x', '<i>', 1);
     assert.ok(html.indexOf('&lt;i&gt;') >= 0);
     assert.equal(html.indexOf('<i>'), -1);
-    assert.equal(html.indexOf('text-xs text-onv'), -1); // no sub line
+    assert.equal(html.indexOf('text-xs text-onv'), -1);
 });
 
 test('donut draws one slice per positive item', () => {
