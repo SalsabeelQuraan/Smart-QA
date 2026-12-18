@@ -26,9 +26,26 @@ function int(value, fallback) {
 }
 
 function sslOptions() {
-    if (process.env.PGSSL !== 'true') return undefined;
-    const opts = { rejectUnauthorized: process.env.PGSSL_REJECT_UNAUTHORIZED !== 'false' };
-    if (process.env.PGSSL_CA) opts.ca = fs.readFileSync(process.env.PGSSL_CA, 'utf8');
+    const isCloudEnv = Boolean(process.env.DATABASE_URL) && process.env.NODE_ENV === 'production';
+    const sslEnabled = process.env.PGSSL === 'true' || isCloudEnv;
+
+    if (!sslEnabled) return undefined;
+
+    const rejectUnauthorized =
+        process.env.PGSSL_REJECT_UNAUTHORIZED === 'true'
+            ? true
+            : process.env.PGSSL_REJECT_UNAUTHORIZED === 'false'
+              ? false
+              : !process.env.PGSSL_CA
+                ? false
+                : true;
+
+    const opts = { rejectUnauthorized };
+
+    if (process.env.PGSSL_CA) {
+        opts.ca = fs.readFileSync(process.env.PGSSL_CA, 'utf8');
+    }
+
     return opts;
 }
 
@@ -52,6 +69,7 @@ const config = {
 
     grading: {
         passMark: int(process.env.PASS_MARK, 60),
+        minGroup: Math.max(1, int(process.env.MIN_GROUP, 5)),
     },
 
     scoring: {
@@ -121,6 +139,10 @@ const config = {
         professorEmails: (process.env.PROFESSOR_EMAILS || '')
             .split(',')
             .map((e) => e.trim().toLowerCase())
+            .filter(Boolean),
+        professorDomains: (process.env.PROFESSOR_EMAIL_DOMAINS || '')
+            .split(',')
+            .map((d) => d.trim().toLowerCase().replace(/^@+/, ''))
             .filter(Boolean),
         emailDomain: (process.env.ALLOWED_EMAIL_DOMAIN || '').trim().toLowerCase(),
     },

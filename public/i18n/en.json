@@ -1325,9 +1325,9 @@
     "whatIfOutOfReach": "A target of {target}% is out of reach. Even with 100% on {pending}, the best you can reach is {maxPct}%.",
     "whatIfSecured": "You already secured {target}%. Even with 0% on {pending}, you finish at {minPct}% or higher.",
     "whatIfNeeded": "You need an average of {needed}% across {pending} ({rem} points) to finish with {target}%.",
-    "noExportData": "Nothing to export.",
     "csvTermGpa": "Term GPA",
-    "exportedToast": "Exported grades CSV."
+    "exportedToast": "Exported grades CSV.",
+    "noExportData": "No grade data available to export."
   },
   "planner": {
     "pageTitle": "Smart QA — Study Planner",

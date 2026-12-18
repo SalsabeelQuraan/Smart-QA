@@ -30,7 +30,6 @@ test('cleanTopics: anything that is not an array gives []', () => {
     assert.deepEqual(cleanTopics('abc'), []);
 });
 
-// These must return null (and make no network call) when AI is not enabled.
 const aiOn = !!(config.ai.key && config.ai.enabled);
 
 test('AI helpers return null when AI is off', { skip: aiOn }, async () => {

@@ -25,7 +25,6 @@ async function serverUp() {
     }
 }
 
-// In CI (GitHub sets CI=true) a missing server is a FAILURE, locally it is a skip.
 async function needServer(t) {
     if (await serverUp()) return true;
     if (process.env.CI) throw new Error('Server is not running on ' + BASE);
@@ -33,8 +32,6 @@ async function needServer(t) {
     return false;
 }
 
-// Sends one request and returns { status, data, text, headers, cookie }.
-// cookie = the new "qa_session=..." value if the server set one, otherwise null.
 async function call(method, pathName, opts) {
     opts = opts || {};
     const headers = {};

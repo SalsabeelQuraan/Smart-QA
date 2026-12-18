@@ -259,8 +259,6 @@ router.delete(
     }),
 );
 
-/* ---------- report tables ---------- */
-
 const TABLE_SECTIONS = {
     Courses: ['Executive summary', 'Course summary', 'Courses'],
     'Learning outcomes': ['Learning outcomes'],
@@ -802,8 +800,6 @@ async function reportTables(uid, report) {
     return chosen.length ? chosen : tables;
 }
 
-/* ---------- export (csv / pdf / xlsx / print) ---------- */
-
 const csvCell = (v) => {
     let s = String(v == null ? '' : v);
     if (typeof v === 'string' && /^[=+\-@\t\r]/.test(s)) s = "'" + s;
@@ -837,7 +833,6 @@ function reportHtml(report, tables, autoPrint) {
         )
         .join('');
 
-    // browser print page: external CSS (CSP blocks inline <style>); puppeteer PDF: inline CSS
     const css = autoPrint ? '<link rel="stylesheet" href="/css/report-print.css">' : '<style>' + PRINT_CSS + '</style>';
     return (
         '<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"/><title>' +
@@ -889,9 +884,7 @@ async function closeBrowser() {
     if (!browserPromise) return;
     try {
         (await browserPromise).close();
-    } catch (e) {
-        /* already closed or never started */
-    }
+    } catch (e) {}
 }
 
 router.get(

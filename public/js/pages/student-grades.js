@@ -458,7 +458,11 @@
         gpa != null ? window.qa.round(gpa, 2).toFixed(2) : "—",
         (provisional ? t("grades.kpiProvisional") : "") +
           t("grades.kpiOutOf", { max: CONFIG.maxGpa.toFixed(1) }),
-        gpa >= 3.5 ? "good" : gpa != null && gpa < 2 ? "bad" : "",
+        gpa != null && gpa >= 3.5
+          ? "good"
+          : gpa != null && gpa < 2
+            ? "bad"
+            : "",
       ) +
       kpi(
         "percent",
@@ -1197,7 +1201,7 @@
   }
 
   function exportTranscript() {
-    var cs = state.data.courses;
+    var cs = (state.data && state.data.courses) || [];
     if (!cs.length) {
       notify(t("grades.noExportData"));
       return;

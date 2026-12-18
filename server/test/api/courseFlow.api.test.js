@@ -28,7 +28,6 @@ test('Course life cycle', async (t) => {
     let studentUserId = null;
     let examId = null;
 
-    // delete the test course even when a step fails (this also removes the student's enrollment)
     t.after(async () => {
         if (courseId) await call('DELETE', P + '/courses/' + courseId, { cookie: prof });
     });
@@ -50,7 +49,7 @@ test('Course life cycle', async (t) => {
         assert.match(joinCode, /^[0-9A-F]{8}$/);
 
         const dup = await send({});
-        assert.equal(dup.status, 409); // needs the unique index from migration 016
+        assert.equal(dup.status, 409);
     });
 
     await t.test('set the CLOs', async () => {
@@ -77,14 +76,14 @@ test('Course life cycle', async (t) => {
         assert.equal((await send({ type: 'party' })).status, 400);
         assert.equal((await send({ weight: 0 })).status, 400);
         assert.equal((await send({ clos: ['CLO9'] })).status, 400);
-        assert.equal((await send({ dueAt: iso(200) })).status, 400); // outside the 16 weeks
-        assert.equal((await send({ dueAt: iso(-7) })).status, 400); // before the term
+        assert.equal((await send({ dueAt: iso(200) })).status, 400);
+        assert.equal((await send({ dueAt: iso(-7) })).status, 400);
 
         const ok = await send({});
         assert.equal(ok.status, 201);
         assessmentId = ok.data.assessment.id;
 
-        const tooMuch = await send({ title: 'Big exam', weight: 90 }); // 20 + 90 > 100
+        const tooMuch = await send({ title: 'Big exam', weight: 90 });
         assert.equal(tooMuch.status, 400);
         assert.match(tooMuch.data.message, /exceed 100/);
     });
@@ -115,7 +114,6 @@ test('Course life cycle', async (t) => {
         assert.ok(d.deadlines.some((x) => x.course === CODE && x.title === 'Quiz 1'));
         assert.equal(c.componentsEditable, false);
 
-        // the professor owns the grade structure, so the student cannot change it
         const edit = await call('PUT', S + '/courses/' + enrollmentId + '/components', {
             cookie: student,
             body: { components: [{ name: 'Extra', weight: 10, score: null }] },

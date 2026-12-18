@@ -59,10 +59,22 @@ function pad2(n) {
 }
 
 function localIso(d) {
-    if (typeof d === 'string' && /^\d{4}-\d{2}-\d{2}/.test(d)) return d.slice(0, 10);
+    if (typeof d === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(d)) return d;
     const dt = d instanceof Date ? d : new Date(d);
     if (isNaN(dt.getTime())) return '';
     return dt.getFullYear() + '-' + pad2(dt.getMonth() + 1) + '-' + pad2(dt.getDate());
+}
+
+function startOfTodayLocal() {
+    const now = new Date();
+    return new Date(now.getFullYear(), now.getMonth(), now.getDate());
+}
+
+function parseDayLocal(val) {
+    const iso = localIso(val);
+    if (!iso) return new Date(NaN);
+    const [y, m, d] = iso.split('-').map(Number);
+    return new Date(y, m - 1, d);
 }
 
 async function getEnrollmentByParam(uid, param) {
@@ -131,15 +143,13 @@ function deadlineOut(a) {
 }
 
 function upcomingOnly(list) {
-    const now = new Date();
-    now.setHours(0, 0, 0, 0);
-    return list.filter((a) => a.status !== 'done' && new Date(a.due_at) >= now);
+    const now = startOfTodayLocal();
+    return list.filter((a) => a.status !== 'done' && parseDayLocal(a.due_at) >= now);
 }
 
 function overdueOnly(list) {
-    const now = new Date();
-    now.setHours(0, 0, 0, 0);
-    return list.filter((a) => a.status !== 'done' && new Date(a.due_at) < now);
+    const now = startOfTodayLocal();
+    return list.filter((a) => a.status !== 'done' && parseDayLocal(a.due_at) < now);
 }
 
 function examOut(a) {
@@ -442,8 +452,7 @@ router.get(
         const uid = req.user.id;
         await refreshBadges(uid).catch((err) => console.error('[badges]', err));
         const { term } = await resolveTerm(uid, req.query.term || null);
-        const today = new Date();
-        today.setHours(0, 0, 0, 0);
+        const today = startOfTodayLocal();
         const badges = await rows('SELECT * FROM student_badges WHERE student_id = $1 ORDER BY id', [uid]);
         const start = new Date(today);
         start.setDate(start.getDate() - start.getDay() - (WEEKS - 1) * 7);

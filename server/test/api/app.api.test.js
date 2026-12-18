@@ -56,7 +56,6 @@ test('Server basics', async (t) => {
         assert.match(csp, /frame-ancestors 'none'/);
     });
 
-    // The pages build HTML with style="width:50%" (progress bars). Without this the bars stay empty.
     await t.test('CSP allows style="..." attributes (needed for the progress bars)', async () => {
         const r = await call('GET', '/login.html');
         const csp = r.headers.get('content-security-policy') || r.headers.get('content-security-policy-report-only') || '';

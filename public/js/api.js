@@ -2,13 +2,13 @@
    Shared API client, loaded on every page after toast.js and before layout.js.
    Exposes window.api with:
      - config            : endpoints, storage keys, redirects (edit here once)
-     - session helpers   : getToken, getUser, setSession, updateUser, clearSession, isAuthed
+     - session helpers   : getUser, setSession, updateUser, clearSession, isAuthed
      - request helpers   : request, get, post, put, patch, del, upload, download
      - guards            : guard(role), redirectIfAuthed(), logout()
      - endpoint wrappers : api.auth.*, api.student.*, api.professor.*
 
    Behaviour:
-     - Adds "Authorization: Bearer <token>" and JSON headers automatically.
+     - Uses cookie-based authentication (credentials: "same-origin") and JSON headers.
      - Normalizes errors to Error { status, data, message } (status = 0 for network errors).
      - On 401 clears the session and redirects to login (disable per call with { auth: false }).
      - Works from root pages (index/login/register/settings) and from /professor and /student.
@@ -45,7 +45,6 @@
 
   var config = {
     baseUrl: "",
-    tokenKey: "qa-token",
     userKey: "qa-user",
     langKey: "qa-lang",
     timeoutMs: 15000,
@@ -56,8 +55,9 @@
     },
   };
 
-  remove(config.tokenKey);
-  remove(config.tokenKey, sessionStorage);
+  // Remove legacy token storage left over from pre-cookie sessions.
+  remove("qa-token");
+  remove("qa-token", sessionStorage);
 
   function tApi(key, fallback) {
     var i18n = global.qaI18n;
@@ -66,10 +66,6 @@
       if (val && val !== key) return val;
     }
     return fallback;
-  }
-
-  function getToken() {
-    return read(config.tokenKey) || read(config.tokenKey, sessionStorage);
   }
 
   function getUser() {
@@ -85,9 +81,9 @@
   function isAuthed() {
     return !!getUser();
   }
+
   function clearSession() {
     [localStorage, sessionStorage].forEach(function (area) {
-      remove(config.tokenKey, area);
       remove(config.userKey, area);
     });
   }
@@ -95,11 +91,10 @@
   function setSession(data, remember) {
     var area = remember === false ? sessionStorage : localStorage;
     var other = remember === false ? localStorage : sessionStorage;
-    remove(config.tokenKey, other);
     remove(config.userKey, other);
-    if (data && data.token) write(config.tokenKey, data.token, area);
-    if (data && data.user)
+    if (data && data.user) {
       write(config.userKey, JSON.stringify(data.user), area);
+    }
   }
 
   function updateUser(patch) {
@@ -165,10 +160,6 @@
       options.headers || {},
     );
     var init = { method: method, credentials: "same-origin", headers: headers };
-
-    var token = getToken();
-    if (token && options.auth !== false)
-      headers.Authorization = "Bearer " + token;
 
     if (options.body != null) {
       if (typeof FormData !== "undefined" && options.body instanceof FormData) {
@@ -284,8 +275,6 @@
     return new Promise(function (resolve, reject) {
       var xhr = new XMLHttpRequest();
       xhr.open(opts.method || "POST", buildUrl(path, opts.params));
-      var token = getToken();
-      if (token) xhr.setRequestHeader("Authorization", "Bearer " + token);
       xhr.setRequestHeader("Accept", "application/json");
       xhr.withCredentials = true;
 
@@ -390,13 +379,7 @@
       method: "POST",
       body: {},
       auth: false,
-      headers: tokenHeader(),
     }).then(done, done);
-  }
-
-  function tokenHeader() {
-    var t = getToken();
-    return t ? { Authorization: "Bearer " + t } : {};
   }
 
   var auth = {
@@ -413,7 +396,7 @@
     register: function (payload) {
       return post("/api/auth/register", payload, { auth: false }).then(
         function (d) {
-          if (d && d.token) setSession(d, true);
+          if (d && d.user) setSession(d, true);
           return d;
         },
       );
@@ -632,7 +615,6 @@
   global.api = {
     config: config,
 
-    getToken: getToken,
     getUser: getUser,
     setSession: setSession,
     updateUser: updateUser,

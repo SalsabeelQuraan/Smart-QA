@@ -505,7 +505,7 @@
         var t = typeInfo(k);
         return (
           '<button data-template="' +
-          k +
+          esc(k) +
           '" class="text-start p-4 rounded-xl bg-low hover:bg-high flex gap-3 transition-colors">' +
           '<span class="material-symbols-outlined text-sec" style="font-size:28px">' +
           t.icon +
@@ -929,6 +929,13 @@
     }, 1000);
   }
 
+  function safeExt(fmt) {
+    var clean = String(fmt || "bin")
+      .toLowerCase()
+      .replace(/[^a-z0-9]/g, "");
+    return clean || "bin";
+  }
+
   function download(id) {
     var r = findReport(id);
     if (!r) return;
@@ -957,10 +964,10 @@
     window.api
       .download(
         CONFIG.base + "/" + encodeURIComponent(id) + "/download",
-        r.title.replace(/[^\p{L}\p{N}\-]+/gu, "_") + "." + r.format,
+        r.title.replace(/[^\p{L}\p{N}\-]+/gu, "_") + "." + safeExt(r.format),
       )
       .catch(function (err) {
-        if (err.status === 422 && r.format === "pdf") {
+        if (err && err.status === 422 && r.format === "pdf") {
           window.open(
             CONFIG.base + "/" + encodeURIComponent(id) + "/print",
             "_blank",

@@ -1,7 +1,10 @@
 /* Smart QA - public/js/pages/login.js
    Login page (login.html): theme, language (EN/AR + RTL) from unified locale JSON,
    password toggle, validation, POST /api/auth/login, sync saved preferences,
-   then redirect to role dashboard. */
+   then redirect to role dashboard.
+
+   Authentication uses HttpOnly cookies; only non-sensitive user metadata (qa-user)
+   is cached on the client for UI/redirect convenience. */
 (function () {
   "use strict";
 
@@ -230,7 +233,7 @@
     return ok;
   }
 
-  function saveSession(data, remember) {
+  function cacheUser(data, remember) {
     var area = remember ? localStorage : sessionStorage;
     var other = remember ? sessionStorage : localStorage;
     remove(CONFIG.userKey, other);
@@ -248,7 +251,7 @@
     }
   }
 
-  function getSessionUser() {
+  function getCachedUser() {
     var raw = read(CONFIG.userKey) || read(CONFIG.userKey, sessionStorage);
     if (!raw) return null;
     try {
@@ -313,7 +316,7 @@
             return;
           }
 
-          saveSession(r.data, remember);
+          cacheUser(r.data, remember);
           syncUserPrefs(r.data);
           notify(t("msgSuccess"));
 
@@ -336,14 +339,14 @@
     });
   }
 
-  function clearSession() {
+  function clearCachedUser() {
     [localStorage, sessionStorage].forEach(function (area) {
       remove(CONFIG.userKey, area);
     });
   }
 
   function redirectIfSessionValid() {
-    var user = getSessionUser();
+    var user = getCachedUser();
     if (!user || !user.role) return;
 
     fetch(CONFIG.meEndpoint, {
@@ -352,7 +355,7 @@
     })
       .then(function (res) {
         if (res.status === 401 || res.status === 403) {
-          clearSession();
+          clearCachedUser();
           return;
         }
         if (!res.ok) return;

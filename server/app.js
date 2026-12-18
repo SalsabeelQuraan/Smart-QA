@@ -250,7 +250,6 @@ async function runDueSchedules() {
 
             await client.query('UPDATE report_schedules SET next_run = $1 WHERE id = $2', [next, s.id]);
 
-            // Email is ON unless the user explicitly turned it off
             const emailEnabled = !(s.preferences && s.preferences.notifications && s.preferences.notifications.email === false);
 
             if (s.email && emailEnabled) {

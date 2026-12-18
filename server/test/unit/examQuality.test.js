@@ -83,8 +83,8 @@ test('enrichExam: no slides -> scope check is off', () => {
 });
 
 test('enrichExam: timeCheck', () => {
-    const mk = () => [1, 2, 3].map((n) => ({ id: 'Q' + n, text: 'Q' + n, avgTime: 60 })); // 3 minutes needed
-    assert.equal(enrichExam(mk(), {}, {}).timeCheck, null); // no duration given
+    const mk = () => [1, 2, 3].map((n) => ({ id: 'Q' + n, text: 'Q' + n, avgTime: 60 }));
+    assert.equal(enrichExam(mk(), {}, {}).timeCheck, null);
     assert.equal(enrichExam(mk(), {}, { duration: 10 }).timeCheck.status, 'long');
     assert.equal(enrichExam(mk(), {}, { duration: 3 }).timeCheck.status, 'ok');
     const short = enrichExam(mk(), {}, { duration: 2 }).timeCheck;
@@ -97,7 +97,7 @@ test('enrichExam: uses a default time per question type when avgTime is missing'
         { id: 'Q1', text: 'x', avgTime: 0 },
         { id: 'Q2', text: 'y', avgTime: 0 },
     ];
-    const r = enrichExam(qs, { type: ['MCQ', 'MCQ'] }, { duration: 3 }); // 2 x 1.5 min
+    const r = enrichExam(qs, { type: ['MCQ', 'MCQ'] }, { duration: 3 });
     assert.equal(r.timeCheck.neededMin, 3);
     assert.equal(r.timeCheck.status, 'ok');
 });

@@ -17,8 +17,6 @@ const ALLOWED_EXT = config.uploads.allowedExt;
 
 fs.mkdirSync(UPLOAD_DIR, { recursive: true });
 
-/* ---------- uploads ---------- */
-
 const MAGIC = {
     '.pdf': [Buffer.from('%PDF')],
     '.docx': [Buffer.from([0x50, 0x4b, 0x03, 0x04])],
@@ -49,8 +47,6 @@ const upload = multer({
     fileFilter: (req, file, cb) => cb(null, ALLOWED_EXT.indexOf(path.extname(file.originalname).toLowerCase()) >= 0),
 });
 
-/* ---------- http helpers ---------- */
-
 function fail(res, status, message, code = 'PROFESSOR_ERROR') {
     return res.status(status).json({ message, code });
 }
@@ -67,14 +63,11 @@ const wrap = (fn) => (req, res) =>
 
 const isId = (v) => /^\d+$/.test(String(v));
 
-// router.param() is per-router, so every sub-router must call this.
 function applyParams(router) {
     ['id', 'aid', 'rid', 'pid', 'uid'].forEach((name) =>
         router.param(name, (req, res, next, v) => (isId(v) ? next() : fail(res, 400, 'Invalid id.', 'INVALID_ID'))),
     );
 }
-
-/* ---------- db helpers ---------- */
 
 const rows = (text, params) => pool.query(text, params).then((r) => r.rows);
 const one = (text, params) => pool.query(text, params).then((r) => r.rows[0] || null);
@@ -118,8 +111,6 @@ async function ownCourse(req, res) {
     if (!c) fail(res, 404, 'Course not found.', 'COURSE_NOT_FOUND');
     return c;
 }
-
-/* ---------- lecture set (used by courses + documents) ---------- */
 
 async function rebuildLectureSet(uid, courseId, opts) {
     opts = opts || {};

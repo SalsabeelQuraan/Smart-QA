@@ -3,7 +3,6 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const { buildLectureSet, tokens, classify } = require('../../services/lectureAnalyzer');
 
-// ---------- tokens() ----------
 test('tokens: removes stop words and short words', () => {
     assert.deepEqual(tokens('the and for'), []);
     assert.deepEqual(tokens(''), []);
@@ -22,7 +21,6 @@ test('tokens: Arabic words and the "al" prefix', () => {
     assert.equal(tokens('البيانات')[0], tokens('بيانات')[0]);
 });
 
-// ---------- classify() ----------
 test('classify: picks the Bloom level from verbs', () => {
     assert.equal(classify({ t: 'Define the term normalization', w: 4 }), 'Remember');
     assert.equal(classify({ t: 'Design a database for a library', w: 6 }), 'Create');
@@ -38,7 +36,6 @@ test('classify: fallback depends on the length', () => {
     assert.equal(classify({ t: 'Databases store data', w: 50 }), 'Understand');
 });
 
-// ---------- buildLectureSet() ----------
 function makeInput(extra) {
     const course = {
         code: 'CS301',
@@ -105,7 +102,7 @@ test('buildLectureSet: sections, weekly load, content mix', () => {
     assert.equal(s.title, 'week2');
     assert.equal(s.week, 2);
     assert.equal(s.slides, 3);
-    assert.equal(s.density, 6); // 19 words / 3 slides
+    assert.equal(s.density, 6);
     assert.deepEqual(s.clos, ['CLO1', 'CLO2']);
     assert.ok(s.readability >= 0 && s.readability <= 100);
 
@@ -118,11 +115,11 @@ test('buildLectureSet: sections, weekly load, content mix', () => {
 
 test('buildLectureSet: suitability numbers', () => {
     const set = buildLectureSet(makeInput());
-    assert.equal(set.suitability.level, 3); // taken from the "3" in CS301
-    assert.equal(set.suitability.sessions, 32); // 16 weeks x 2
+    assert.equal(set.suitability.level, 3);
+    assert.equal(set.suitability.sessions, 32);
     assert.equal(set.suitability.weeksCovered, 1);
     assert.equal(set.suitability.examplesPct, 33);
-    assert.equal(set.design, null); // no pptx design data
+    assert.equal(set.design, null);
 });
 
 test('buildLectureSet: recommendations', () => {
@@ -135,8 +132,8 @@ test('buildLectureSet: recommendations', () => {
 test('buildLectureSet: AI topic result overrides the rule-based one', () => {
     const set = buildLectureSet(makeInput({ aiTopics: [{ coverage: 90, slides: 5 }, null, null] }));
     assert.equal(set.topics[0].coverage, 90);
-    assert.equal(set.topics[0].status, 'over'); // 5 slides is more than twice the fair share
-    assert.equal(set.topics[1].coverage, 50); // the others still use rules
+    assert.equal(set.topics[0].status, 'over');
+    assert.equal(set.topics[1].coverage, 50);
 });
 
 test('buildLectureSet: no lecture files -> everything is missing, no recommendations', () => {

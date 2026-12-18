@@ -72,7 +72,7 @@ test('donut draws one slice per positive item', () => {
     qa.donut(svg, [
         { value: 1, color: 'sec' },
         { value: 3, color: 'violet-500', title: '<b>' },
-        { value: -2, color: 'err' }, // ignored
+        { value: -2, color: 'err' },
     ]);
     assert.ok(svg.innerHTML.indexOf('text-sec') >= 0);
     assert.ok(svg.innerHTML.indexOf('text-violet-500') >= 0);

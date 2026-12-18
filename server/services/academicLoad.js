@@ -56,7 +56,6 @@ function computeAli(list, termStart) {
     const W = A.weights;
     const value = Math.round(W.peak * peak + W.mean * meanActive + W.cluster * cluster);
 
-    // average difficulty, weighted by the grade weight of each assessment
     const totalW = sum(list.map((a) => a.weight));
     const avgDifficulty = list.length
         ? Math.round(

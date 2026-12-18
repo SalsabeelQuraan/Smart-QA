@@ -36,7 +36,6 @@ function fakeRes() {
     };
 }
 
-// ---------- signToken ----------
 test('signToken creates a verifiable HS256 token', () => {
     const token = signToken({ id: 7, role: 'student' }, false);
     const payload = jwt.verify(token, JWT_SECRET, { algorithms: ['HS256'] });
@@ -62,7 +61,6 @@ test('every token has its own jti (needed to revoke one token)', () => {
     assert.notEqual(a, b);
 });
 
-// ---------- readToken ----------
 test('readToken reads the cookie, even with other cookies around it', () => {
     assert.equal(readToken({ headers: { cookie: 'theme=dark; qa_session=abc.def; x=1' } }), 'abc.def');
 });
@@ -82,7 +80,6 @@ test('readToken decodes URL-encoded cookie values', () => {
     assert.equal(readToken({ headers: { cookie: 'qa_session=a%20b' } }), 'a b');
 });
 
-// ---------- cookies ----------
 test('setAuthCookie: httpOnly + sameSite, and maxAge only for "remember me"', () => {
     const a = fakeRes();
     setAuthCookie(a, 'tok', false);
@@ -105,7 +102,6 @@ test('clearAuthCookie clears the session cookie', () => {
     assert.equal(res.cleared[0].name, 'qa_session');
 });
 
-// ---------- guards ----------
 test('requireRole: 401 without a user, 403 for the wrong role, next() for the right one', () => {
     const guard = requireRole('professor');
     let called = 0;

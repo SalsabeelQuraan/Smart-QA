@@ -24,7 +24,6 @@ const htmlFiles = walk(PUBLIC, '.html');
 const jsFiles = walk(path.join(PUBLIC, 'js'), '.js');
 const rel = (f) => path.relative(PUBLIC, f).replace(/\\/g, '/');
 
-// ---------- JavaScript ----------
 test('every public JS file has valid syntax', () => {
     jsFiles.forEach((f) => assert.doesNotThrow(() => new vm.Script(read(f), { filename: f }), rel(f)));
 });
@@ -36,7 +35,6 @@ test('every page script (js/pages/*) is used by at least one HTML page', () => {
         .forEach((f) => assert.ok(allHtml.indexOf(rel(f)) >= 0, rel(f) + ' is not used by any page'));
 });
 
-// ---------- HTML ----------
 function scriptsOf(html) {
     const out = [];
     const re = /<script\b[^>]*?\bsrc\s*=\s*"([^"]+)"/g;
@@ -106,7 +104,6 @@ test('scripts are loaded in an order that works (common.js / modal.js / api.js b
     });
 });
 
-// ---------- Navigation (layout.js) ----------
 const layout = read(path.join(PUBLIC, 'js', 'layout.js'));
 
 function navItems(role) {
@@ -144,7 +141,6 @@ function navItems(role) {
     });
 });
 
-// ---------- Translations (public/i18n/en.json & public/i18n/ar.json) ----------
 const enLocale = JSON.parse(read(path.join(PUBLIC, 'i18n', 'en.json')));
 const arLocale = JSON.parse(read(path.join(PUBLIC, 'i18n', 'ar.json')));
 

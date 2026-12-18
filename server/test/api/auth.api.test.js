@@ -29,7 +29,6 @@ test('Auth API', async (t) => {
     let cookie = null;
     let password = PW1;
 
-    // always remove the test account, even if a step failed
     t.after(async () => {
         for (const pw of [PW1, PW2]) {
             const l = await call('POST', '/api/auth/login', { body: { email: EMAIL, password: pw } });
@@ -48,7 +47,7 @@ test('Auth API', async (t) => {
         assert.equal(noId.status, 400);
         assert.match(noId.data.message, /university ID/);
         const prof = await call('POST', '/api/auth/register', { body: valid({ role: 'professor' }) });
-        assert.equal(prof.status, 403); // no / wrong invite code
+        assert.equal(prof.status, 403);
     });
 
     await t.test('register: creates a student, lower-cases the email, sets the cookie', async () => {

@@ -37,10 +37,6 @@ function buildCsv(opts) {
     return rows.join('\n');
 }
 
-// ================================================================
-// 1) Invalid files must be rejected with a clear message
-// ================================================================
-
 test('rejects an empty file', () => {
     assert.throws(() => analyzeExamCsv('', []), /empty/);
     assert.throws(() => analyzeExamCsv(null, []), /empty/);
@@ -97,12 +93,7 @@ test('rejects a CLO that the course does not define', () => {
     assert.throws(() => analyzeExamCsv(csv, courseClos), /Unknown CLO "CLO9"/);
 });
 
-// ================================================================
-// 2) A valid file gives the right numbers
-// ================================================================
-
 test('analyzes a valid CSV', () => {
-    // Q1 is correct for odd students, Q2 is correct for the first 4 students
     const csv = buildCsv({ questions: 2, count: 8, score: (i, j) => (j === 0 ? i % 2 : i < 4 ? 1 : 0) });
     const r = analyzeExamCsv(csv, []);
 
@@ -113,25 +104,20 @@ test('analyzes a valid CSV', () => {
         ['Q1', 'Q2'],
     );
 
-    // totals are 1,2,1,2,0,1,0,1 out of 2  ->  percent scores
     assert.deepEqual(r.scores, [50, 100, 50, 100, 0, 50, 0, 50]);
 
-    // half of the students got each question right
     assert.equal(r.questions[0].difficulty, 0.5);
     assert.equal(r.questions[1].difficulty, 0.5);
 
-    // every discrimination value must stay inside -1..1
     r.questions.forEach((q) => {
         assert.ok(q.discrimination >= -1 && q.discrimination <= 1);
     });
 
-    // reliability (Cronbach alpha) is a number between -1 and 1
     assert.equal(typeof r.reliability, 'number');
     assert.ok(r.reliability >= -1 && r.reliability <= 1);
 });
 
 test('uses the "max" row to turn scores into percentages', () => {
-    // every student gets 2 out of 4 on the only question
     const csv = buildCsv({ questions: 1, count: 6, max: 4, score: () => 2 });
     const r = analyzeExamCsv(csv, []);
     assert.equal(r.questions[0].difficulty, 0.5);
@@ -146,7 +132,6 @@ test('an empty score cell counts as 0', () => {
 });
 
 test('discrimination is +1 for a question only the top students get right', () => {
-    // Q1 and Q2: correct for students 0-4.  Q3: correct for students 5-9.
     const csv = buildCsv({
         questions: 3,
         count: 10,
@@ -154,18 +139,14 @@ test('discrimination is +1 for a question only the top students get right', () =
     });
     const r = analyzeExamCsv(csv, []);
 
-    assert.equal(r.questions[0].discrimination, 1); // strong students answer it, weak ones do not
-    assert.equal(r.questions[2].discrimination, -1); // the opposite: a bad question (check the answer key)
+    assert.equal(r.questions[0].discrimination, 1);
+    assert.equal(r.questions[2].discrimination, -1);
 });
 
 test('reliability is null when the exam has only one question', () => {
     const r = analyzeExamCsv(buildCsv({ questions: 1, count: 6 }), []);
     assert.equal(r.reliability, null);
 });
-
-// ================================================================
-// 3) Optional meta rows: clo, bloom, type, time, text
-// ================================================================
 
 test('reads the clo row and upper-cases the codes', () => {
     const csv = buildCsv({ questions: 2, extraRows: ['clo,clo1,CLO2'] });
@@ -210,10 +191,6 @@ test('reads the time row (seconds per question)', () => {
     assert.equal(r.questions[1].avgTime, 90);
 });
 
-// ================================================================
-// 4) File format details (Excel exports)
-// ================================================================
-
 test('accepts a file that starts with a BOM (Excel "UTF-8 CSV")', () => {
     const r = analyzeExamCsv('\ufeff' + buildCsv({ questions: 2, count: 8 }), []);
     assert.equal(r.students, 8);
@@ -230,13 +207,8 @@ test('accepts semicolons and decimal commas (common in Arabic Excel)', () => {
     const r = analyzeExamCsv(rows.join('\n'), []);
     assert.equal(r.students, 6);
     assert.equal(r.questions.length, 2);
-    // student s0 has 1.5 + 0 = 1.5 out of 4  ->  37.5 %
     assert.equal(r.scores[0], 37.5);
 });
-
-// ================================================================
-// 5) Exam duration check (timeCheck)
-// ================================================================
 
 test('timeCheck is null when no duration is given', () => {
     const r = analyzeExamCsv(buildCsv({ questions: 1, count: 6 }), []);
@@ -244,7 +216,6 @@ test('timeCheck is null when no duration is given', () => {
 });
 
 test('timeCheck says "short" when the questions need more time than the exam gives', () => {
-    // one question that takes 3600 s = 60 min, but the exam lasts 10 min
     const csv = buildCsv({ questions: 1, count: 6, extraRows: ['time,3600'] });
     const r = analyzeExamCsv(csv, [], { duration: 10 });
     assert.equal(r.duration, 10);
@@ -258,10 +229,6 @@ test('timeCheck says "ok" when the time matches', () => {
     assert.equal(r.timeCheck.status, 'ok');
 });
 
-// ================================================================
-// 6) Check against the lecture slides (scope)
-// ================================================================
-
 test('scopeChecked is false when there are no lecture slides', () => {
     const csv = buildCsv({ questions: 1, extraRows: ['text,Explain normalization'] });
     const r = analyzeExamCsv(csv, [], { units: [] });
@@ -274,10 +241,6 @@ test('scopeChecked is true and a question found in the slides is in scope', () =
     assert.equal(r.scopeChecked, true);
     assert.equal(r.questions[0].inScope, true);
 });
-
-// ================================================================
-// 7) tokens() from lectureAnalyzer (used by the scope check)
-// ================================================================
 
 test('tokens() removes stop words and very short words', () => {
     assert.deepEqual(tokens('the and for'), []);

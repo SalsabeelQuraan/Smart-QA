@@ -12,7 +12,8 @@ const pool = new Pool({
     ssl: config.db.ssl,
     max: 10,
     idleTimeoutMillis: 30000,
-    connectionTimeoutMillis: 5000,
+    connectionTimeoutMillis: 10000,
+    keepAlive: true,
 });
 
 pool.on('connect', (client) => {

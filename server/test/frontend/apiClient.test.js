@@ -17,7 +17,6 @@ function makeStorage() {
     };
 }
 
-// opts: pathname, hostname, search, status, text, failFetch
 function loadApi(opts) {
     opts = opts || {};
     const local = makeStorage();
@@ -47,7 +46,6 @@ function loadApi(opts) {
     return { api: win.api, win: win, local: local, session: session, calls: calls };
 }
 
-// ---------- csvCell ----------
 test('csvCell quotes values and doubles inner quotes', () => {
     const { api } = loadApi();
     assert.equal(api.csvCell('hello'), '"hello"');
@@ -61,14 +59,12 @@ test('csvCell blocks spreadsheet formula injection', () => {
     assert.equal(api.csvCell('=SUM(1)'), '"\'=SUM(1)"');
     assert.equal(api.csvCell('+cmd'), '"\'+cmd"');
     assert.equal(api.csvCell('@x'), '"\'@x"');
-    assert.equal(api.csvCell(-5), '"-5"'); // a real number is fine
+    assert.equal(api.csvCell(-5), '"-5"');
 });
 
-// ---------- session ----------
 test('setSession / getUser / updateUser / clearSession', () => {
     const { api } = loadApi();
-    api.setSession({ token: 'abc', user: { id: 1, role: 'student' } });
-    assert.equal(api.getToken(), 'abc');
+    api.setSession({ user: { id: 1, role: 'student' } });
     assert.equal(api.getUser().role, 'student');
     assert.equal(api.isAuthed(), true);
 
@@ -89,7 +85,6 @@ test('setSession(remember=false) uses sessionStorage only', () => {
     assert.equal(api.getUser().id, 1);
 });
 
-// ---------- urls and guard ----------
 test('loginUrl and dashboardUrl depend on the folder', () => {
     const root = loadApi({ pathname: '/index.html' }).api;
     assert.equal(root.loginUrl(), 'login.html');
@@ -116,7 +111,6 @@ test('guard sends visitors to login and wrong roles to their own dashboard', () 
     assert.equal(c.api.guard('student'), true);
 });
 
-// ---------- demo mode ----------
 test('demoEnabled works only on localhost', () => {
     const l = loadApi({ hostname: 'localhost', search: '?demo=1' });
     assert.equal(l.api.demoEnabled(), true);
@@ -128,7 +122,6 @@ test('demoEnabled works only on localhost', () => {
     assert.equal(prod.api.demoEnabled(), false);
 });
 
-// ---------- request ----------
 test('get() builds the query string and skips empty / "all" values', async () => {
     const { api, calls } = loadApi({ text: '{"a":1}' });
     const data = await api.get('/api/x', { a: '1', b: '', c: null, d: 'all', e: 'two words' });
@@ -136,18 +129,20 @@ test('get() builds the query string and skips empty / "all" values', async () =>
     assert.equal(data.a, 1);
 });
 
-test('post() sends JSON, and the Authorization header only when a token exists', async () => {
+test('post() sends JSON with same-origin credentials and no Bearer header', async () => {
     const one = loadApi();
     await one.api.post('/api/x', { a: 1 });
     assert.equal(one.calls[0].init.method, 'POST');
     assert.equal(one.calls[0].init.body, '{"a":1}');
+    assert.equal(one.calls[0].init.credentials, 'same-origin');
     assert.equal(one.calls[0].init.headers['Content-Type'], 'application/json');
     assert.equal(one.calls[0].init.headers.Authorization, undefined);
 
     const two = loadApi();
-    two.api.setSession({ token: 'tok', user: { id: 1 } });
+    two.api.setSession({ user: { id: 1 } });
     await two.api.get('/api/x');
-    assert.equal(two.calls[0].init.headers.Authorization, 'Bearer tok');
+    assert.equal(two.calls[0].init.credentials, 'same-origin');
+    assert.equal(two.calls[0].init.headers.Authorization, undefined);
     await two.api.get('/api/x', null, { auth: false });
     assert.equal(two.calls[1].init.headers.Authorization, undefined);
 });

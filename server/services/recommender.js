@@ -234,7 +234,7 @@ async function generateRecommendations(uid, force = false) {
         const lec = lectures.filter((l) => l.course_id === c.id).pop();
         if (lec) items.push(...lectureRules(c, lec.data || {}));
 
-        const exam = exams.filter((e) => e.course_id === c.id).pop(); // latest exam
+        const exam = exams.filter((e) => e.course_id === c.id).pop();
         if (exam) items.push(...examRules(c, exam));
 
         const r = risk.find((x) => x.course_id === c.id);

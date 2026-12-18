@@ -6,7 +6,6 @@ const { previewAssessment } = require('../../services/earlyWarning');
 const course = { term_start: '2026-09-01' };
 const inputs = { level: 2, meanGrade: null, atRiskShare: null, passRate: null };
 
-// all three fall in week 4 (index 3) of the term
 const exam = { id: 1, title: 'Midterm', type: 'exam', due_at: '2026-09-24', weight: 30 };
 const assignment = { id: 2, title: 'Assignment 3', type: 'assignment', due_at: '2026-09-23', weight: 10 };
 const quiz = { id: 0, title: 'Quiz 2', type: 'quiz', due_at: '2026-09-25', weight: 5 };
@@ -51,7 +50,7 @@ test('assessments of other courses on the same days add a warning', () => {
     assert.equal(one.warnings.length, 1);
     assert.equal(one.warnings[0].severity, 'medium');
     assert.match(one.warnings[0].title, /1 assessment/);
-    assert.equal(one.suggestion, null); // moving the quiz does not change anything
+    assert.equal(one.suggestion, null);
 
     const two = previewAssessment({
         course: course,

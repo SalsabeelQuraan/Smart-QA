@@ -1325,9 +1325,9 @@
     "whatIfOutOfReach": "تحقيق {target}% غير ممكن. حتى مع الحصول على 100% في {pending}، أعلى ما يمكنك الوصول إليه هو {maxPct}%.",
     "whatIfSecured": "لقد ضمنت بالفعل {target}%. حتى مع الحصول على 0% في {pending}، ستنهي بـ {minPct}% أو أعلى.",
     "whatIfNeeded": "تحتاج إلى متوسط {needed}% عبر {pending} ({rem} نقطة) لإنهاء المقرر بـ {target}%.",
-    "noExportData": "لا يوجد شيء لتصديره.",
     "csvTermGpa": "معدل الفصل",
-    "exportedToast": "تم تصدير ملف CSV للدرجات."
+    "exportedToast": "تم تصدير ملف CSV للدرجات.",
+    "noExportData": "لا توجد بيانات درجات متاحة للتصدير."
   },
   "planner": {
     "pageTitle": "Smart QA — مخطط الدراسة",

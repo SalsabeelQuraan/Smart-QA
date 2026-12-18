@@ -7,7 +7,7 @@ const config = require('../config');
 const WEEKS = 16;
 const S = config.scoring;
 const PASS_MARK = config.grading.passMark;
-const MIN_GROUP = 5;
+const MIN_GROUP = config.grading.minGroup;
 
 const sum = (a) => a.reduce((s, v) => s + Number(v || 0), 0);
 const mean = (a) => (a.length ? sum(a) / a.length : 0);
@@ -23,8 +23,6 @@ function assessmentHours(a) {
 
 function addHoursByWeek(hours, dueAt, termStart, baseHours, multiplier = 1) {
     if (!dueAt) return;
-    // Keep pg DATE (OID 1082) parsed as a raw 'YYYY-MM-DD' string via types.setTypeParser(1082, v => v)
-    // so termStart and due_at stay aligned in UTC; removing it can shift dates by one day in Asia/Amman (UTC+3).
     const start = new Date(termStart);
     const w = Math.floor((new Date(dueAt) - start) / (7 * 86400000));
     if (w < 0 || w >= WEEKS) return;
@@ -90,8 +88,6 @@ async function recomputeCourse(courseId) {
     if (!course) return;
     const list = (await pool.query('SELECT * FROM course_assessments WHERE course_id = $1', [courseId])).rows;
 
-    if (!list.length && !course.join_code) return;
-
     if (list.length) {
         await pool.query(
             `UPDATE assessments a
@@ -112,7 +108,7 @@ async function recomputeCourse(courseId) {
             if (linked.indexOf(c.code) < 0) return s;
             return s + (Number(a.weight) || 0) / linked.length;
         }, 0);
-        return Object.assign({}, c, { pct: Math.min(100, Math.round((weight / target) * 100)) });
+        return Object.assign({}, c, { pct: list.length ? Math.min(100, Math.round((weight / target) * 100)) : 0 });
     });
 
     const docRows = (
@@ -125,20 +121,23 @@ async function recomputeCourse(courseId) {
 
     const lectureScore = computeLectureScore(docRows);
 
-    const parts = [mean(clos.map((c) => c.pct))];
+    const parts = [];
+    if (clos.length) parts.push(mean(clos.map((c) => c.pct)));
     if (lectureScore != null) parts.push(lectureScore);
-    const quality = Math.round(mean(parts));
+    const quality = parts.length ? Math.round(mean(parts)) : 0;
 
     const enrollments = (await pool.query('SELECT id, student_id FROM enrollments WHERE course_id = $1', [courseId])).rows;
-    const studentAssessments = (
-        await pool.query(
-            `SELECT a.enrollment_id, a.type, a.due_at, a.est_hours
-               FROM assessments a
-               JOIN enrollments e ON e.id = a.enrollment_id
-              WHERE e.course_id = $1`,
-            [courseId],
-        )
-    ).rows;
+    const studentAssessments = list.length
+        ? (
+              await pool.query(
+                  `SELECT a.enrollment_id, a.type, a.due_at, a.est_hours
+                     FROM assessments a
+                     JOIN enrollments e ON e.id = a.enrollment_id
+                    WHERE e.course_id = $1`,
+                  [courseId],
+              )
+          ).rows
+        : [];
 
     const byEnrollment = {};
     studentAssessments.forEach((a) => {
@@ -146,6 +145,7 @@ async function recomputeCourse(courseId) {
         byEnrollment[a.enrollment_id].push(a);
     });
 
+    const emptyWeeks = new Array(WEEKS).fill(0);
     const fallbackActive = courseWeekHours.filter((h) => h > 0);
     const fallbackPerWeek = fallbackActive.length ? Math.round(mean(fallbackActive) * 10) / 10 : 0;
 
@@ -155,13 +155,15 @@ async function recomputeCourse(courseId) {
 
     enrollments.forEach((e) => {
         const items = byEnrollment[e.id] || [];
-        if (items.length) {
+        enrIds.push(e.id);
+        if (!list.length) {
+            enrWorkloads.push(JSON.stringify(emptyWeeks));
+            enrHoursPerWeek.push(0);
+        } else if (items.length) {
             const { weekHours, perWeek } = buildStudentCourseWeeks(items, course.term_start);
-            enrIds.push(e.id);
             enrWorkloads.push(JSON.stringify(weekHours));
             enrHoursPerWeek.push(perWeek);
         } else {
-            enrIds.push(e.id);
             enrWorkloads.push(JSON.stringify(courseWeekHours));
             enrHoursPerWeek.push(fallbackPerWeek);
         }
@@ -169,7 +171,7 @@ async function recomputeCourse(courseId) {
 
     await pool.tx(async (client) => {
         await client.query('UPDATE courses SET workload = $1, clos = $2, quality = $3 WHERE id = $4', [
-            JSON.stringify(index),
+            JSON.stringify(list.length ? index : emptyWeeks),
             JSON.stringify(clos),
             quality,
             courseId,
@@ -217,8 +219,6 @@ async function recomputeGrades(courseId) {
             `UPDATE enrollments SET components = '[]'::jsonb, clos = '[]'::jsonb, trend = 0, class_avg = NULL WHERE course_id = $1`,
             [courseId],
         );
-        // delete ONLY rows that were generated from real enrollments (user_id is set),
-        // so manually entered / demo rows are not touched
         await pool.query('DELETE FROM risk_students WHERE course_id = $1 AND user_id IS NOT NULL', [courseId]);
         return;
     }
@@ -421,6 +421,10 @@ async function recomputeGrades(courseId) {
 
         if (riskUserIds.length) {
             await client.query(
+                `DELETE FROM risk_students WHERE course_id = $1 AND user_id IS NOT NULL AND NOT (user_id = ANY($2::int[]))`,
+                [courseId, riskUserIds],
+            );
+            await client.query(
                 `INSERT INTO risk_students (
                     professor_id, course_id, user_id, name, student_id, risk, grade, attendance, workload, trend
                  )
@@ -449,6 +453,8 @@ async function recomputeGrades(courseId) {
                     riskTrends,
                 ],
             );
+        } else {
+            await client.query('DELETE FROM risk_students WHERE course_id = $1 AND user_id IS NOT NULL', [courseId]);
         }
     });
 }

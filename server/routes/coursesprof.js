@@ -58,8 +58,6 @@ const TIME_RE = /^([01]\d|2[0-3]):[0-5]\d$/;
 const RES_TYPES = ['slides', 'video', 'document', 'link', 'exam'];
 const sizeLabel = (b) => (b < 1048576 ? Math.max(1, Math.round(b / 1024)) + ' KB' : (b / 1048576).toFixed(1) + ' MB');
 
-/* ---------- helpers ---------- */
-
 function isWithinTermWeeks(dateVal, termStartVal, weeks = 16) {
     const target = new Date(dateVal);
     if (Number.isNaN(target.getTime())) return false;
@@ -132,8 +130,6 @@ function generateJoinCode(length = 8) {
     return code;
 }
 
-/* ---------- dashboard ---------- */
-
 router.get(
     '/dashboard',
     wrap(async (req, res) => {
@@ -186,8 +182,6 @@ router.get(
         });
     }),
 );
-
-/* ---------- recommendations ---------- */
 
 function recOut(r) {
     return {
@@ -354,8 +348,6 @@ router.post(
     }),
 );
 
-/* ---------- courses ---------- */
-
 router.post(
     '/courses',
     wrap(async (req, res) => {
@@ -383,7 +375,7 @@ router.post(
         }
 
         for (let i = 0; i < 5; i++) {
-            const joinCode = crypto.randomBytes(4).toString('hex').toUpperCase();
+            const joinCode = generateJoinCode(8);
             try {
                 const c = await one(
                     `INSERT INTO courses (professor_id, code, name, term, join_code, term_start, credits, room, schedule)
@@ -627,8 +619,6 @@ router.put(
     }),
 );
 
-/* ---------- assessments ---------- */
-
 router.get(
     '/courses/:id/assessments',
     wrap(async (req, res) => {
@@ -833,8 +823,6 @@ router.delete(
     }),
 );
 
-/* ---------- grades ---------- */
-
 router.get(
     '/courses/:id/grades',
     wrap(async (req, res) => {
@@ -903,8 +891,6 @@ router.put(
         res.json({ ok: true, updated: clean.length });
     }),
 );
-
-/* ---------- attendance ---------- */
 
 router.get(
     '/courses/:id/attendance',
@@ -1024,8 +1010,6 @@ router.put(
     }),
 );
 
-/* ---------- announcements ---------- */
-
 router.get(
     '/courses/:id/announcements',
     wrap(async (req, res) => {
@@ -1066,8 +1050,6 @@ router.post(
         res.status(201).json({ sent: r.rowCount });
     }),
 );
-
-/* ---------- resources ---------- */
 
 router.get(
     '/courses/:id/resources',
@@ -1159,8 +1141,6 @@ router.delete(
     }),
 );
 
-/* ---------- delete course ---------- */
-
 router.delete(
     '/courses/:id',
     wrap(async (req, res) => {
@@ -1183,8 +1163,6 @@ router.delete(
         res.json({ ok: true });
     }),
 );
-
-/* ---------- community ---------- */
 
 router.get(
     '/courses/:id/community',

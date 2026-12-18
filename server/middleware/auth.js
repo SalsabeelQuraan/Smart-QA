@@ -57,9 +57,7 @@ function parseCookies(header) {
             if (!key) return;
             try {
                 out[key] = decodeURIComponent(part.slice(i + 1).trim());
-            } catch (e) {
-                /* ignore bad cookie */
-            }
+            } catch (e) {}
         });
     return out;
 }
@@ -84,7 +82,7 @@ async function loadUser(token) {
         err.name = 'JsonWebTokenError';
         throw err;
     }
-    delete user.revoked; // do not leak it into req.user
+    delete user.revoked;
     if (user.password_changed_at && payload.iat < Math.floor(new Date(user.password_changed_at).getTime() / 1000)) {
         const err = new Error('stale token');
         err.name = 'JsonWebTokenError';
@@ -140,9 +138,7 @@ async function optionalAuth(req, res, next) {
     if (!token) return next();
     try {
         req.user = (await loadUser(token)) || undefined;
-    } catch (err) {
-        /* invalid token: continue as guest */
-    }
+    } catch (err) {}
     next();
 }
 
@@ -173,13 +169,10 @@ async function revokeToken(token) {
                 p.exp,
             ]);
         }
-    } catch (e) {
-        /* invalid or already expired: nothing to cancel */
-    }
+    } catch (e) {}
 }
 
 const audit = (req, action, target, userIdOverride) => {
-    // undefined = use the logged-in user, null = explicitly no user
     const uid = userIdOverride !== undefined ? userIdOverride : req && req.user ? req.user.id : null;
     return pool
         .query('INSERT INTO audit_log (user_id, action, target, ip) VALUES ($1,$2,$3,$4)', [

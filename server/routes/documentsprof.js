@@ -48,8 +48,6 @@ applyParams(router);
 
 const DOC_TYPES = ['syllabus', 'lecture', 'exam', 'assignment'];
 
-/* ---------- analysis concurrency limiter ---------- */
-
 function createSemaphore(maxConcurrent, maxQueue = 10) {
     let active = 0;
     const queue = [];
@@ -88,8 +86,6 @@ function createSemaphore(maxConcurrent, maxQueue = 10) {
 }
 
 const acquireAnalysisSlot = createSemaphore(2, 10);
-
-/* ---------- documents ---------- */
 
 function docOut(r) {
     return {
@@ -462,7 +458,6 @@ router.post(
         }
         if (a.error) return fail(res, 422, a.error, 'DOCUMENT_ANALYSIS_FAILED');
 
-        // FIX: these were declared before `a` existed in the original file (ReferenceError).
         const flagged = a.issues.some((i) => i.severity === 'high') || a.score < 65;
         const summary = {
             score: a.score,
@@ -528,8 +523,6 @@ router.delete(
         res.json({ ok: true });
     }),
 );
-
-/* ---------- exams ---------- */
 
 function jsonOut(r) {
     return Object.assign({}, r.data, { id: String(r.id), courseId: r.course_id });
@@ -781,8 +774,6 @@ router.post(
         });
     }),
 );
-
-/* ---------- lectures ---------- */
 
 router.get(
     '/lectures',

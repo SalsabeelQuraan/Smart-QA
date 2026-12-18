@@ -367,7 +367,6 @@ CREATE TABLE IF NOT EXISTS reminders_sent (
     sent_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
--- Upgrade guards for pre-existing databases
 ALTER TABLE risk_students ALTER COLUMN attendance DROP DEFAULT;
 ALTER TABLE risk_students DROP COLUMN IF EXISTS notified;
 ALTER TABLE assessments ADD COLUMN IF NOT EXISTS original_due_at TIMESTAMPTZ;
@@ -379,7 +378,7 @@ ALTER TABLE course_assessments ADD COLUMN IF NOT EXISTS room TEXT;
 ALTER TABLE users ADD COLUMN IF NOT EXISTS last_digest_at TIMESTAMPTZ;
 ALTER TABLE student_announcements ADD COLUMN IF NOT EXISTS course_id INT REFERENCES courses(id) ON DELETE CASCADE;
 
--- Indexes
+
 CREATE INDEX IF NOT EXISTS idx_documents_prof ON documents (professor_id, uploaded_at DESC);
 CREATE INDEX IF NOT EXISTS idx_documents_course ON documents (course_id);
 CREATE INDEX IF NOT EXISTS idx_exams_prof ON exams (professor_id);
@@ -416,7 +415,6 @@ CREATE INDEX IF NOT EXISTS idx_announce_course ON student_announcements (course_
 CREATE INDEX IF NOT EXISTS idx_ai_daily_quota_quota_date ON ai_daily_quota (quota_date);
 CREATE INDEX IF NOT EXISTS idx_ai_daily_quota_user_id ON ai_daily_quota (user_id);
 
--- Clean duplicate student university_ids before enforcing uniqueness
 WITH ranked_uids AS (
     SELECT id,
            ROW_NUMBER() OVER (PARTITION BY university_id ORDER BY id) AS rn

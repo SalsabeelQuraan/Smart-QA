@@ -9,8 +9,8 @@
    togglePw, togglePwIc, pwStrength, confirm, confirmErr, terms, termsErr,
    submitBtn, submitSpin, submitTxt).
 
-   If the response has a user session the user is sent to the dashboard,
-   otherwise they are sent to login.html.
+   Authentication uses HttpOnly cookies; only non-sensitive user metadata (qa-user)
+   is cached on the client for UI/redirect convenience.
 */
 (function () {
   "use strict";
@@ -377,12 +377,12 @@
     });
   }
 
-  function saveSession(data) {
+  function saveUserCache(data) {
     remove(CONFIG.userKey, sessionStorage);
     if (data && data.user) write(CONFIG.userKey, JSON.stringify(data.user));
   }
 
-  function getSessionUser() {
+  function getCachedUser() {
     var raw = read(CONFIG.userKey) || read(CONFIG.userKey, sessionStorage);
     if (!raw) return null;
     try {
@@ -390,6 +390,12 @@
     } catch (e) {
       return null;
     }
+  }
+
+  function clearUserCache() {
+    [localStorage, sessionStorage].forEach(function (area) {
+      remove(CONFIG.userKey, area);
+    });
   }
 
   function goToDashboard(role) {
@@ -465,7 +471,7 @@
           );
 
           if (user) {
-            saveSession(resData);
+            saveUserCache(resData);
             setTimeout(function () {
               goToDashboard(user.role || role);
             }, 2200);
@@ -513,14 +519,8 @@
     }
   }
 
-  function clearSession() {
-    [localStorage, sessionStorage].forEach(function (area) {
-      remove(CONFIG.userKey, area);
-    });
-  }
-
   function redirectIfSessionValid() {
-    var user = getSessionUser();
+    var user = getCachedUser();
     if (!user || !user.role) return;
 
     fetch(CONFIG.meEndpoint, {
@@ -529,7 +529,7 @@
     })
       .then(function (res) {
         if (res.status === 401 || res.status === 403) {
-          clearSession();
+          clearUserCache();
           return;
         }
         if (!res.ok) return;

@@ -30,7 +30,7 @@ test('Study planner API', async (t) => {
             body: { title: 'Auto test task', course: 'CS301', date: iso(1), hours: 2, type: 'weird-type' },
         });
         assert.equal(r.status, 201);
-        assert.equal(r.data.task.type, 'study'); // unknown type becomes "study"
+        assert.equal(r.data.task.type, 'study');
         assert.equal(r.data.task.hours, 2);
         assert.equal(r.data.task.done, false);
         assert.equal(r.data.task.date, iso(1));
@@ -52,7 +52,7 @@ test('Study planner API', async (t) => {
         assert.equal(full.status, 200);
         assert.equal(full.data.task.title, 'Renamed task');
         assert.equal(full.data.task.type, 'exam');
-        assert.equal(full.data.task.done, true); // not touched by a full update without "done"
+        assert.equal(full.data.task.done, true);
     });
 
     await t.test('bad ids: 400 for text, 404 for unknown', async () => {
@@ -61,7 +61,6 @@ test('Study planner API', async (t) => {
         assert.equal((await call('DELETE', BASE + '/tasks/999999999', { cookie: student })).status, 404);
     });
 
-    // Needs migration "focus_sessions.task_id" (see the review report, item 3).
     await t.test('saving a finished focus session works', async () => {
         const r = await call('POST', BASE + '/focus', { cookie: student, body: { minutes: 25 } });
         assert.equal(r.status, 201, 'status ' + r.status + ' - is the focus_sessions.task_id column created?');
