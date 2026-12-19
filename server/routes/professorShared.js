@@ -15,7 +15,28 @@ const WEEKS = 16;
 const UPLOAD_DIR = config.uploads.dir;
 const ALLOWED_EXT = config.uploads.allowedExt;
 
-fs.mkdirSync(UPLOAD_DIR, { recursive: true });
+function ensureUploadDir(dirPath) {
+    try {
+        const stat = fs.lstatSync(dirPath);
+        if (!stat.isDirectory()) {
+            if (stat.isSymbolicLink()) {
+                const targetStat = fs.statSync(dirPath);
+                if (targetStat.isDirectory()) return;
+            }
+            fs.rmSync(dirPath, { force: true });
+        }
+    } catch (err) {
+        if (err.code !== 'ENOENT') throw err;
+    }
+
+    try {
+        fs.mkdirSync(dirPath, { recursive: true });
+    } catch (err) {
+        if (err.code !== 'EEXIST') throw err;
+    }
+}
+
+ensureUploadDir(UPLOAD_DIR);
 
 const MAGIC = {
     '.pdf': [Buffer.from('%PDF')],
