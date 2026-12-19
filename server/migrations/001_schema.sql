@@ -378,7 +378,6 @@ ALTER TABLE course_assessments ADD COLUMN IF NOT EXISTS room TEXT;
 ALTER TABLE users ADD COLUMN IF NOT EXISTS last_digest_at TIMESTAMPTZ;
 ALTER TABLE student_announcements ADD COLUMN IF NOT EXISTS course_id INT REFERENCES courses(id) ON DELETE CASCADE;
 
-
 CREATE INDEX IF NOT EXISTS idx_documents_prof ON documents (professor_id, uploaded_at DESC);
 CREATE INDEX IF NOT EXISTS idx_documents_course ON documents (course_id);
 CREATE INDEX IF NOT EXISTS idx_exams_prof ON exams (professor_id);

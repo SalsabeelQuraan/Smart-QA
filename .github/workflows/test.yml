@@ -79,9 +79,17 @@ jobs:
           npm run migrate
           npm run seed
 
+      - name: Install psql client
+        shell: bash
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq postgresql-client
+
       - name: Run tests (with the server running)
         run: |
           set -e
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -c "DELETE FROM enrollments WHERE term = 'Test Term';" || true
+
           node app.js > server.log 2>&1 &
           SERVER_PID=$!
           trap 'kill "$SERVER_PID" 2>/dev/null || true' EXIT

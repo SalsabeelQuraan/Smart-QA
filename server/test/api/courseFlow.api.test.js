@@ -2,10 +2,11 @@
 // One whole course life: professor creates -> student joins -> grades, attendance, exam -> clean up.
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const crypto = require('node:crypto');
 const { call, needServer, login } = require('../helpers');
 
 const iso = (n) => new Date(Date.now() + n * 86400000).toISOString().slice(0, 10);
-const CODE = 'T' + String(Date.now()).slice(-8);
+const CODE = 'T' + crypto.randomUUID().replace(/-/g, '').slice(0, 8).toUpperCase();
 const TERM = 'Test Term';
 const P = '/api/professor';
 const S = '/api/student';
@@ -29,7 +30,18 @@ test('Course life cycle', async (t) => {
     let examId = null;
 
     t.after(async () => {
-        if (courseId) await call('DELETE', P + '/courses/' + courseId, { cookie: prof });
+        if (courseId) {
+            await call('DELETE', P + '/courses/' + courseId, { cookie: prof }).catch(() => {});
+        }
+        if (process.env.DATABASE_URL) {
+            try {
+                const pool = require('../../db');
+                await pool.query('DELETE FROM enrollments WHERE term = $1 AND code = $2', [TERM, CODE]);
+                await pool.query('DELETE FROM courses WHERE term = $1 AND code = $2', [TERM, CODE]);
+            } catch {
+                // Ignore cleanup errors if DB pool is closed or unavailable
+            }
+        }
     });
 
     await t.test('create a course: validation and duplicates', async () => {

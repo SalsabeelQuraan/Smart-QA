@@ -782,7 +782,9 @@ router.post(
 
                 const ins = await client.query(
                     `INSERT INTO enrollments (student_id, term, term_start, code, name, professor, credits, room, schedule, status, progress, course_id, components)
-                    VALUES ($1, $2, (SELECT term_start FROM courses WHERE id = $10), $3, $4, $5, $6, $7, $8::jsonb, 'active', NULL, $10, $9) RETURNING id`,
+                    VALUES ($1, $2, (SELECT term_start FROM courses WHERE id = $10), $3, $4, $5, $6, $7, $8::jsonb, 'active', NULL, $10, $9)
+                    ON CONFLICT (student_id, term, code) DO NOTHING
+                    RETURNING id`,
                     [
                         req.user.id,
                         course.term,
@@ -797,12 +799,14 @@ router.post(
                     ],
                 );
 
-                await client.query(
-                    `INSERT INTO assessments (student_id, enrollment_id, title, type, due_at, status, weight, duration, est_hours, topics, course_assessment_id)
-                 SELECT $1::int, $2::int, ca.title, ca.type, ca.due_at, 'upcoming', ca.weight, ca.duration, ca.est_hours, '[]', ca.id
-                 FROM course_assessments ca WHERE ca.course_id = $3`,
-                    [req.user.id, ins.rows[0].id, course.id],
-                );
+                if (ins.rowCount > 0) {
+                    await client.query(
+                        `INSERT INTO assessments (student_id, enrollment_id, title, type, due_at, status, weight, duration, est_hours, topics, course_assessment_id)
+                     SELECT $1::int, $2::int, ca.title, ca.type, ca.due_at, 'upcoming', ca.weight, ca.duration, ca.est_hours, '[]', ca.id
+                     FROM course_assessments ca WHERE ca.course_id = $3`,
+                        [req.user.id, ins.rows[0].id, course.id],
+                    );
+                }
 
                 await client.query('UPDATE courses SET students = (SELECT COUNT(*) FROM enrollments WHERE course_id = $1) WHERE id = $1', [
                     course.id,
