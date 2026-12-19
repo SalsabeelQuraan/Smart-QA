@@ -1,15 +1,27 @@
 /* Smart QA - server/db.js : shared PostgreSQL pool.
    Every route does:  const pool = require('../db');  pool.query(...)
    Extra helper:      await pool.tx(async (client) => { ... }) */
-const { Pool } = require('pg');
+const { Pool, types } = require('pg');
 const config = require('./config');
-const { types } = require('pg');
 
 types.setTypeParser(1082, (v) => v);
 
+const poolConfig = process.env.DB_HOST
+    ? {
+          host: process.env.DB_HOST,
+          port: Number(process.env.DB_PORT) || 5432,
+          user: process.env.DB_USER,
+          password: process.env.DB_PASSWORD,
+          database: process.env.DB_NAME,
+          ssl: false,
+      }
+    : {
+          connectionString: config.db.url,
+          ssl: config.db.ssl,
+      };
+
 const pool = new Pool({
-    connectionString: config.db.url,
-    ssl: config.db.ssl,
+    ...poolConfig,
     max: 10,
     idleTimeoutMillis: 30000,
     connectionTimeoutMillis: 10000,

@@ -11,11 +11,14 @@
      JWT_SECRET=<long random string>    (required in production)
      CORS_ORIGIN=http://localhost:5173  (optional)
 */
-require('dotenv').config({ path: require('path').join(__dirname, '.env') });
-
 const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
+
+const rootEnvPath = path.join(__dirname, '..', '.env');
+const localEnvPath = path.join(__dirname, '.env');
+require('dotenv').config({ path: fs.existsSync(rootEnvPath) ? rootEnvPath : localEnvPath });
+
 const isTest = process.env.NODE_ENV === 'test';
 const env = process.env.NODE_ENV || 'development';
 const isProd = env === 'production';

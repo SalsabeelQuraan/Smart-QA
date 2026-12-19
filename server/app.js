@@ -7,8 +7,6 @@ process.env.TZ = process.env.TZ || 'Asia/Amman';
    Requires: npm i express dotenv pg bcryptjs jsonwebtoken multer helmet express-rate-limit
    Env (.env): PORT=3000  DATABASE_URL=postgres://user:pass@localhost:5432/smartqa  JWT_SECRET=<long random string>
 */
-require('dotenv').config({ path: require('path').join(__dirname, '.env') });
-
 const path = require('path');
 const express = require('express');
 const helmet = require('helmet');
@@ -284,7 +282,7 @@ async function runDueSchedules() {
 }
 
 function startServer() {
-    const server = app.listen(PORT, () => console.log('Smart QA running on http://localhost:' + PORT));
+    const server = app.listen(PORT, '0.0.0.0', () => console.log('Smart QA running on http://0.0.0.0:' + PORT));
 
     let runningSchedules = false;
     const tick = () => {

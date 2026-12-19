@@ -1,0 +1,26 @@
+services:
+  app:
+    build: .
+    init: true
+    restart: unless-stopped
+    env_file:
+      - .env
+    environment:
+      PORT: 3000
+      TZ: Asia/Amman
+      SOFFICE_PATH: /usr/bin/soffice
+      CHROME_PATH: /usr/bin/chromium
+    ports:
+      - "3000:3000"
+    shm_size: "512mb"
+    volumes:
+      - uploads:/app/server/uploads
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://localhost:3000/api/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
+
+volumes:
+  uploads:
