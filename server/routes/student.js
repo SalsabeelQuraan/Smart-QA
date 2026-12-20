@@ -799,6 +799,12 @@ router.post(
                     ],
                 );
 
+                if (ins.rowCount === 0) {
+                    const dup = new Error('Already enrolled');
+                    dup.code = '23505';
+                    throw dup;
+                }
+
                 if (ins.rowCount > 0) {
                     await client.query(
                         `INSERT INTO assessments (student_id, enrollment_id, title, type, due_at, status, weight, duration, est_hours, topics, course_assessment_id)

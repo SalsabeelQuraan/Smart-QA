@@ -393,6 +393,9 @@ CREATE INDEX IF NOT EXISTS idx_schedules_next ON report_schedules (next_run);
 CREATE INDEX IF NOT EXISTS idx_course_assess_course ON course_assessments (course_id);
 CREATE INDEX IF NOT EXISTS idx_enrollments_student ON enrollments (student_id, term);
 CREATE INDEX IF NOT EXISTS idx_enrollments_course ON enrollments (course_id);
+CREATE UNIQUE INDEX IF NOT EXISTS ux_enrollments_course_student
+    ON enrollments (course_id, student_id)
+    WHERE course_id IS NOT NULL;
 CREATE INDEX IF NOT EXISTS idx_assessments_student ON assessments (student_id, due_at);
 CREATE INDEX IF NOT EXISTS idx_assessments_enroll ON assessments (enrollment_id);
 CREATE INDEX IF NOT EXISTS idx_assessments_ca ON assessments (course_assessment_id);

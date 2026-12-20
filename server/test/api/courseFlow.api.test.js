@@ -58,7 +58,7 @@ test('Course life cycle', async (t) => {
         assert.equal(ok.status, 201);
         courseId = ok.data.course.id;
         joinCode = ok.data.course.joinCode;
-        assert.match(joinCode, /^[0-9A-F]{8}$/);
+        assert.match(joinCode, /^[0-9A-Z]{8}$/);
 
         const dup = await send({});
         assert.equal(dup.status, 409);
