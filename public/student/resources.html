@@ -24,7 +24,11 @@
     <link rel="stylesheet" href="../css/tailwind.css" />
   </head>
 
-  <body class="bg-surface text-on" data-role="student" data-page="resources">
+  <body
+    class="bg-surface text-on overflow-x-hidden"
+    data-role="student"
+    data-page="resources"
+  >
     <aside
       id="sidebar"
       class="fixed start-0 top-0 h-full w-72 bg-card border-e border-high z-50 flex flex-col justify-between overflow-y-auto"
@@ -58,6 +62,7 @@
                 class="px-3 py-2 bg-low rounded-lg text-sm focus:outline-none focus:ring-1 focus:ring-sec w-52"
               />
               <button
+                type="button"
                 id="viewToggle"
                 class="inline-flex items-center gap-1 px-4 py-2 rounded-lg bg-high text-pri text-sm font-semibold hover:opacity-80"
               >
@@ -103,6 +108,7 @@
 
                 <div
                   id="resList"
+                  aria-live="polite"
                   class="grid grid-cols-1 md:grid-cols-2 gap-3"
                 ></div>
                 <div id="tfoot" class="text-xs text-onv"></div>
@@ -125,6 +131,7 @@
                   </h3>
                   <span
                     id="savedCount"
+                    aria-live="polite"
                     class="px-2 py-0.5 rounded bg-high text-onv text-[11px] font-bold"
                   ></span>
                 </div>

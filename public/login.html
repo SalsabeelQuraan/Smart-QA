@@ -25,7 +25,7 @@
     <link rel="stylesheet" href="css/tailwind.css" />
   </head>
 
-  <body class="bg-surface text-on" data-page="login">
+  <body class="bg-surface text-on overflow-x-hidden" data-page="login">
     <div class="min-h-screen grid grid-cols-1 lg:grid-cols-2">
       <aside
         class="hidden lg:flex flex-col justify-between p-12 bg-gradient-to-br from-slate-900 to-slate-700 text-white"
@@ -80,6 +80,7 @@
           </a>
           <div class="flex items-center gap-2">
             <button
+              type="button"
               id="lang"
               class="flex items-center gap-1 px-3 py-1.5 rounded-lg bg-card hover:bg-high text-sm font-semibold"
             >
@@ -87,6 +88,7 @@
               ><span id="langTxt">العربية / RTL</span>
             </button>
             <button
+              type="button"
               id="theme"
               class="p-1.5 rounded-lg bg-card hover:bg-high"
               aria-label="Toggle theme"
@@ -118,6 +120,7 @@
               id="formError"
               class="hidden flex gap-2 p-3 rounded-lg bg-errc text-err text-sm"
               role="alert"
+              aria-live="assertive"
             >
               <span class="material-symbols-outlined">error</span>
               <span id="formErrorText"></span>
@@ -141,11 +144,16 @@
                     type="email"
                     autocomplete="email"
                     required
+                    aria-describedby="emailErr"
                     placeholder="name@university.edu"
                     class="flex-1 bg-transparent text-sm focus:outline-none"
                   />
                 </div>
-                <span id="emailErr" class="hidden text-[11px] text-err"></span>
+                <span
+                  id="emailErr"
+                  aria-live="polite"
+                  class="hidden text-[11px] text-err"
+                ></span>
               </div>
 
               <div class="flex flex-col gap-1">
@@ -174,6 +182,7 @@
                     type="password"
                     autocomplete="current-password"
                     required
+                    aria-describedby="passwordErr"
                     placeholder="••••••••"
                     class="flex-1 bg-transparent text-sm focus:outline-none"
                   />
@@ -182,6 +191,7 @@
                     id="togglePw"
                     class="p-0.5 rounded hover:bg-high"
                     aria-label="Show password"
+                    aria-pressed="false"
                   >
                     <span
                       id="togglePwIc"
@@ -192,6 +202,7 @@
                 </div>
                 <span
                   id="passwordErr"
+                  aria-live="polite"
                   class="hidden text-[11px] text-err"
                 ></span>
               </div>

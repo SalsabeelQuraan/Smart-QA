@@ -196,7 +196,10 @@
 
         if (res.status === 401 && options.auth !== false) {
           clearSession();
-          global.location.href = loginUrl();
+          var targetLogin = loginUrl();
+          if (global.location.pathname.indexOf(config.loginPage) === -1) {
+            global.location.href = targetLogin;
+          }
           throw makeError("unauthorized", 401);
         }
         if (options.raw) {
@@ -287,11 +290,13 @@
       xhr.onload = function () {
         var data = {};
         try {
-          data = JSON.parse(xhr.responseText);
+          if (xhr.responseText) data = JSON.parse(xhr.responseText);
         } catch (e) {}
         if (xhr.status === 401) {
           clearSession();
-          global.location.href = loginUrl();
+          if (global.location.pathname.indexOf(config.loginPage) === -1) {
+            global.location.href = loginUrl();
+          }
           return reject(makeError("unauthorized", 401));
         }
         if (xhr.status >= 200 && xhr.status < 300) return resolve(data);
@@ -590,10 +595,16 @@
 
     var msg = document.createElement("span");
     msg.className = "font-semibold";
-    msg.textContent = tApi(
-      "api.loadErrorMsg",
-      "Could not load data from the server. Please check your connection and try again.",
-    );
+    msg.textContent =
+      err && err.status === 429
+        ? tApi(
+            "api.rateLimitMsg",
+            "Too many requests. Please wait a moment and try again.",
+          )
+        : tApi(
+            "api.loadErrorMsg",
+            "Could not load data from the server. Please check your connection and try again.",
+          );
 
     var btn = document.createElement("button");
     btn.type = "button";

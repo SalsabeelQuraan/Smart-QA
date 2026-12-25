@@ -60,6 +60,11 @@
   var notify = window.qa.notify;
   var kpi = window.qa.kpi;
 
+  function num(v, fallback) {
+    var n = Number(v);
+    return isNaN(n) ? (fallback != null ? fallback : 0) : n;
+  }
+
   function currentLang() {
     var attr = document.documentElement.getAttribute("lang");
     if (attr === "ar" || attr === "en") return attr;
@@ -125,7 +130,7 @@
   function mean(a) {
     return Array.isArray(a) && a.length
       ? a.reduce(function (s, v) {
-          return s + Number(v || 0);
+          return s + num(v, 0);
         }, 0) / a.length
       : 0;
   }
@@ -151,7 +156,7 @@
   }
 
   function formatTime(sec) {
-    sec = Math.round(Number(sec) || 0);
+    sec = Math.round(num(sec, 0));
     return sec >= 60
       ? Math.floor(sec / 60) + "m " + (sec % 60) + "s"
       : sec + "s";
@@ -340,8 +345,8 @@
   }
 
   function quality(q) {
-    var p = Number(q.difficulty);
-    var d = Number(q.discrimination);
+    var p = num(q.difficulty, 0);
+    var d = num(q.discrimination, 0);
     if (d < 0.15 || p < 0.15 || p > 0.95) return "bad";
     if (
       p < CONFIG.ideal.pMin ||
@@ -367,11 +372,13 @@
 
   function bins(exam) {
     if (exam.distribution && exam.distribution.length === 10) {
-      return exam.distribution.map(Number);
+      return exam.distribution.map(function (v) {
+        return num(v, 0);
+      });
     }
     var out = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
     (exam.scores || []).forEach(function (s) {
-      out[window.qa.clamp(Math.floor(s / 10), 0, 9)]++;
+      out[window.qa.clamp(Math.floor(num(s, 0) / 10), 0, 9)]++;
     });
     return out;
   }
@@ -379,27 +386,27 @@
   function summary(exam) {
     var scores = exam.scores || [];
     var st = exam.stats || {};
-    var m = st.mean != null ? st.mean : mean(scores);
+    var m = st.mean != null ? num(st.mean, 0) : mean(scores);
     return {
       mean: window.qa.round(m, 1),
       median: window.qa.round(
-        st.median != null ? st.median : median(scores),
+        st.median != null ? num(st.median, 0) : median(scores),
         1,
       ),
-      sd: window.qa.round(st.sd != null ? st.sd : stdev(scores), 1),
+      sd: window.qa.round(st.sd != null ? num(st.sd, 0) : stdev(scores), 1),
       pass: window.qa.round(
         st.passRate != null
-          ? st.passRate
+          ? num(st.passRate, 0)
           : scores.length
             ? (scores.filter(function (s) {
-                return s >= CONFIG.passMark;
+                return num(s, 0) >= CONFIG.passMark;
               }).length /
                 scores.length) *
               100
             : 0,
         0,
       ),
-      reliability: exam.reliability != null ? Number(exam.reliability) : null,
+      reliability: exam.reliability != null ? num(exam.reliability, 0) : null,
     };
   }
 
@@ -420,14 +427,14 @@
       if (!q.clo || q.clo === "—") return;
       if (!m[q.clo]) m[q.clo] = { count: 0, p: [] };
       m[q.clo].count++;
-      m[q.clo].p.push(Number(q.difficulty));
+      m[q.clo].p.push(num(q.difficulty, 0));
     });
     return m;
   }
 
   function nonFunctional(q) {
     return (q.distractors || []).filter(function (d) {
-      return !d.correct && Number(d.pct) < CONFIG.distractorMinPct;
+      return !d.correct && num(d.pct, 0) < CONFIG.distractorMinPct;
     });
   }
 
@@ -438,31 +445,26 @@
 
     qs.forEach(function (q) {
       var ql = quality(q);
-      if (Number(q.discrimination) < 0.15) {
+      var d = num(q.discrimination, 0);
+      var p = num(q.difficulty, 0);
+      if (d < 0.15) {
         flags.push({
-          sev: Number(q.discrimination) < 0 ? "high" : "medium",
-          title:
-            q.id +
-            ": poor discrimination (" +
-            window.qa.round(q.discrimination, 2) +
-            ")",
-          text:
-            Number(q.discrimination) < 0
-              ? msg("poorDiscNeg")
-              : msg("poorDiscPos"),
+          sev: d < 0 ? "high" : "medium",
+          title: q.id + ": poor discrimination (" + window.qa.round(d, 2) + ")",
+          text: d < 0 ? msg("poorDiscNeg") : msg("poorDiscPos"),
         });
       } else if (
         ql === "warn" &&
-        (q.difficulty < CONFIG.ideal.pMin || q.difficulty > CONFIG.ideal.pMax)
+        (p < CONFIG.ideal.pMin || p > CONFIG.ideal.pMax)
       ) {
         flags.push({
           sev: "medium",
           title:
             q.id +
             ": " +
-            difficultyLabel(q.difficulty).toLowerCase() +
+            difficultyLabel(p).toLowerCase() +
             " item (" +
-            window.qa.round(q.difficulty, 2) +
+            window.qa.round(p, 2) +
             ")",
           text: msg("targetDiffRange", [
             CONFIG.ideal.pMin.toFixed(2),
@@ -496,8 +498,8 @@
             (nf.length > 1 ? "s" : ""),
           text: msg("nonFuncDistractor", [
             nf
-              .map(function (d) {
-                return d.label;
+              .map(function (distItem) {
+                return distItem.label;
               })
               .join(", "),
             CONFIG.distractorMinPct,
@@ -614,7 +616,7 @@
     var avgP = window.qa.round(
       mean(
         qs.map(function (q) {
-          return Number(q.difficulty);
+          return num(q.difficulty, 0);
         }),
       ),
       2,
@@ -622,7 +624,7 @@
     var avgD = window.qa.round(
       mean(
         qs.map(function (q) {
-          return Number(q.discrimination);
+          return num(q.discrimination, 0);
         }),
       ),
       2,
@@ -790,6 +792,8 @@
       '" stroke="currentColor" class="text-out" stroke-dasharray="4 4" opacity="0.5"></line>';
 
     (exam.questions || []).forEach(function (q) {
+      var p = num(q.difficulty, 0);
+      var d = num(q.discrimination, 0);
       var ql = quality(q);
       var cls =
         ql === "ok"
@@ -800,8 +804,8 @@
       var qLabel =
         lookupSection("quality", ql) ||
         (ql === "ok" ? "Good" : ql === "warn" ? "Review" : "Problematic");
-      var cx = x(q.difficulty);
-      var cy = y(q.discrimination);
+      var cx = x(p);
+      var cy = y(d);
       html +=
         '<g class="' +
         cls +
@@ -815,9 +819,9 @@
             " · " +
             q.id +
             " — difficulty " +
-            window.qa.round(q.difficulty, 2) +
+            window.qa.round(p, 2) +
             ", discrimination " +
-            window.qa.round(q.discrimination, 2),
+            window.qa.round(d, 2),
         ) +
         "</title></circle></g>";
     });
@@ -874,12 +878,10 @@
         .map(function (q) {
           var ql = quality(q);
           var sel = state.distQ === q.id ? " bg-low" : "";
+          var d = num(q.discrimination, 0);
+          var p = num(q.difficulty, 0);
           var dClass =
-            q.discrimination < 0.15
-              ? "text-err"
-              : q.discrimination < 0.3
-                ? "text-amber-600"
-                : "text-pri";
+            d < 0.15 ? "text-err" : d < 0.3 ? "text-amber-600" : "text-pri";
 
           var formatTimeCell = q.avgTime ? formatTime(q.avgTime) : "—";
 
@@ -905,14 +907,14 @@
             "</div>" +
             "</td>" +
             '<td class="p-3">' +
-            window.qa.round(q.difficulty, 2) +
+            window.qa.round(p, 2) +
             ' <span class="text-[11px] text-onv">' +
-            esc(difficultyLabel(q.difficulty)) +
+            esc(difficultyLabel(p)) +
             "</span></td>" +
             '<td class="p-3 font-semibold ' +
             dClass +
             '">' +
-            window.qa.round(q.discrimination, 2) +
+            window.qa.round(d, 2) +
             "</td>" +
             '<td class="p-3 whitespace-nowrap">' +
             formatTimeCell +
@@ -920,7 +922,7 @@
             '<td class="p-3">' +
             qualityBadge(ql) +
             "</td>" +
-            '<td class="p-3 text-end"><button data-q="' +
+            '<td class="p-3 text-end"><button type="button" data-q="' +
             esc(q.id) +
             '" class="p-1.5 rounded-lg hover:bg-high" title="' +
             viewDistLbl +
@@ -1040,7 +1042,7 @@
 
     el.innerHTML = q.distractors
       .map(function (d) {
-        var weak = !d.correct && Number(d.pct) < CONFIG.distractorMinPct;
+        var weak = !d.correct && num(d.pct, 0) < CONFIG.distractorMinPct;
         var bar = d.correct ? "bg-emerald-500" : weak ? "bg-err" : "bg-sec";
         return (
           '<div><div class="flex justify-between text-xs font-semibold mb-1"><span class="text-pri">' +
@@ -1059,7 +1061,7 @@
           '<div class="h-2 rounded-full bg-high overflow-hidden"><div class="h-full rounded-full ' +
           bar +
           '" style="width:' +
-          window.qa.clamp(d.pct, 0, 100) +
+          window.qa.clamp(num(d.pct, 0), 0, 100) +
           '%"></div></div></div>'
         );
       })
@@ -1230,7 +1232,7 @@
         timeout: CONFIG.reanalyzeTimeout,
       })
       .then(function (res) {
-        var updated = res.exam || res;
+        var updated = (res && res.exam) || res;
         var i = state.exams.indexOf(exam);
         if (i >= 0 && updated && updated.questions) state.exams[i] = updated;
         state.distQ = null;
@@ -1293,6 +1295,13 @@
     return btn;
   }
 
+  function fallbackCsvCell(cell) {
+    var s = String(cell == null ? "" : cell);
+    if (/^[=+\-@\t\r]/.test(s)) s = "'" + s;
+    if (/[",\n\r]/.test(s)) return '"' + s.replace(/"/g, '""') + '"';
+    return s;
+  }
+
   function exportCsv() {
     var exam = currentExam();
     if (!exam) return;
@@ -1315,17 +1324,21 @@
         q.text,
         q.clo || "",
         q.bloom || "",
-        window.qa.round(q.difficulty, 2),
-        window.qa.round(q.discrimination, 2),
+        window.qa.round(num(q.difficulty, 0), 2),
+        window.qa.round(num(q.discrimination, 0), 2),
         q.avgTime != null ? q.avgTime : "",
         quality(q),
       ]);
     });
+    var csvCell =
+      window.api && typeof window.api.csvCell === "function"
+        ? window.api.csvCell
+        : fallbackCsvCell;
     var csv = rows
       .map(function (r) {
         return r
           .map(function (cell) {
-            return window.api.csvCell(cell);
+            return csvCell(cell);
           })
           .join(",");
       })
@@ -1370,9 +1383,8 @@
     ["qFilter", "qStatus"].forEach(function (id) {
       var el = $(id);
       if (el) {
-        var exam = currentExam();
         el.addEventListener(id === "qFilter" ? "input" : "change", function () {
-          var cur = currentExam() || exam;
+          var cur = currentExam();
           if (cur) renderTable(cur);
         });
       }

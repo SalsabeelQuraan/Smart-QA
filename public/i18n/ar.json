@@ -1057,7 +1057,8 @@
     "deleteModalTitle": "حذف المنشور",
     "deleteModalBody": "لا يمكن التراجع عن هذا الإجراء. سيتم حذف الإجابات المرتبطة بالسؤال معه.",
     "deleteModalSave": "حذف",
-    "deletedToast": "تم الحذف."
+    "deletedToast": "تم الحذف.",
+    "errInvalidUrl": "يرجى إدخال رابط صحيح."
   },
   "courses": {
     "pageTitle": "Smart QA — مقرراتي",
@@ -1141,7 +1142,8 @@
     "leaveModalTitle": "مغادرة المقرر",
     "leaveModalBody": "هل تريد مغادرة <b>{code}</b>؟ سيتم حذف علاماتك وحضورك ومهامك الخاصة بهذا المقرر.",
     "leaveModalSave": "مغادرة",
-    "leftCourseToast": "تمت مغادرة المقرر."
+    "leftCourseToast": "تمت مغادرة المقرر.",
+    "errJoinCode": "يرجى إدخال رمز الانضمام."
   },
   "dashboard": {
     "pageTitle": "Smart QA — لوحة الطالب",

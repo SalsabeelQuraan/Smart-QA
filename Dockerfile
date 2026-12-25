@@ -2,7 +2,11 @@ FROM node:24-slim
 
 # Do not let Puppeteer download its own Chrome; we use the system Chromium
 ENV PUPPETEER_SKIP_DOWNLOAD=true \
-    PUPPETEER_SKIP_CHROMIUM_DOWNLOAD=true
+    PUPPETEER_SKIP_CHROMIUM_DOWNLOAD=true \
+    CHROME_PATH=/usr/bin/chromium \
+    SOFFICE_PATH=/usr/bin/soffice \
+    HOME=/tmp \
+    XDG_CONFIG_HOME=/tmp
 
 # LibreOffice (document conversion) + Chromium (PDF reports) + fonts
 RUN apt-get update && apt-get install -y --no-install-recommends \
@@ -29,4 +33,4 @@ RUN mkdir -p /app/server/uploads && chown -R node:node /app/server/uploads
 
 EXPOSE 3000
 USER node
-CMD ["node", "app.js"]
+CMD ["sh", "-c", "node scripts/migrate.js && node app.js"]

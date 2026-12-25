@@ -70,6 +70,11 @@
   var kpi = window.qa.kpi;
   var sum = window.qa.sum;
 
+  function num(v, fallback) {
+    var n = Number(v);
+    return isNaN(n) ? (fallback != null ? fallback : 0) : n;
+  }
+
   function currentLang() {
     var attr = document.documentElement.getAttribute("lang");
     if (attr === "ar" || attr === "en") return attr;
@@ -331,39 +336,42 @@
 
   function topicStatus(t) {
     if (t.status) return t.status;
-    if (t.coverage >= 80) return "covered";
-    if (t.coverage >= 40) return "partial";
+    var cov = num(t.coverage, 0);
+    if (cov >= 80) return "covered";
+    if (cov >= 40) return "partial";
     return "missing";
   }
 
   function sectionIssues(s, hasClos) {
     var out = [];
+    var density = num(s.density, 0);
+    var readability = num(s.readability, 100);
     if (hasClos && (!s.clos || !s.clos.length)) {
       out.push({
         sev: "high",
         text: msg("noCloLinked"),
       });
     }
-    if (s.density >= CONFIG.density.bad) {
+    if (density >= CONFIG.density.bad) {
       out.push({
         sev: "high",
-        text: msg("tooDense", [s.density]),
+        text: msg("tooDense", [density]),
       });
-    } else if (s.density >= CONFIG.density.warn) {
+    } else if (density >= CONFIG.density.warn) {
       out.push({
         sev: "medium",
-        text: msg("denseSlides", [s.density, CONFIG.density.warn]),
+        text: msg("denseSlides", [density, CONFIG.density.warn]),
       });
     }
-    if (s.readability < CONFIG.readability.bad) {
+    if (readability < CONFIG.readability.bad) {
       out.push({
         sev: "high",
-        text: msg("hardToRead", [s.readability]),
+        text: msg("hardToRead", [readability]),
       });
-    } else if (s.readability < CONFIG.readability.warn) {
+    } else if (readability < CONFIG.readability.warn) {
       out.push({
         sev: "medium",
-        text: msg("borderlineReadability", [s.readability]),
+        text: msg("borderlineReadability", [readability]),
       });
     }
     return out;
@@ -445,7 +453,7 @@
     var load = set.weeklyLoad || [];
     var hot = [];
     load.forEach(function (v, i) {
-      if (v >= CONFIG.overloadThreshold) hot.push(i + 1);
+      if (num(v, 0) >= CONFIG.overloadThreshold) hot.push(i + 1);
     });
     if (hot.length) {
       list.push({
@@ -461,17 +469,19 @@
     var total =
       sum(
         (set.mix || []).map(function (m) {
-          return m.count;
+          return num(m.count, 0);
         }),
       ) || 1;
     var text = (set.mix || []).filter(function (m) {
       return /text/i.test(m.type);
     })[0];
-    if (text && text.count / total > 0.6) {
+    if (text && num(text.count, 0) / total > 0.6) {
       list.push({
         sev: "medium",
         title: msg("textHeavyTitle"),
-        text: msg("textHeavyText", [Math.round((text.count / total) * 100)]),
+        text: msg("textHeavyText", [
+          Math.round((num(text.count, 0) / total) * 100),
+        ]),
       });
     }
     (set.recommendations || []).forEach(function (r) {
@@ -504,7 +514,7 @@
     var badge = $("lecBadge");
     if (badge) {
       badge.textContent =
-        (set.slides || 0) +
+        num(set.slides, 0) +
         " " +
         lbl("slidesSuffix") +
         " · " +
@@ -537,7 +547,7 @@
       ? Math.round(
           mean(
             topics.map(function (t) {
-              return t.coverage;
+              return num(t.coverage, 0);
             }),
           ),
         )
@@ -549,12 +559,12 @@
       return sectionQuality(s, hasClos) === "ok";
     }).length;
     var aligned = clos.filter(function (c) {
-      return c.slides > 0 && c.assessed;
+      return num(c.slides, 0) > 0 && c.assessed;
     }).length;
     var density = Math.round(
       mean(
         secs.map(function (s) {
-          return s.density;
+          return num(s.density, 0);
         }),
       ),
     );
@@ -618,6 +628,7 @@
         .map(function (t) {
           var st = topicStatus(t);
           var barCls = tone[st] || tone.missing;
+          var cov = window.qa.clamp(num(t.coverage, 0), 0, 100);
           return (
             '<div><div class="flex justify-between gap-2 text-xs font-semibold mb-1"><span class="text-pri truncate">' +
             esc(t.name) +
@@ -625,14 +636,14 @@
             esc(lbl("weekPrefix", [t.week])) +
             "</span></span>" +
             '<span class="text-onv whitespace-nowrap">' +
-            esc(t.coverage) +
+            esc(cov) +
             "% · " +
-            esc(lbl("slidesUnit", [t.slides])) +
+            esc(lbl("slidesUnit", [num(t.slides, 0)])) +
             "</span></div>" +
             '<div class="h-2.5 rounded-full bg-high overflow-hidden"><div class="h-full rounded-full ' +
             barCls +
             '" style="width:' +
-            window.qa.clamp(t.coverage, 0, 100) +
+            cov +
             '%"></div></div></div>'
           );
         })
@@ -670,13 +681,17 @@
   function renderChart(set) {
     var svg = $("chart");
     if (!svg) return;
-    var load = (set.weeklyLoad || []).map(Number);
-    var time = (set.weeklyTime || []).map(Number);
+    var load = (set.weeklyLoad || []).map(function (v) {
+      return num(v, 0);
+    });
+    var time = (set.weeklyTime || []).map(function (v) {
+      return num(v, 0);
+    });
     var S = window.qa.size(svg, 800, 200);
     var W = S.W;
     var H = S.H;
     var pad = 14;
-    var n = CONFIG.weeks;
+    var n = Math.max(2, CONFIG.weeks);
     var step = (W - pad * 2) / (n - 1);
 
     function pt(v, i) {
@@ -745,7 +760,7 @@
     var stats = $("chartStats");
     if (stats) {
       var peak = load.length ? Math.max.apply(null, load) : 0;
-      var peakWeek = load.indexOf(peak) + 1;
+      var peakWeek = load.length ? load.indexOf(peak) + 1 : 0;
       var over = load.filter(function (v) {
         return v >= CONFIG.overloadThreshold;
       }).length;
@@ -813,16 +828,18 @@
     } else {
       body.innerHTML = list
         .map(function (s) {
+          var density = num(s.density, 0);
+          var readability = num(s.readability, 0);
           var dCls =
-            s.density >= CONFIG.density.bad
+            density >= CONFIG.density.bad
               ? "text-err"
-              : s.density >= CONFIG.density.warn
+              : density >= CONFIG.density.warn
                 ? "text-amber-600"
                 : "text-pri";
           var rCls =
-            s.readability < CONFIG.readability.bad
+            readability < CONFIG.readability.bad
               ? "text-err"
-              : s.readability < CONFIG.readability.warn
+              : readability < CONFIG.readability.warn
                 ? "text-amber-600"
                 : "text-pri";
           return (
@@ -841,22 +858,22 @@
                 "</span>") +
             "</td>" +
             '<td class="p-3">' +
-            esc(s.slides) +
+            esc(num(s.slides, 0)) +
             "</td>" +
             '<td class="p-3 font-semibold ' +
             dCls +
             '">' +
-            esc(s.density) +
+            esc(density) +
             "</td>" +
             '<td class="p-3 font-semibold ' +
             rCls +
             '">' +
-            esc(s.readability) +
+            esc(readability) +
             "</td>" +
             '<td class="p-3">' +
             qualityBadge(sectionQuality(s, hasClos)) +
             "</td>" +
-            '<td class="p-3 text-end"><button data-sec="' +
+            '<td class="p-3 text-end"><button type="button" data-sec="' +
             esc(s.id) +
             '" class="p-1.5 rounded-lg hover:bg-high" title="' +
             sugLbl +
@@ -878,24 +895,24 @@
 
   function renderDonut(set) {
     var mix = (set.mix || []).filter(function (m) {
-      return m.count > 0;
+      return num(m.count, 0) > 0;
     });
     var total = sum(
       mix.map(function (m) {
-        return m.count;
+        return num(m.count, 0);
       }),
     );
 
     var sc = $("slideCount");
-    if (sc) sc.textContent = set.slides || total;
+    if (sc) sc.textContent = num(set.slides, total);
 
     window.qa.donut(
       $("donut"),
       mix.map(function (m, i) {
         return {
-          value: m.count,
+          value: num(m.count, 0),
           color: MIX_COLORS[i % MIX_COLORS.length],
-          title: m.type + ": " + m.count,
+          title: m.type + ": " + num(m.count, 0),
         };
       }),
     );
@@ -905,15 +922,16 @@
     legend.innerHTML = mix.length
       ? mix
           .map(function (m, i) {
+            var cnt = num(m.count, 0);
             return (
               '<div class="flex items-center justify-between"><span class="flex items-center gap-2"><i class="w-2.5 h-2.5 rounded-sm bg-' +
               MIX_COLORS[i % MIX_COLORS.length] +
               '"></i>' +
               esc(m.type) +
               '</span><span class="font-semibold text-pri">' +
-              esc(m.count) +
+              esc(cnt) +
               ' <span class="text-onv font-normal">(' +
-              Math.round((m.count / (total || 1)) * 100) +
+              Math.round((cnt / (total || 1)) * 100) +
               "%)</span></span></div>"
             );
           })
@@ -928,11 +946,11 @@
     var total =
       sum(
         BLOOM.map(function (k) {
-          return b[k] || 0;
+          return num(b[k], 0);
         }),
       ) || 1;
     el.innerHTML = BLOOM.map(function (k) {
-      var n = b[k] || 0;
+      var n = num(b[k], 0);
       var pct = Math.round((n / total) * 100);
       return (
         '<div><div class="flex justify-between text-xs font-semibold mb-1"><span class="text-pri">' +
@@ -960,14 +978,15 @@
       null,
       list
         .map(function (c) {
-          return c.slides;
+          return num(c.slides, 0);
         })
         .concat([1]),
     );
 
     el.innerHTML = list
       .map(function (c) {
-        var state_ = !c.slides ? "bad" : !c.assessed ? "warn" : "ok";
+        var slides = num(c.slides, 0);
+        var state_ = !slides ? "bad" : !c.assessed ? "warn" : "ok";
         var bar =
           state_ === "ok"
             ? "bg-emerald-500"
@@ -993,13 +1012,13 @@
           bar +
           '" style="width:' +
           window.qa.clamp(
-            Math.round((c.slides / maxSlides) * 100),
-            c.slides ? 4 : 0,
+            Math.round((slides / maxSlides) * 100),
+            slides ? 4 : 0,
             100,
           ) +
           '%"></div></div>' +
           '<div class="text-[11px] text-onv mt-0.5">' +
-          esc(lbl("slidesUnit", [c.slides])) +
+          esc(lbl("slidesUnit", [slides])) +
           "</div></div>"
         );
       })
@@ -1130,7 +1149,7 @@
       return topicStatus(t) === "missing";
     });
     var dense = (set.sections || []).filter(function (s) {
-      return s.density >= CONFIG.density.bad;
+      return num(s.density, 0) >= CONFIG.density.bad;
     });
     var title, text;
 
@@ -1282,6 +1301,13 @@
       .then(done);
   }
 
+  function fallbackCsvCell(cell) {
+    var s = String(cell == null ? "" : cell);
+    if (/^[=+\-@\t\r]/.test(s)) s = "'" + s;
+    if (/[",\n\r]/.test(s)) return '"' + s.replace(/"/g, '""') + '"';
+    return s;
+  }
+
   function exportCsv() {
     var set = current();
     if (!set) return;
@@ -1311,11 +1337,15 @@
       ]);
     });
 
+    var csvCell =
+      window.api && typeof window.api.csvCell === "function"
+        ? window.api.csvCell
+        : fallbackCsvCell;
     var csv = rows
       .map(function (r) {
         return r
           .map(function (cell) {
-            return window.api.csvCell(cell);
+            return csvCell(cell);
           })
           .join(",");
       })

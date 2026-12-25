@@ -12,13 +12,22 @@
     hasDigit: /\d/,
   };
 
+  function byteLength(str) {
+    if (typeof TextEncoder !== "undefined") {
+      return new TextEncoder().encode(str).length;
+    }
+    return str.length;
+  }
+
   function strongEnough(pw) {
     if (typeof sharedPolicy.strongEnough === "function") {
       return sharedPolicy.strongEnough(pw);
     }
     if (typeof pw !== "string") return false;
+    var maxBytes = PASSWORD_POLICY.maxBytes || 72;
     return (
       pw.length >= PASSWORD_POLICY.minLength &&
+      byteLength(pw) <= maxBytes &&
       PASSWORD_POLICY.hasLetter.test(pw) &&
       PASSWORD_POLICY.hasDigit.test(pw)
     );
@@ -167,13 +176,18 @@
   function setOk(msg) {
     var okBox = $("formOk");
     var errBox = $("formError");
-    if (okBox) okBox.textContent = msg || "";
-    if (okBox) okBox.classList.toggle("hidden", !msg);
+    if (okBox) {
+      okBox.textContent = msg || "";
+      okBox.classList.toggle("hidden", !msg);
+    }
     if (msg && errBox) errBox.classList.add("hidden");
   }
 
   function busy(form, on) {
-    var btn = form && form.querySelector("button");
+    var btn =
+      form &&
+      (form.querySelector('button[type="submit"]') ||
+        form.querySelector("button"));
     if (btn) btn.disabled = on;
   }
 
@@ -234,6 +248,7 @@
         if (pw !== confirm) return setError(t("reset.mismatch"));
 
         busy(neu, true);
+        var succeeded = false;
         window.api
           .post(
             CONFIG.resetEndpoint,
@@ -241,6 +256,7 @@
             { auth: false },
           )
           .then(function () {
+            succeeded = true;
             setOk(t("reset.done"));
             setTimeout(function () {
               window.location.href = CONFIG.loginPage;
@@ -250,7 +266,7 @@
             setError(formatError(err));
           })
           .then(function () {
-            busy(neu, false);
+            if (!succeeded) busy(neu, false);
           });
       });
     }

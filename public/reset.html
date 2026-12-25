@@ -24,7 +24,7 @@
     <link rel="stylesheet" href="css/tailwind.css" />
   </head>
 
-  <body class="bg-surface text-on" data-page="reset">
+  <body class="bg-surface text-on overflow-x-hidden" data-page="reset">
     <div class="min-h-screen grid grid-cols-1 lg:grid-cols-2">
       <aside
         class="hidden lg:flex flex-col justify-between p-12 bg-gradient-to-br from-slate-900 to-slate-700 text-white"
@@ -117,6 +117,7 @@
               id="formError"
               class="hidden flex gap-2 p-3 rounded-lg bg-errc text-err text-sm"
               role="alert"
+              aria-live="assertive"
             >
               <span class="material-symbols-outlined">error</span
               ><span id="formErrorText"></span>
@@ -125,6 +126,7 @@
               id="formOk"
               class="hidden p-3 rounded-lg bg-emerald-100 text-emerald-900 text-sm"
               role="status"
+              aria-live="polite"
             ></div>
 
             <form id="askForm" class="flex flex-col gap-4" novalidate>
@@ -132,6 +134,7 @@
                 id="email"
                 type="email"
                 autocomplete="email"
+                required
                 data-i18n-aria="emailAria"
                 aria-label="Email address"
                 data-i18n-placeholder="emailPlaceholder"
@@ -153,6 +156,7 @@
                 id="password"
                 type="password"
                 autocomplete="new-password"
+                required
                 minlength="10"
                 data-i18n-aria="passwordAria"
                 aria-label="New password"
@@ -164,6 +168,7 @@
                 id="confirm"
                 type="password"
                 autocomplete="new-password"
+                required
                 data-i18n-aria="confirmAria"
                 aria-label="Confirm new password"
                 data-i18n-placeholder="confirmPlaceholder"
@@ -200,7 +205,7 @@
     <script src="js/api.js"></script>
     <script src="js/i18n-ar.js"></script>
     <script src="js/common.js"></script>
-    <script src="/js/password-policy.js"></script>
+    <script src="js/password-policy.js"></script>
     <script src="js/pages/reset.js"></script>
   </body>
 </html>

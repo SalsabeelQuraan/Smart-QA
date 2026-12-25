@@ -54,9 +54,9 @@ function buildWeeks(list, termStart, weightFn) {
 
 function buildStudentCourseWeeks(studentAssessments, termStart) {
     const hours = new Array(WEEKS).fill(0);
+    const start = new Date(termStart);
     (studentAssessments || []).forEach((a) => {
         if (!a || !a.due_at) return;
-        const start = new Date(termStart);
         const w = Math.floor((new Date(a.due_at) - start) / (7 * 86400000));
         if (w < 0 || w >= WEEKS) return;
         const h = assessmentHours(a);
@@ -215,10 +215,7 @@ async function recomputeGrades(courseId) {
     if (!course) return;
     const cas = (await pool.query('SELECT * FROM course_assessments WHERE course_id = $1 ORDER BY due_at', [courseId])).rows;
     if (!cas.length) {
-        await pool.query(
-            `UPDATE enrollments SET components = '[]'::jsonb, clos = '[]'::jsonb, trend = 0, class_avg = NULL WHERE course_id = $1`,
-            [courseId],
-        );
+        await pool.query(`UPDATE enrollments SET  clos = '[]'::jsonb, trend = 0, class_avg = NULL WHERE course_id = $1`, [courseId]);
         await pool.query('DELETE FROM risk_students WHERE course_id = $1 AND user_id IS NOT NULL', [courseId]);
         return;
     }

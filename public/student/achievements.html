@@ -24,7 +24,11 @@
     <link rel="stylesheet" href="../css/tailwind.css" />
   </head>
 
-  <body class="bg-surface text-on" data-role="student" data-page="achievements">
+  <body
+    class="bg-surface text-on overflow-x-hidden"
+    data-role="student"
+    data-page="achievements"
+  >
     <aside
       id="sidebar"
       class="fixed start-0 top-0 h-full w-72 bg-card border-e border-high z-50 flex flex-col justify-between overflow-y-auto"
@@ -61,6 +65,10 @@
               <div class="h-3 rounded-full bg-high overflow-hidden">
                 <div
                   id="levelBar"
+                  role="progressbar"
+                  aria-valuemin="0"
+                  aria-valuemax="100"
+                  aria-valuenow="0"
                   class="h-full rounded-full bg-sec transition-all"
                   style="width: 0%"
                 ></div>
@@ -173,10 +181,15 @@
                   </h3>
                   <span
                     id="recentCount"
+                    aria-live="polite"
                     class="px-2 py-0.5 rounded bg-high text-onv text-[11px] font-bold"
                   ></span>
                 </div>
-                <div id="recent" class="flex flex-col gap-2"></div>
+                <div
+                  id="recent"
+                  aria-live="polite"
+                  class="flex flex-col gap-2"
+                ></div>
               </div>
 
               <div class="bg-card p-5 rounded-xl flex flex-col gap-3">

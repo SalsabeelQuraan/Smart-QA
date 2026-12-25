@@ -58,6 +58,14 @@ const TIME_RE = /^([01]\d|2[0-3]):[0-5]\d$/;
 const RES_TYPES = ['slides', 'video', 'document', 'link', 'exam'];
 const sizeLabel = (b) => (b < 1048576 ? Math.max(1, Math.round(b / 1024)) + ' KB' : (b / 1048576).toFixed(1) + ' MB');
 
+async function safeRefreshRecs(userId) {
+    try {
+        await refreshRecs(userId);
+    } catch (err) {
+        console.error('[recs]', err && err.message ? err.message : err);
+    }
+}
+
 function isWithinTermWeeks(dateVal, termStartVal, weeks = 16) {
     const target = new Date(dateVal);
     if (Number.isNaN(target.getTime())) return false;
@@ -476,7 +484,7 @@ router.put(
             [name, term, start, credits, room, JSON.stringify(schedule), course.id],
         );
         await recomputeCourse(course.id);
-        await refreshRecs(req.user.id);
+        await safeRefreshRecs(req.user.id);
         res.json({ ok: true });
     }),
 );
@@ -520,7 +528,7 @@ router.delete(
         const uid = parseInt(req.params.uid, 10);
         if (!Number.isInteger(uid)) return fail(res, 400, 'Invalid student.', 'INVALID_STUDENT_ID');
         await removeStudentFromCourse(course.id, uid);
-        await refreshRecs(req.user.id);
+        await safeRefreshRecs(req.user.id);
         res.json({ ok: true });
     }),
 );
@@ -562,7 +570,7 @@ router.put(
 
         await recomputeCourse(course.id);
         await rebuildLectureSet(req.user.id, course.id).catch((err) => console.error('[lecture]', err));
-        await refreshRecs(req.user.id);
+        await safeRefreshRecs(req.user.id);
         res.json({ ok: true });
     }),
 );
@@ -592,7 +600,7 @@ router.put(
 
         await pool.query(`UPDATE courses SET topics = $1, topics_source = 'manual' WHERE id = $2`, [JSON.stringify(topics), course.id]);
         await rebuildLectureSet(req.user.id, course.id).catch((err) => console.error('[lecture]', err));
-        await refreshRecs(req.user.id);
+        await safeRefreshRecs(req.user.id);
         res.json({ ok: true });
     }),
 );
@@ -760,7 +768,7 @@ router.post(
         });
         await rebuildLectureSet(req.user.id, course.id).catch((err) => console.error('[lecture]', err));
         await recomputeCourse(course.id);
-        await refreshRecs(req.user.id);
+        await safeRefreshRecs(req.user.id);
         res.status(201).json({ assessment: a });
     }),
 );
@@ -801,7 +809,7 @@ router.put(
         });
         await recomputeCourse(course.id);
         await rebuildLectureSet(req.user.id, course.id).catch((err) => console.error('[lecture]', err));
-        await refreshRecs(req.user.id);
+        await safeRefreshRecs(req.user.id);
         res.json({ ok: true });
     }),
 );
@@ -816,9 +824,15 @@ router.delete(
             course.id,
         ]);
         if (!r.rowCount) return fail(res, 404, 'Assessment not found.', 'ASSESSMENT_NOT_FOUND');
+        await pool.query(
+            `UPDATE enrollments SET components = '[]'::jsonb
+            WHERE course_id = $1
+                AND NOT EXISTS (SELECT 1 FROM course_assessments WHERE course_id = $1)`,
+            [course.id],
+        );
         await recomputeCourse(course.id);
         await rebuildLectureSet(req.user.id, course.id).catch((err) => console.error('[lecture]', err));
-        await refreshRecs(req.user.id);
+        await safeRefreshRecs(req.user.id);
         res.json({ ok: true });
     }),
 );
@@ -887,7 +901,7 @@ router.put(
             }
         });
         await recomputeCourse(course.id);
-        await refreshRecs(req.user.id);
+        await safeRefreshRecs(req.user.id);
         res.json({ ok: true, updated: clean.length });
     }),
 );
@@ -1005,7 +1019,7 @@ router.put(
             }
         });
         await recomputeCourse(course.id);
-        await refreshRecs(req.user.id);
+        await safeRefreshRecs(req.user.id);
         res.json({ ok: true });
     }),
 );
@@ -1159,7 +1173,7 @@ router.delete(
             if (f.file_path) fs.unlink(path.join(UPLOAD_DIR, path.basename(f.file_path)), () => {});
         });
         await audit(req, 'course.delete', course.code);
-        await refreshRecs(req.user.id);
+        await safeRefreshRecs(req.user.id);
         res.json({ ok: true });
     }),
 );

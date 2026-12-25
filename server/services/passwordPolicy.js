@@ -5,7 +5,7 @@ const MAX_BCRYPT_BYTES = 72;
 
 const PASSWORD_POLICY = Object.freeze({
     minLength: 10,
-    maxLength: 128,
+    maxLength: MAX_BCRYPT_BYTES,
     maxBytes: MAX_BCRYPT_BYTES,
     hasLetter: /[A-Za-z]/,
     hasDigit: /\d/,

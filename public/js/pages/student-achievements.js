@@ -285,15 +285,19 @@
   function normalize(raw) {
     raw = raw || {};
     var badges = (raw.badges || []).map(function (b) {
+      var target = Number(b.target);
       return {
         id: b.id,
         name: b.name || "",
         description: b.description || "",
         category: b.category || "academic",
         icon: b.icon || "military_tech",
-        points: Number(b.points) || 0,
-        current: Number(b.current != null ? b.current : b.progress) || 0,
-        target: Number(b.target) || 1,
+        points: Math.max(0, Number(b.points) || 0),
+        current: Math.max(
+          0,
+          Number(b.current != null ? b.current : b.progress) || 0,
+        ),
+        target: !isNaN(target) && target > 0 ? target : 1,
         earnedAt: b.earnedAt || null,
       };
     });
@@ -310,7 +314,7 @@
     return {
       term: raw.term || "",
       badges: badges,
-      streak: raw.streak || [],
+      streak: Array.isArray(raw.streak) ? raw.streak : [],
       leaderboard: (raw.leaderboard || []).map(function (l) {
         return {
           name: l.name || "",
@@ -318,7 +322,7 @@
           you: !!l.you,
         };
       }),
-      xp: raw.xp != null ? Number(raw.xp) : null,
+      xp: raw.xp != null && !isNaN(Number(raw.xp)) ? Number(raw.xp) : null,
       rank: rankNum,
       totalStudents: totalNum,
     };
@@ -347,8 +351,9 @@
   }
 
   function pctOf(b) {
-    var target = Number(b.target) || 1;
-    return window.qa.clamp(Math.round((b.current / target) * 100), 0, 100);
+    var target = Math.max(1, Number(b.target) || 1);
+    var current = Math.max(0, Number(b.current) || 0);
+    return window.qa.clamp(Math.round((current / target) * 100), 0, 100);
   }
 
   function earned() {
@@ -688,8 +693,9 @@
     var el = $("streakGrid");
     if (el) {
       var weeks = state.data.streak || [];
+      var weekCols = Math.max(CONFIG.weeks, weeks.length);
       var html = "<div></div>";
-      for (var w = 1; w <= CONFIG.weeks; w++) {
+      for (var w = 1; w <= weekCols; w++) {
         html += '<div class="font-semibold text-onv">W' + w + "</div>";
       }
 
@@ -699,7 +705,7 @@
           '<div class="text-start font-semibold text-onv flex items-center">' +
           esc(dName) +
           "</div>";
-        for (var i = 0; i < CONFIG.weeks; i++) {
+        for (var i = 0; i < weekCols; i++) {
           var v = weeks[i] ? weeks[i][d] : null;
           var cls =
             v == null
@@ -731,7 +737,7 @@
             '"></div>';
         }
       }
-      el.style.gridTemplateColumns = "40px repeat(" + CONFIG.weeks + ",1fr)";
+      el.style.gridTemplateColumns = "40px repeat(" + weekCols + ",1fr)";
       el.innerHTML = html;
     }
 
@@ -932,7 +938,7 @@
       null,
       rows
         .map(function (r) {
-          return r.points;
+          return Math.max(0, Number(r.points) || 0);
         })
         .concat([1]),
     );
@@ -940,6 +946,7 @@
 
     el.innerHTML = rows
       .map(function (r, i) {
+        var pts = Math.max(0, Number(r.points) || 0);
         var rank =
           i < 3
             ? '<span class="material-symbols-outlined ' +
@@ -961,10 +968,10 @@
               "</span>"
             : "") +
           '</span><span class="font-bold text-pri">' +
-          esc(r.points) +
+          esc(pts) +
           "</span></div>" +
           '<div class="h-1 mt-1 rounded-full bg-high overflow-hidden"><div class="h-full rounded-full bg-sec" style="width:' +
-          window.qa.clamp((r.points / top) * 100, 0, 100) +
+          window.qa.clamp((pts / top) * 100, 0, 100) +
           '%"></div></div></div></div>'
         );
       })

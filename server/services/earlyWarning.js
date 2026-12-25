@@ -5,14 +5,23 @@ const { predictFailRisk } = require('./riskPrediction');
 
 const WEEKS = 16;
 const DAY = 86400000;
+const WINDOW_48H_MS = 48 * 3600000;
 
 function previewAssessment(o) {
-    const course = o.course;
+    const opts = o || {};
+    const course = opts.course || {};
+    const list = Array.isArray(opts.list) ? opts.list : [];
+    const cross = Array.isArray(opts.cross) ? opts.cross : [];
+    const draft = opts.draft || {};
+
     const start = new Date(course.term_start);
-    const draft = o.draft;
-    const before = computeAli(o.list, course.term_start);
-    const after = computeAli(o.list.concat([draft]), course.term_start);
-    const rawWeek = Math.floor((new Date(draft.due_at) - start) / (7 * DAY));
+    const dueTime = new Date(draft.due_at).getTime();
+    const hasValidDue = Number.isFinite(dueTime) && Number.isFinite(start.getTime());
+
+    const before = computeAli(list, course.term_start);
+    const after = computeAli([...list, draft], course.term_start);
+
+    const rawWeek = hasValidDue ? Math.floor((dueTime - start.getTime()) / (7 * DAY)) : -1;
     const hasWeek = rawWeek >= 0 && rawWeek < WEEKS;
     const week = hasWeek ? rawWeek : -1;
     const warnings = [];
@@ -32,7 +41,12 @@ function previewAssessment(o) {
     }
 
     if (after.closePairs > before.closePairs) {
-        const near = o.list.filter((x) => Math.abs(new Date(x.due_at) - new Date(draft.due_at)) <= 48 * 3600000).map((x) => x.title);
+        const near = hasValidDue
+            ? list
+                  .filter((x) => Math.abs(new Date(x.due_at).getTime() - dueTime) <= WINDOW_48H_MS)
+                  .map((x) => x.title)
+                  .filter(Boolean)
+            : [];
         warnings.push({
             severity: 'high',
             title: 'Less than 48 hours from another assessment',
@@ -40,11 +54,11 @@ function previewAssessment(o) {
         });
     }
 
-    if (o.cross.length) {
+    if (cross.length) {
         warnings.push({
-            severity: o.cross.length >= 2 ? 'high' : 'medium',
-            title: 'Your students also have ' + o.cross.length + ' assessment(s) in other courses',
-            text: o.cross.map((x) => x.code + ' ' + x.type).join(', ') + ' within 48 hours.',
+            severity: cross.length >= 2 ? 'high' : 'medium',
+            title: 'Your students also have ' + cross.length + ' assessment(s) in other courses',
+            text: cross.map((x) => x.code + ' ' + x.type).join(', ') + ' within 48 hours.',
         });
     }
 
@@ -56,7 +70,7 @@ function previewAssessment(o) {
         });
     }
 
-    const inputs = o.inputs;
+    const inputs = opts.inputs || {};
     const rBefore = predictFailRisk(Object.assign({}, inputs, { ali: before.value, avgDifficulty: before.avgDifficulty }));
     const rAfter = predictFailRisk(Object.assign({}, inputs, { ali: after.value, avgDifficulty: after.avgDifficulty }));
     if (rAfter.pct >= 30 && rAfter.pct - rBefore.pct >= 3) {
@@ -68,16 +82,16 @@ function previewAssessment(o) {
     }
 
     let suggestion = null;
-    if (warnings.length) {
+    if (warnings.length && hasValidDue) {
         [-14, -7, 7, 14].forEach((d) => {
-            const t = new Date(new Date(draft.due_at).getTime() + d * DAY);
-            const wk = Math.floor((t - start) / (7 * DAY));
+            const t = new Date(dueTime + d * DAY);
+            const wk = Math.floor((t.getTime() - start.getTime()) / (7 * DAY));
             if (wk < 0 || wk >= WEEKS) return;
-            const a = computeAli(o.list.concat([Object.assign({}, draft, { due_at: t })]), course.term_start);
-            if (!suggestion || a.value < suggestion.ali)
+            const a = computeAli([...list, Object.assign({}, draft, { due_at: t })], course.term_start);
+            if (a.value < after.value && (!suggestion || a.value < suggestion.ali)) {
                 suggestion = { dueAt: t.toISOString().slice(0, 10), week: wk + 1, ali: a.value, peak: a.peak };
+            }
         });
-        if (suggestion && suggestion.ali >= after.value) suggestion = null;
     }
 
     return {

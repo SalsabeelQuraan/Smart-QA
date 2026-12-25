@@ -2,7 +2,10 @@
 module.exports = {
     darkMode: 'class',
     content: ['../public/**/*.html', '../public/js/**/*.js'],
-    safelist: [{ pattern: /^(bg|text)-(emerald|amber|violet|slate)-(400|500)$/ }, { pattern: /^(bg|text)-(sec|err|high|acc)$/ }],
+    safelist: [
+        { pattern: /^(bg|text|border)-(emerald|amber|violet|slate)-(400|500)$/ },
+        { pattern: /^(bg|text|border)-(sec|err|high|acc)$/ },
+    ],
     theme: {
         extend: {
             colors: {

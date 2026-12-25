@@ -25,7 +25,7 @@
   </head>
 
   <body
-    class="bg-surface text-on"
+    class="bg-surface text-on overflow-x-hidden"
     data-role="professor"
     data-page="recommendations"
   >
@@ -64,6 +64,7 @@
             </div>
             <div class="flex flex-wrap gap-2">
               <button
+                type="button"
                 id="export"
                 class="inline-flex items-center gap-1 px-4 py-2 rounded-lg bg-high text-pri text-sm font-semibold hover:opacity-80"
               >
@@ -71,6 +72,7 @@
                 ><span>Print / Save as PDF</span>
               </button>
               <button
+                type="button"
                 id="applyAll"
                 class="inline-flex items-center gap-1 px-4 py-2 rounded-lg bg-pri text-onpri text-sm font-semibold hover:opacity-90"
               >
@@ -177,10 +179,15 @@
                   </h3>
                   <span
                     id="historyCount"
+                    aria-live="polite"
                     class="px-2 py-0.5 rounded bg-high text-onv text-[11px] font-bold"
                   ></span>
                 </div>
-                <div id="history" class="flex flex-col gap-2"></div>
+                <div
+                  id="history"
+                  aria-live="polite"
+                  class="flex flex-col gap-2"
+                ></div>
               </div>
             </div>
           </div>

@@ -388,7 +388,9 @@
   }
 
   function conflicts() {
-    var list = upcomingAll();
+    var list = upcomingAll().filter(function (e) {
+      return !isNaN(new Date(e.date).getTime());
+    });
     var out = [];
     for (var i = 0; i < list.length - 1; i++) {
       var gap = (new Date(list[i + 1].date) - new Date(list[i].date)) / 3600000;
@@ -1216,9 +1218,11 @@
       "PRODID:-//Smart QA//Exams//EN",
       "CALSCALE:GREGORIAN",
     ];
+    var exportedCount = 0;
     list.forEach(function (e, i) {
       var start = new Date(e.date);
       if (isNaN(start.getTime())) return;
+      exportedCount++;
       var durMs = (Number(e.duration) || 60) * 60000;
       var end = new Date(start.getTime() + durMs);
       var summary =
@@ -1240,6 +1244,10 @@
       }
       lines.push("END:VEVENT");
     });
+    if (!exportedCount) {
+      notify(t("exams.noExportItems"));
+      return;
+    }
     lines.push("END:VCALENDAR");
 
     var blob = new Blob([lines.join("\r\n")], {
@@ -1258,7 +1266,7 @@
     setTimeout(function () {
       URL.revokeObjectURL(url);
     }, 1000);
-    notify(t("exams.exportedToast", { count: list.length }));
+    notify(t("exams.exportedToast", { count: exportedCount }));
   }
 
   async function init() {

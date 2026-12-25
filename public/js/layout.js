@@ -135,7 +135,8 @@
   var els = {};
 
   function resolveLocaleUrl(code) {
-    var rel = LOCALE_PATHS[code].replace(/^\//, "");
+    var path = LOCALE_PATHS[code] || LOCALE_PATHS.en;
+    var rel = String(path).replace(/^\//, "");
     return rootPrefix() + rel;
   }
 
@@ -249,13 +250,8 @@
       body.leaderboard = existing.leaderboard;
     }
 
-    if (window.api && typeof window.api.request === "function") {
-      window.api
-        .request(CONFIG.prefsEndpoint, {
-          method: "PUT",
-          body: JSON.stringify(body),
-        })
-        .catch(function () {});
+    if (window.api && typeof window.api.put === "function") {
+      window.api.put(CONFIG.prefsEndpoint, body).catch(function () {});
       return;
     }
 
@@ -599,7 +595,7 @@
     if (!menu) return;
     var open = force != null ? force : menu.classList.contains("hidden");
     menu.classList.toggle("hidden", !open);
-    var btn = els.topbar.querySelector("[data-usermenu]");
+    var btn = els.topbar && els.topbar.querySelector("[data-usermenu]");
     if (btn) btn.setAttribute("aria-expanded", open ? "true" : "false");
   }
 
@@ -661,20 +657,20 @@
         } catch (e) {}
       });
 
-    var um = els.topbar.querySelector("[data-usermenu]");
+    var um = els.topbar && els.topbar.querySelector("[data-usermenu]");
     if (um)
       um.addEventListener("click", function (e) {
         e.stopPropagation();
         toggleUserMenu();
       });
 
-    var menuBtn = els.topbar.querySelector("[data-menu]");
+    var menuBtn = els.topbar && els.topbar.querySelector("[data-menu]");
     if (menuBtn)
       menuBtn.addEventListener("click", function () {
         ctx.drawerOpen ? closeMenu() : openMenu();
       });
 
-    var closeBtn = els.sidebar.querySelector("[data-close]");
+    var closeBtn = els.sidebar && els.sidebar.querySelector("[data-close]");
     if (closeBtn) closeBtn.addEventListener("click", closeMenu);
 
     var outs = document.querySelectorAll(
@@ -683,7 +679,9 @@
     for (var i = 0; i < outs.length; i++)
       outs[i].addEventListener("click", logout);
 
-    var links = els.sidebar.querySelectorAll("nav a, a[href]");
+    var links = els.sidebar
+      ? els.sidebar.querySelectorAll("nav a, a[href]")
+      : [];
     for (var j = 0; j < links.length; j++)
       links[j].addEventListener("click", function () {
         if (ctx.mobile) closeMenu();

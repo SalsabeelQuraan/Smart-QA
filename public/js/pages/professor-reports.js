@@ -150,6 +150,17 @@
   var notify = window.qa.notify;
   var kpi = window.qa.kpi;
 
+  function clearPoll(id) {
+    if (state.polls[id]) {
+      clearInterval(state.polls[id]);
+      delete state.polls[id];
+    }
+  }
+
+  function clearAllPolls() {
+    Object.keys(state.polls).forEach(clearPoll);
+  }
+
   function currentLang() {
     var attr = document.documentElement.getAttribute("lang");
     if (attr === "ar" || attr === "en") return attr;
@@ -384,6 +395,7 @@
   }
 
   function adopt(d) {
+    clearAllPolls();
     state.reports = d.reports || [];
     state.scheduled = d.scheduled || [];
     state.readiness = d.readiness || [];
@@ -403,16 +415,15 @@
       window.api
         .request(CONFIG.base + "/" + encodeURIComponent(id))
         .then(function (res) {
-          var updated = res.report || res;
+          var updated = res && (res.report || res);
           var r = findReport(id);
-          if (r && updated) {
+          if (r && updated && typeof updated === "object") {
             Object.keys(updated).forEach(function (k) {
               r[k] = updated[k];
             });
           }
           if (!r || r.status !== "generating" || tries >= CONFIG.pollMax) {
-            clearInterval(state.polls[id]);
-            delete state.polls[id];
+            clearPoll(id);
             if (r && r.status === "ready") {
               notify(msg("reportReadyTitle", [r.title]));
             }
@@ -420,8 +431,7 @@
           renderAll();
         })
         .catch(function () {
-          clearInterval(state.polls[id]);
-          delete state.polls[id];
+          clearPoll(id);
         });
     }, CONFIG.pollMs);
   }
@@ -461,7 +471,7 @@
     var avgReady = state.readiness.length
       ? Math.round(
           state.readiness.reduce(function (s, x) {
-            return s + x.pct;
+            return s + (Number(x.pct) || 0);
           }, 0) / state.readiness.length,
         )
       : 0;
@@ -504,7 +514,7 @@
       .map(function (k) {
         var t = typeInfo(k);
         return (
-          '<button data-template="' +
+          '<button type="button" data-template="' +
           esc(k) +
           '" class="text-start p-4 rounded-xl bg-low hover:bg-high flex gap-3 transition-colors">' +
           '<span class="material-symbols-outlined text-sec" style="font-size:28px">' +
@@ -584,7 +594,7 @@
           var actions = "";
           if (r.status === "ready") {
             actions +=
-              '<button data-dl="' +
+              '<button type="button" data-dl="' +
               esc(r.id) +
               '" class="p-1.5 rounded-lg hover:bg-high" title="' +
               dlLbl +
@@ -594,7 +604,7 @@
           }
           if (r.status === "failed") {
             actions +=
-              '<button data-retry="' +
+              '<button type="button" data-retry="' +
               esc(r.id) +
               '" class="p-1.5 rounded-lg hover:bg-high" title="' +
               rtLbl +
@@ -603,7 +613,7 @@
               '"><span class="material-symbols-outlined">refresh</span></button>';
           }
           actions +=
-            '<button data-del="' +
+            '<button type="button" data-del="' +
             esc(r.id) +
             '" class="p-1.5 rounded-lg hover:bg-high text-err" title="' +
             delLbl +
@@ -676,8 +686,8 @@
           state.reports.length,
       )
       .then(function (d) {
-        state.reports = state.reports.concat(d.reports || []);
-        state.total = d.total != null ? d.total : state.reports.length;
+        state.reports = state.reports.concat((d && d.reports) || []);
+        state.total = d && d.total != null ? d.total : state.reports.length;
         renderAll();
       })
       .catch(function () {
@@ -729,15 +739,16 @@
     if (!el) return;
     var type = $("repType") ? $("repType").value : "course";
     var list = typeInfo(type).sections;
+    var keys = (TYPES[type] || TYPES.course).fallbackSections;
     el.innerHTML =
       '<div class="text-xs font-semibold text-onv">' +
       esc(lbl("includeSections")) +
       "</div>" +
       list
-        .map(function (s) {
+        .map(function (s, i) {
           return (
             '<label class="flex items-center gap-2 cursor-pointer"><input type="checkbox" data-section="' +
-            esc(s) +
+            esc(keys[i]) +
             '" class="w-4 h-4 accent-[rgb(var(--sec))]" checked/>' +
             "<span>" +
             esc(s) +
@@ -776,7 +787,7 @@
           " · " +
           esc(lbl("nextRunPrefix", [formatDate(s.nextRun)])) +
           "</div></div>" +
-          '<button data-unsched="' +
+          '<button type="button" data-unsched="' +
           esc(s.id) +
           '" class="p-1.5 rounded-lg hover:bg-high text-err" title="' +
           rmLbl +
@@ -798,22 +809,23 @@
     }
     el.innerHTML = state.readiness
       .map(function (x) {
+        var pct = Number(x.pct) || 0;
         var bar =
-          x.pct >= CONFIG.readiness.goodMin
+          pct >= CONFIG.readiness.goodMin
             ? "bg-sec"
-            : x.pct >= CONFIG.readiness.warnMin
+            : pct >= CONFIG.readiness.warnMin
               ? "bg-acc"
               : "bg-err";
         return (
           '<div><div class="flex justify-between text-xs font-semibold mb-1"><span class="text-pri">' +
           esc(x.label) +
           '</span><span class="text-onv">' +
-          esc(x.pct) +
+          esc(pct) +
           "%</span></div>" +
           '<div class="h-2 rounded-full bg-high overflow-hidden"><div class="h-full rounded-full ' +
           bar +
           '" style="width:' +
-          window.qa.clamp(x.pct, 0, 100) +
+          window.qa.clamp(pct, 0, 100) +
           '%"></div></div></div>'
         );
       })
@@ -899,7 +911,8 @@
         body: JSON.stringify(cfg),
       })
       .then(function (res) {
-        var rep = res.report || res;
+        var rep = res && (res.report || res);
+        if (!rep) return;
         state.reports.unshift(rep);
         state.total++;
         if (rep.status === "generating") poll(rep.id);
@@ -997,10 +1010,12 @@
         method: "POST",
       })
       .then(function (res) {
-        var u = res.report || res;
-        Object.keys(u).forEach(function (k) {
-          r[k] = u[k];
-        });
+        var u = res && (res.report || res);
+        if (u && typeof u === "object") {
+          Object.keys(u).forEach(function (k) {
+            r[k] = u[k];
+          });
+        }
         if (r.status === "generating") poll(r.id);
       })
       .catch(function () {
@@ -1013,6 +1028,7 @@
     var r = findReport(id);
     if (!r || !window.confirm(msg("confirmDelete", [r.title]))) return;
     var done = function () {
+      clearPoll(id);
       state.reports = state.reports.filter(function (x) {
         return String(x.id) !== String(id);
       });
@@ -1075,7 +1091,7 @@
       '<div class="flex justify-between items-center"><h3 class="text-lg font-semibold text-pri">' +
       esc(lbl("scheduleReportTitle")) +
       "</h3>" +
-      '<button data-x class="p-1 rounded-lg hover:bg-high" aria-label="' +
+      '<button type="button" data-x class="p-1 rounded-lg hover:bg-high" aria-label="' +
       esc(lbl("close")) +
       '"><span class="material-symbols-outlined">close</span></button></div>' +
       '<p class="text-sm text-onv">' +
@@ -1090,10 +1106,10 @@
         );
       }).join("") +
       "</select>" +
-      '<div class="flex justify-end gap-2 pt-2"><button data-x class="px-4 py-2 rounded-lg bg-high text-pri text-sm font-semibold hover:opacity-80">' +
+      '<div class="flex justify-end gap-2 pt-2"><button type="button" data-x class="px-4 py-2 rounded-lg bg-high text-pri text-sm font-semibold hover:opacity-80">' +
       esc(lbl("cancel")) +
       "</button>" +
-      '<button data-ok class="px-4 py-2 rounded-lg bg-pri text-onpri text-sm font-semibold hover:opacity-90">' +
+      '<button type="button" data-ok class="px-4 py-2 rounded-lg bg-pri text-onpri text-sm font-semibold hover:opacity-90">' +
       esc(lbl("schedule")) +
       "</button></div></div>";
     document.body.appendChild(wrap);
@@ -1140,7 +1156,7 @@
           body: JSON.stringify(payload),
         })
         .then(function (res) {
-          added(res.schedule || res);
+          added((res && (res.schedule || res)) || sched);
         })
         .catch(function () {
           notify(msg("scheduleFailed"));
@@ -1222,6 +1238,8 @@
         renderAll();
       });
     });
+
+    window.addEventListener("beforeunload", clearAllPolls);
 
     renderSections();
     renderTemplates();

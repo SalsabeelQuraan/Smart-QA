@@ -77,7 +77,10 @@
   function hide() {
     clearTimeout(timer);
     var el = document.getElementById("toast");
-    if (el) el.classList.add("opacity-0");
+    if (el) {
+      el.classList.add("opacity-0");
+      el.style.pointerEvents = "none";
+    }
   }
 
   function show(message, options) {
@@ -119,6 +122,7 @@
 
     el.style.backgroundColor = style.bg;
     el.style.color = style.color;
+    el.style.pointerEvents = "none";
 
     el.classList.add("opacity-0");
     void el.offsetWidth;

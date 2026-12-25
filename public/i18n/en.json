@@ -1057,7 +1057,8 @@
     "deleteModalTitle": "Delete post",
     "deleteModalBody": "This cannot be undone. Answers under a question are deleted with it.",
     "deleteModalSave": "Delete",
-    "deletedToast": "Deleted."
+    "deletedToast": "Deleted.",
+    "errInvalidUrl": "Please enter a valid link."
   },
   "courses": {
     "pageTitle": "Smart QA — My Courses",
@@ -1141,7 +1142,8 @@
     "leaveModalTitle": "Leave course",
     "leaveModalBody": "Leave <b>{code}</b>? Your grades, attendance and tasks for this course will be removed.",
     "leaveModalSave": "Leave",
-    "leftCourseToast": "You left the course."
+    "leftCourseToast": "You left the course.",
+    "errJoinCode": "Please enter the join code."
   },
   "dashboard": {
     "pageTitle": "Smart QA — Student Dashboard",

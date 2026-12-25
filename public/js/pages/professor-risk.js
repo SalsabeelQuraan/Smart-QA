@@ -533,7 +533,7 @@
     var svg = $("chart");
     if (!svg) return;
     var curve = state.data.weeklyWorkload;
-    var n = CONFIG.weeks;
+    var n = Math.max(2, CONFIG.weeks);
     var S = window.qa.size(svg, 800, 200),
       W = S.W,
       H = S.H,
@@ -591,7 +591,7 @@
     var stats = $("chartStats");
     if (stats) {
       var peak = curve.length ? Math.max.apply(null, curve) : 0;
-      var peakWeek = curve.indexOf(peak) + 1;
+      var peakWeek = curve.length ? curve.indexOf(peak) + 1 : 0;
       var over = curve.filter(function (v) {
         return v >= CONFIG.criticalLoad;
       }).length;
@@ -718,7 +718,7 @@
             esc(levelLabel(lv)) +
             "</span></td>" +
             '<td class="p-3"><div class="flex justify-end gap-1">' +
-            '<button data-notify="' +
+            '<button type="button" data-notify="' +
             esc(s.id) +
             '" class="p-1.5 rounded-lg hover:bg-high' +
             (s.notified ? " text-emerald-600" : "") +
@@ -729,7 +729,7 @@
             '"><span class="material-symbols-outlined">' +
             (s.notified ? "mark_email_read" : "mail") +
             "</span></button>" +
-            '<button data-intervene="' +
+            '<button type="button" data-intervene="' +
             esc(s.id) +
             '" class="p-1.5 rounded-lg hover:bg-high" title="' +
             planLbl +
@@ -879,7 +879,7 @@
           "</div></div>" +
           (done
             ? ""
-            : '<button data-int-done="' +
+            : '<button type="button" data-int-done="' +
               esc(i.id) +
               '" class="px-2 py-1 rounded-lg bg-high text-pri text-xs font-semibold hover:opacity-80">' +
               doneBtnLbl +
@@ -1056,7 +1056,7 @@
       '<div class="flex justify-between items-center"><h3 class="text-lg font-semibold text-pri">' +
       esc(lbl("planInterventionTitle")) +
       "</h3>" +
-      '<button data-x class="p-1 rounded-lg hover:bg-high" aria-label="' +
+      '<button type="button" data-x class="p-1 rounded-lg hover:bg-high" aria-label="' +
       esc(lbl("close")) +
       '"><span class="material-symbols-outlined">close</span></button></div>' +
       '<p class="text-sm text-onv"><span data-user>' +
@@ -1071,10 +1071,10 @@
         );
       }).join("") +
       "</select>" +
-      '<div class="flex justify-end gap-2 pt-2"><button data-x class="px-4 py-2 rounded-lg bg-high text-pri text-sm font-semibold hover:opacity-80">' +
+      '<div class="flex justify-end gap-2 pt-2"><button type="button" data-x class="px-4 py-2 rounded-lg bg-high text-pri text-sm font-semibold hover:opacity-80">' +
       esc(lbl("cancel")) +
       "</button>" +
-      '<button data-ok class="px-4 py-2 rounded-lg bg-pri text-onpri text-sm font-semibold hover:opacity-90">' +
+      '<button type="button" data-ok class="px-4 py-2 rounded-lg bg-pri text-onpri text-sm font-semibold hover:opacity-90">' +
       esc(lbl("save")) +
       "</button></div></div>";
     document.body.appendChild(wrap);
@@ -1116,7 +1116,7 @@
           body: JSON.stringify({ studentId: student.id, type: type }),
         })
         .then(function (res) {
-          added(res.intervention || res);
+          added((res && (res.intervention || res)) || {});
         })
         .catch(function () {
           notify(msg("saveInterventionFailed"));
@@ -1143,12 +1143,20 @@
     window.api
       .request(CONFIG.base + "/interventions/" + encodeURIComponent(id), {
         method: "PUT",
-        body: { status: "done" },
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ status: "done" }),
       })
       .then(finish)
       .catch(function () {
         notify(msg("updateInterventionFailed"));
       });
+  }
+
+  function fallbackCsvCell(cell) {
+    var s = String(cell == null ? "" : cell);
+    if (/^[=+\-@\t\r]/.test(s)) s = "'" + s;
+    if (/[",\n\r]/.test(s)) return '"' + s.replace(/"/g, '""') + '"';
+    return s;
   }
 
   function exportCsv() {
@@ -1157,7 +1165,10 @@
       notify(msg("nothingToExport"));
       return;
     }
-    var q = window.api.csvCell;
+    var q =
+      window.api && typeof window.api.csvCell === "function"
+        ? window.api.csvCell
+        : fallbackCsvCell;
     var lines = [
       [
         "Name",

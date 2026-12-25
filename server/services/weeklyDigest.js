@@ -2,6 +2,19 @@
 const pool = require('../db');
 const { sendMail } = require('./mailer');
 
+const MAIL_CONCURRENCY = 3;
+
+async function runWithConcurrency(items, limit, fn) {
+    const queue = items.slice();
+    const workers = Array.from({ length: Math.min(limit, queue.length) }, async () => {
+        while (queue.length) {
+            const item = queue.shift();
+            await fn(item);
+        }
+    });
+    await Promise.all(workers);
+}
+
 async function sendWeeklyDigests({ force = false } = {}) {
     if (!force && new Date().getDay() !== 0) return;
 
@@ -23,20 +36,40 @@ async function sendWeeklyDigests({ force = false } = {}) {
         return;
     }
 
-    for (const s of students) {
-        try {
-            const { rows: due } = await pool.query(
-                `SELECT a.title, a.due_at, e.code
-                   FROM assessments a
-                   JOIN enrollments e ON e.id = a.enrollment_id
-                  WHERE a.student_id = $1
-                    AND a.status = 'upcoming'
-                    AND a.due_at >= NOW()
-                    AND a.due_at <= NOW() + INTERVAL '7 days'
-                  ORDER BY a.due_at ASC`,
-                [s.id],
-            );
+    if (!students.length) return;
 
+    const studentIds = students.map((s) => s.id);
+    const dueByStudent = new Map();
+
+    try {
+        const { rows: dueRows } = await pool.query(
+            `SELECT a.student_id, a.title, a.due_at, e.code
+               FROM assessments a
+               JOIN enrollments e ON e.id = a.enrollment_id
+              WHERE a.student_id = ANY($1::int[])
+                AND a.status = 'upcoming'
+                AND a.due_at >= NOW()
+                AND a.due_at <= NOW() + INTERVAL '7 days'
+              ORDER BY a.due_at ASC`,
+            [studentIds],
+        );
+        for (const row of dueRows) {
+            const list = dueByStudent.get(row.student_id);
+            if (list) list.push(row);
+            else dueByStudent.set(row.student_id, [row]);
+        }
+    } catch (err) {
+        console.error('[weekly] failed querying due assessments:', err.message);
+        return;
+    }
+
+    const updatedIds = [];
+    let mailOff = false;
+
+    await runWithConcurrency(students, MAIL_CONCURRENCY, async (s) => {
+        if (mailOff) return;
+        try {
+            const due = dueByStudent.get(s.id) || [];
             const lines = due.length
                 ? due.map((d) => `- ${d.code}: ${d.title} (${new Date(d.due_at).toDateString()})`).join('\n')
                 : 'No deadlines this week.';
@@ -49,11 +82,18 @@ async function sendWeeklyDigests({ force = false } = {}) {
                 text: `Hello ${greetingName},\n\nDue in the next 7 days:\n${lines}\n\nSmart QA`,
             });
 
-            await pool.query('UPDATE users SET last_digest_at = NOW() WHERE id = $1', [s.id]);
+            updatedIds.push(s.id);
         } catch (err) {
-            if (err && err.code === 'MAIL_OFF') return;
+            if (err && err.code === 'MAIL_OFF') {
+                mailOff = true;
+                return;
+            }
             console.error(`[weekly] failed for student ${s.id}:`, err.message);
         }
+    });
+
+    if (updatedIds.length) {
+        await pool.query('UPDATE users SET last_digest_at = NOW() WHERE id = ANY($1::int[])', [updatedIds]);
     }
 }
 

@@ -131,6 +131,11 @@
   var notify = window.qa.notify;
   var kpi = window.qa.kpi;
 
+  function num(v, fallback) {
+    var n = Number(v);
+    return isNaN(n) ? (fallback != null ? fallback : 0) : n;
+  }
+
   function currentLang() {
     var attr = document.documentElement.getAttribute("lang");
     if (attr === "ar" || attr === "en") return attr;
@@ -422,17 +427,25 @@
     );
 
     list.sort(function (a, b) {
-      if (sort === "impact") return b.impact - a.impact;
+      var impA = num(a.impact, 0);
+      var impB = num(b.impact, 0);
+      if (sort === "impact") return impB - impA;
       if (sort === "effort") {
-        return (
-          CONFIG.effortRank[a.effort] - CONFIG.effortRank[b.effort] ||
-          b.impact - a.impact
-        );
+        var effA =
+          CONFIG.effortRank[a.effort] != null ? CONFIG.effortRank[a.effort] : 9;
+        var effB =
+          CONFIG.effortRank[b.effort] != null ? CONFIG.effortRank[b.effort] : 9;
+        return effA - effB || impB - impA;
       }
-      return (
-        CONFIG.priorityRank[a.priority] - CONFIG.priorityRank[b.priority] ||
-        b.impact - a.impact
-      );
+      var prA =
+        CONFIG.priorityRank[a.priority] != null
+          ? CONFIG.priorityRank[a.priority]
+          : 9;
+      var prB =
+        CONFIG.priorityRank[b.priority] != null
+          ? CONFIG.priorityRank[b.priority]
+          : 9;
+      return prA - prB || impB - impA;
     });
     return list;
   }
@@ -447,18 +460,18 @@
     var base = state.baseline || {};
     var after = {};
     METRICS.forEach(function (m) {
-      after[m.key] = Number(base[m.key]) || 0;
+      after[m.key] = num(base[m.key], 0);
     });
 
     selectedActionRecs().forEach(function (r) {
       if (!r.effect) return;
       METRICS.forEach(function (m) {
-        if (r.effect[m.key] != null) after[m.key] += Number(r.effect[m.key]);
+        if (r.effect[m.key] != null) after[m.key] += num(r.effect[m.key], 0);
       });
     });
 
     METRICS.forEach(function (m) {
-      var max = m.scale || Math.max(Number(base[m.key]) || 0, 1);
+      var max = m.scale || Math.max(num(base[m.key], 0), 1);
       after[m.key] = window.qa.clamp(Math.round(after[m.key]), 0, max);
     });
     return after;
@@ -495,13 +508,13 @@
     var high = o.filter(function (r) {
       return r.priority === "high";
     }).length;
-    var base = Number(state.baseline.peakWorkload) || 0;
+    var base = num(state.baseline.peakWorkload, 0);
     var after = projected().peakWorkload;
     var drop = selectedActionRecs().length ? Math.max(0, base - after) : 0;
     var avgImpact = o.length
       ? Math.round(
           o.reduce(function (s, r) {
-            return s + r.impact;
+            return s + num(r.impact, 0);
           }, 0) / o.length,
         )
       : 0;
@@ -646,7 +659,7 @@
             esc(r.description) +
             "</p></div>" +
             '<div class="text-end shrink-0"><div class="text-2xl font-bold text-pri leading-none">' +
-            esc(r.impact) +
+            esc(num(r.impact, 0)) +
             '</div><div class="text-[10px] uppercase text-onv">' +
             esc(lbl("impactUpper")) +
             "</div></div></div>" +
@@ -660,18 +673,18 @@
             chip(effortLabel(r.effort), "bg-high text-onv") +
             "</div>" +
             (state.tab === "dismissed"
-              ? '<div class="flex gap-2"><button data-restore="' +
+              ? '<div class="flex gap-2"><button type="button" data-restore="' +
                 esc(r.id) +
                 '" class="px-3 py-1.5 rounded-lg bg-pri text-onpri text-sm font-semibold hover:opacity-90">' +
                 esc(lbl("restore")) +
                 "</button></div>"
               : '<div class="flex gap-2">' +
-                '<button data-dismiss="' +
+                '<button type="button" data-dismiss="' +
                 esc(r.id) +
                 '" class="px-3 py-1.5 rounded-lg bg-high text-pri text-sm font-semibold hover:opacity-80">' +
                 esc(lbl("dismiss")) +
                 "</button>" +
-                '<button data-apply="' +
+                '<button type="button" data-apply="' +
                 esc(r.id) +
                 '" class="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-pri text-onpri text-sm font-semibold hover:opacity-90"><span class="material-symbols-outlined" style="font-size:18px">check</span>' +
                 esc(actionLabel) +
@@ -706,9 +719,9 @@
     var base = state.baseline || {};
 
     el.innerHTML = METRICS.map(function (m) {
-      var b = Number(base[m.key]) || 0;
-      var a = after[m.key];
-      var scale = m.scale || Math.max(b, 1);
+      var b = num(base[m.key], 0);
+      var a = num(after[m.key], 0);
+      var scale = m.scale || Math.max(b, a, 1);
       var better = m.lowerIsBetter ? a < b : a > b;
       var worse = m.lowerIsBetter ? a > b : a < b;
       var bar = better ? "bg-emerald-500" : worse ? "bg-err" : "bg-sec";
@@ -830,7 +843,7 @@
           esc(r.course || "") +
           (r.appliedAt ? " · " + formatDate(r.appliedAt) : "") +
           "</div></div>" +
-          '<button data-undo="' +
+          '<button type="button" data-undo="' +
           esc(r.id) +
           '" class="px-2 py-1 rounded-lg bg-high text-pri text-xs font-semibold hover:opacity-80">' +
           esc(lbl("undo")) +

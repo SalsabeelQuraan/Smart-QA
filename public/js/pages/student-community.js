@@ -15,6 +15,7 @@
   var i18n = null;
   var state = { courses: [], courseId: "", posts: [], tab: "all" };
   var bound = false;
+  var postSeq = 0;
 
   function $(id) {
     return document.getElementById(id);
@@ -60,16 +61,19 @@
   }
 
   function loadPosts() {
+    var seq = ++postSeq;
     if (!state.courseId) {
       state.posts = [];
       return render();
     }
     return A.get("/api/student/community", { courseId: state.courseId })
       .then(function (d) {
+        if (seq !== postSeq) return;
         state.posts = d.posts || [];
         render();
       })
       .catch(function (err) {
+        if (seq !== postSeq) return;
         A.showLoadError(err, loadPosts);
       });
   }
@@ -260,6 +264,12 @@
           notify(t("community.errShareEmpty"));
           return Promise.reject(new Error("validation"));
         }
+        if (share && url && !safeUrl(url)) {
+          notify(
+            t("community.errInvalidUrl") || "Please enter a valid http(s) URL.",
+          );
+          return Promise.reject(new Error("validation"));
+        }
         return A.post("/api/student/community", {
           courseId: state.courseId,
           kind: kind,
@@ -275,32 +285,45 @@
     );
   }
 
+  function submitReply(btn) {
+    if (!btn || btn.disabled) return;
+    var postEl = btn.closest("[data-post]");
+    var inp = postEl ? postEl.querySelector("[data-answer]") : null;
+    var text = inp ? inp.value.trim() : "";
+    if (!text) return;
+    btn.disabled = true;
+    A.post(
+      "/api/student/community/" + btn.getAttribute("data-reply") + "/answers",
+      { body: text },
+    )
+      .then(function () {
+        btn.disabled = false;
+        notify(t("community.answerPostedToast"));
+        return loadPosts();
+      })
+      .catch(function (err) {
+        btn.disabled = false;
+        notify((err && err.message) || t("community.answerPostFailed"));
+      });
+  }
+
   function bindEvents() {
     var postsEl = $("posts");
     if (postsEl) {
+      postsEl.addEventListener("keydown", function (e) {
+        if (e.key !== "Enter" || e.isComposing) return;
+        var inp = e.target.closest("[data-answer]");
+        if (!inp) return;
+        e.preventDefault();
+        var postEl = inp.closest("[data-post]");
+        var btn = postEl ? postEl.querySelector("[data-reply]") : null;
+        submitReply(btn);
+      });
+
       postsEl.addEventListener("click", function (e) {
         var r = e.target.closest("[data-reply]");
         if (r) {
-          var postEl = r.closest("[data-post]");
-          var inp = postEl ? postEl.querySelector("[data-answer]") : null;
-          var text = inp ? inp.value.trim() : "";
-          if (!text) return;
-          r.disabled = true;
-          A.post(
-            "/api/student/community/" +
-              r.getAttribute("data-reply") +
-              "/answers",
-            { body: text },
-          )
-            .then(function () {
-              r.disabled = false;
-              notify(t("community.answerPostedToast"));
-              return loadPosts();
-            })
-            .catch(function (err) {
-              r.disabled = false;
-              notify((err && err.message) || t("community.answerPostFailed"));
-            });
+          submitReply(r);
           return;
         }
         var d = e.target.closest("[data-del]");

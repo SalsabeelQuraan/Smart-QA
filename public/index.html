@@ -2,7 +2,7 @@
      Landing page: hero, features, how it works, roles (professor / student), call to action.
      Supports EN/AR (RTL) and light/dark theme. Scripts: toast.js, api.js, pages/home.js -->
 <!doctype html>
-<html lang="en" dir="ltr">
+<html lang="en" dir="ltr" class="scroll-smooth">
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
@@ -28,7 +28,7 @@
     <link rel="stylesheet" href="css/tailwind.css" />
   </head>
 
-  <body class="bg-surface text-on" data-page="home">
+  <body class="bg-surface text-on overflow-x-hidden" data-page="home">
     <header
       class="fixed top-0 inset-x-0 h-16 bg-surface/85 backdrop-blur-xl border-b border-high z-50"
     >
@@ -45,6 +45,7 @@
         </a>
 
         <nav
+          aria-label="Primary navigation"
           class="hidden md:flex items-center gap-6 text-sm font-semibold text-onv"
         >
           <a href="#features" class="hover:text-pri" data-i18n="navFeatures"
@@ -60,6 +61,7 @@
 
         <div class="flex items-center gap-2">
           <button
+            type="button"
             id="lang"
             class="flex items-center gap-1 px-3 py-1.5 rounded-lg bg-card hover:bg-high text-sm font-semibold"
           >
@@ -67,6 +69,7 @@
             ><span id="langTxt">العربية / RTL</span>
           </button>
           <button
+            type="button"
             id="theme"
             class="p-1.5 rounded-lg bg-card hover:bg-high"
             aria-label="Toggle theme"
@@ -88,9 +91,12 @@
             >Get Started</a
           >
           <button
+            type="button"
             id="menuBtn"
             class="md:hidden p-1.5 rounded-lg bg-card hover:bg-high"
             aria-label="Menu"
+            aria-expanded="false"
+            aria-controls="mobileMenu"
           >
             <span class="material-symbols-outlined">menu</span>
           </button>

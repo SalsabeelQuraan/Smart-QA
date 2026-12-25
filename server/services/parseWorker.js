@@ -1,13 +1,41 @@
 // Smart QA - server/services/parseWorker.js
 // Runs in a separate process: a bad file can only crash this worker, never the server
-process.on('message', async function (job) {
+const fs = require('fs');
+const pdfParse = require('pdf-parse/lib/pdf-parse.js');
+const mammoth = require('mammoth');
+
+let handled = false;
+
+function replyAndExit(payload, exitCode) {
+    if (typeof process.send !== 'function') {
+        process.exit(exitCode);
+        return;
+    }
     try {
+        process.send(payload, () => process.exit(exitCode));
+        setTimeout(() => process.exit(exitCode), 500).unref();
+    } catch (_) {
+        process.exit(exitCode);
+    }
+}
+
+process.on('message', async function (job) {
+    if (handled) return;
+    handled = true;
+
+    try {
+        if (!job || !job.file || !job.ext) {
+            throw new Error('Invalid parse job payload.');
+        }
+
         let text = '';
         let pages = 0;
         let units = [];
+
         if (job.ext === '.pdf') {
             const pagesText = [];
-            const d = await require('pdf-parse/lib/pdf-parse.js')(require('fs').readFileSync(job.file), {
+            const buf = fs.readFileSync(job.file);
+            const d = await pdfParse(buf, {
                 pagerender: (page) =>
                     page.getTextContent().then((tc) => {
                         const t = tc.items.map((i) => i.str).join(' ');
@@ -19,14 +47,12 @@ process.on('message', async function (job) {
             pages = d.numpages || 0;
             units = pagesText;
         } else if (job.ext === '.docx') {
-            text = (await require('mammoth').extractRawText({ path: job.file })).value || '';
+            const res = await mammoth.extractRawText({ path: job.file });
+            text = (res && res.value) || '';
         }
-        process.send({ ok: true, text: text, pages: pages, units: units }, function () {
-            process.exit(0);
-        });
+
+        replyAndExit({ ok: true, text: text, pages: pages, units: units }, 0);
     } catch (e) {
-        process.send({ ok: false, error: e.message }, function () {
-            process.exit(1);
-        });
+        replyAndExit({ ok: false, error: (e && e.message) || 'Failed to parse file.' }, 1);
     }
 });

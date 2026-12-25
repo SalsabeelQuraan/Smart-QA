@@ -25,7 +25,7 @@ const isProd = env === 'production';
 
 function int(value, fallback) {
     const n = parseInt(value, 10);
-    return isNaN(n) ? fallback : n;
+    return Number.isNaN(n) ? fallback : n;
 }
 
 function sslOptions() {
@@ -62,6 +62,9 @@ const config = {
     db: {
         url: process.env.DATABASE_URL,
         ssl: sslOptions(),
+        poolMax: Math.max(1, int(process.env.PG_POOL_MAX, 10)),
+        idleTimeoutMillis: Math.max(1000, int(process.env.PG_IDLE_TIMEOUT_MS, 30000)),
+        connectionTimeoutMillis: Math.max(1000, int(process.env.PG_CONN_TIMEOUT_MS, 10000)),
     },
 
     jwt: {
@@ -131,6 +134,11 @@ const config = {
         enrollMax: isTest ? 1000 : 10,
     },
 
+    limits: {
+        officeConcurrency: Math.max(1, int(process.env.OFFICE_LIMIT, 2)),
+        aiConcurrency: Math.max(1, int(process.env.AI_LIMIT, 3)),
+    },
+
     uploads: {
         dir: path.join(__dirname, 'uploads'),
         maxBytes: 20 * 1024 * 1024,
@@ -147,7 +155,7 @@ const config = {
             .split(',')
             .map((d) => d.trim().toLowerCase().replace(/^@+/, ''))
             .filter(Boolean),
-        emailDomain: (process.env.ALLOWED_EMAIL_DOMAIN || '').trim().toLowerCase(),
+        emailDomain: (process.env.ALLOWED_EMAIL_DOMAIN || '').trim().toLowerCase().replace(/^@+/, ''),
     },
 
     appUrl: process.env.APP_URL || '',
@@ -178,7 +186,6 @@ const warnings = [];
 
 if (!config.db.url) problems.push('DATABASE_URL is not set.');
 if (isProd && !process.env.JWT_SECRET) problems.push('JWT_SECRET must be set in production.');
-if (isProd && !config.invite.professorCode) problems.push('PROFESSOR_INVITE_CODE must be set in production.');
 if (process.env.JWT_SECRET && process.env.JWT_SECRET.length < 32) {
     (isProd ? problems : warnings).push('JWT_SECRET should be at least 32 characters.');
 }

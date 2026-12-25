@@ -5,3 +5,4 @@
 .github
 *.log
 server/uploads/*
+**/test-env.sh

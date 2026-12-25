@@ -35,6 +35,17 @@ function studentOut(r) {
     };
 }
 
+async function runWithConcurrency(items, limit, fn) {
+    const queue = items.slice();
+    const workers = Array.from({ length: Math.min(limit, queue.length) }, async () => {
+        while (queue.length) {
+            const item = queue.shift();
+            await fn(item);
+        }
+    });
+    await Promise.all(workers);
+}
+
 router.get(
     '/risk',
     wrap(async (req, res) => {
@@ -58,7 +69,7 @@ router.get(
         const pct = (fn) => (list.length ? Math.round((list.filter(fn).length / list.length) * 100) : 0);
         const factors = [
             { label: 'Heavy weekly workload', pct: pct((s) => s.workload >= WORKLOAD_HOURS_THRESHOLD) },
-            { label: 'Low attendance', pct: pct((s) => s.attendance != null && s.attendance < HIGH_RISK) },
+            { label: 'Low attendance', pct: pct((s) => s.attendance != null && s.attendance < config.scoring.risk.attendanceTarget) },
             { label: 'Declining grade trend', pct: pct((s) => s.trend < 0) },
             { label: 'Low grade average', pct: pct((s) => s.grade < config.grading.passMark) },
         ].sort((a, b) => b.pct - a.pct);
@@ -127,9 +138,12 @@ router.post(
             });
         }
 
-        let sent = 0;
+        const notifiedIds = [];
         const failed = [];
-        for (const s of list) {
+        let mailOffError = null;
+
+        await runWithConcurrency(list, 3, async (s) => {
+            if (mailOffError) return;
             try {
                 await sendMail({
                     to: s.email,
@@ -143,17 +157,25 @@ router.post(
                         Math.round(num(s.grade)) +
                         '%. Your professor would like to help you stay on track.\nPlease get in touch with them or visit office hours.\n\nSmart QA',
                 });
-                await pool.query('UPDATE risk_students SET last_notified_at = NOW() WHERE id = $1', [s.id]);
-                sent++;
+                notifiedIds.push(s.id);
             } catch (err) {
-                if (err.code === 'MAIL_OFF') return fail(res, 503, err.message, 'MAIL_OFF');
-                console.error('[mail]', err.message);
+                if (err && err.code === 'MAIL_OFF') {
+                    mailOffError = err;
+                    return;
+                }
+                console.error('[mail]', err && err.message ? err.message : err);
                 failed.push(s.name);
             }
+        });
+
+        if (mailOffError) return fail(res, 503, mailOffError.message, 'MAIL_OFF');
+
+        if (notifiedIds.length) {
+            await pool.query('UPDATE risk_students SET last_notified_at = NOW() WHERE id = ANY($1::int[])', [notifiedIds]);
         }
 
         const skipped = Math.max(0, ids.length - list.length);
-        res.json({ notified: sent, skipped, failed });
+        res.json({ notified: notifiedIds.length, skipped, failed });
     }),
 );
 

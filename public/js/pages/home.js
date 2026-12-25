@@ -39,8 +39,25 @@
     return document.getElementById(id);
   }
 
-  var read = window.qaStore.read;
-  var write = window.qaStore.write;
+  var store = window.qaStore || {};
+  var read =
+    typeof store.read === "function"
+      ? store.read
+      : function (k) {
+          try {
+            return localStorage.getItem(k);
+          } catch (e) {
+            return null;
+          }
+        };
+  var write =
+    typeof store.write === "function"
+      ? store.write
+      : function (k, v) {
+          try {
+            localStorage.setItem(k, v);
+          } catch (e) {}
+        };
 
   function applyTheme(theme) {
     var dark = theme === "dark";
@@ -71,8 +88,11 @@
 
     var nodes = document.querySelectorAll("[data-i18n]");
     for (var i = 0; i < nodes.length; i++) {
-      var key = nodes[i].getAttribute("data-i18n");
-      if (dict[key] !== undefined) nodes[i].textContent = dict[key];
+      var el = nodes[i];
+      if (el.hasAttribute("data-count") && el.dataset.animated === "true")
+        continue;
+      var key = el.getAttribute("data-i18n");
+      if (dict[key] !== undefined) el.textContent = dict[key];
     }
 
     var langTxt = $("langTxt");
@@ -112,14 +132,24 @@
     var menu = $("mobileMenu");
     if (!btn || !menu) return;
 
+    var syncExpanded = function () {
+      btn.setAttribute(
+        "aria-expanded",
+        String(!menu.classList.contains("hidden")),
+      );
+    };
+    syncExpanded();
+
     btn.addEventListener("click", function () {
       menu.classList.toggle("hidden");
+      syncExpanded();
     });
 
     var links = menu.querySelectorAll("a");
     for (var i = 0; i < links.length; i++) {
       links[i].addEventListener("click", function () {
         menu.classList.add("hidden");
+        syncExpanded();
       });
     }
   }
@@ -130,6 +160,7 @@
 
     var duration = 1200;
     var start = null;
+    el.dataset.animated = "true";
 
     function step(ts) {
       if (start === null) start = ts;
@@ -170,16 +201,31 @@
 
   function initYear() {
     var y = $("year");
-    if (y) y.textContent = new Date().getFullYear();
+    if (y) y.textContent = String(new Date().getFullYear());
+  }
+
+  function findAnchorTarget(href) {
+    if (!href || href === "#" || href.charAt(0) !== "#") return null;
+    var rawId = href.slice(1);
+    if (!rawId) return null;
+    var byId = document.getElementById(rawId);
+    if (byId) return byId;
+    try {
+      var escaped =
+        window.CSS && typeof window.CSS.escape === "function"
+          ? window.CSS.escape(rawId)
+          : rawId.replace(/([^\w-])/g, "\\$1");
+      return document.querySelector("#" + escaped);
+    } catch (e) {
+      return null;
+    }
   }
 
   function initAnchors() {
     var links = document.querySelectorAll('a[href^="#"]');
     for (var i = 0; i < links.length; i++) {
       links[i].addEventListener("click", function (e) {
-        var id = this.getAttribute("href");
-        if (!id || id === "#") return;
-        var target = document.querySelector(id);
+        var target = findAnchorTarget(this.getAttribute("href"));
         if (!target) return;
         e.preventDefault();
         var top = target.getBoundingClientRect().top + window.pageYOffset - 64;

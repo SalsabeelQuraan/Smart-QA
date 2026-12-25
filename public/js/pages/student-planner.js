@@ -1325,7 +1325,9 @@
     }
     var course = $("taskCourse") ? $("taskCourse").value : "";
     var date = toDay($("taskDate") ? $("taskDate").value : "") || iso(today());
-    var hours = Number($("taskHours") ? $("taskHours").value : 1) || 1;
+    var rawHours = Number($("taskHours") ? $("taskHours").value : 1);
+    var hours =
+      Number.isFinite(rawHours) && rawHours > 0 ? Math.min(rawHours, 24) : 1;
     var type = $("taskType") ? $("taskType").value : "study";
     if (!TYPE_KEYS[type]) type = "study";
 
@@ -1365,9 +1367,7 @@
       return dayLoad(d) + (extra[iso(d)] || 0);
     }
 
-    var addedCount = 0;
-    var chain = Promise.resolve();
-
+    var slots = [];
     targets.forEach(function (taskItem) {
       var planned = sum(
         state.data.tasks
@@ -1388,8 +1388,8 @@
 
       var remaining = gap;
       while (remaining >= 0.5) {
-        const slotHours = Math.min(2, window.qa.round(remaining, 1));
-        const bestDay =
+        var slotHours = Math.min(2, window.qa.round(remaining, 1));
+        var bestDay =
           days
             .filter(function (d) {
               return parseDate(iso(d)) <= parseDate(taskItem.date);
@@ -1400,30 +1400,36 @@
 
         extra[iso(bestDay)] = (extra[iso(bestDay)] || 0) + slotHours;
         remaining = window.qa.round(remaining - slotHours, 1);
-        addedCount++;
-        chain = chain.then(function () {
-          return createTask({
-            title: t("planner.prepPrefix", { title: taskItem.title }),
-            course: taskItem.course,
-            date: iso(bestDay),
-            hours: slotHours,
-            type: "study",
-          });
+        slots.push({
+          title: t("planner.prepPrefix", { title: taskItem.title }),
+          course: taskItem.course,
+          date: iso(bestDay),
+          hours: slotHours,
+          type: "study",
         });
       }
     });
 
-    if (!addedCount) {
+    if (!slots.length) {
       notify(t("planner.nothingToAutoPlan"));
       return;
     }
 
+    var createdCount = 0;
+    var chain = slots.reduce(function (acc, slot) {
+      return acc.then(function () {
+        return createTask(slot).then(function () {
+          createdCount++;
+        });
+      });
+    }, Promise.resolve());
+
     chain
       .then(function () {
         notify(
-          addedCount === 1
+          createdCount === 1
             ? t("planner.autoPlanAddedSingular")
-            : t("planner.autoPlanAddedPlural", { count: addedCount }),
+            : t("planner.autoPlanAddedPlural", { count: createdCount }),
         );
         renderAll();
       })

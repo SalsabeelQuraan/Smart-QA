@@ -4,6 +4,7 @@
    analysis keeps working on its own. */
 const config = require('../config');
 const pool = require('../db');
+const { aiLimit } = require('../limit');
 
 const BLOOM = ['Remember', 'Understand', 'Apply', 'Analyze', 'Evaluate', 'Create'];
 const pct = (v) => Math.max(0, Math.min(100, Math.round(Number(v) || 0)));
@@ -51,39 +52,41 @@ async function askClaude(prompt, maxTokens, professorId, bucket) {
     if (!config.ai.key || !config.ai.enabled) return null;
     if (!(await canUseQuota(professorId, bucket))) return null;
 
-    const ctrl = new AbortController();
-    const timer = setTimeout(() => ctrl.abort(), 60000);
-    try {
-        const res = await fetch('https://api.anthropic.com/v1/messages', {
-            method: 'POST',
-            signal: ctrl.signal,
-            headers: {
-                'content-type': 'application/json',
-                'x-api-key': config.ai.key,
-                'anthropic-version': '2023-06-01',
-            },
-            body: JSON.stringify({
-                model: config.ai.model,
-                max_tokens: maxTokens || 1000,
-                messages: [{ role: 'user', content: prompt }],
-            }),
-        });
-        if (!res.ok) throw new Error('HTTP ' + res.status);
-        const data = await res.json();
-        const out = (data.content || [])
-            .filter((b) => b.type === 'text')
-            .map((b) => b.text)
-            .join('');
-        const start = out.indexOf('{');
-        const end = out.lastIndexOf('}');
-        if (start < 0 || end < start) throw new Error('no JSON in the reply');
-        return JSON.parse(out.slice(start, end + 1));
-    } catch (e) {
-        console.error('[ai]', e.message);
-        return null;
-    } finally {
-        clearTimeout(timer);
-    }
+    return aiLimit(async () => {
+        const ctrl = new AbortController();
+        const timer = setTimeout(() => ctrl.abort(), 60000);
+        try {
+            const res = await fetch('https://api.anthropic.com/v1/messages', {
+                method: 'POST',
+                signal: ctrl.signal,
+                headers: {
+                    'content-type': 'application/json',
+                    'x-api-key': config.ai.key,
+                    'anthropic-version': '2023-06-01',
+                },
+                body: JSON.stringify({
+                    model: config.ai.model,
+                    max_tokens: maxTokens || 1000,
+                    messages: [{ role: 'user', content: prompt }],
+                }),
+            });
+            if (!res.ok) throw new Error('HTTP ' + res.status);
+            const data = await res.json();
+            const out = (data.content || [])
+                .filter((b) => b.type === 'text')
+                .map((b) => b.text)
+                .join('');
+            const start = out.indexOf('{');
+            const end = out.lastIndexOf('}');
+            if (start < 0 || end < start) throw new Error('no JSON in the reply');
+            return JSON.parse(out.slice(start, end + 1));
+        } catch (e) {
+            console.error('[ai]', e.message);
+            return null;
+        } finally {
+            clearTimeout(timer);
+        }
+    });
 }
 
 function cleanReview(j, clos) {

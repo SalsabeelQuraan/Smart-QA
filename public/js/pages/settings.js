@@ -23,13 +23,22 @@
     hasDigit: /\d/,
   };
 
+  function byteLength(str) {
+    if (typeof TextEncoder !== "undefined") {
+      return new TextEncoder().encode(str).length;
+    }
+    return str.length;
+  }
+
   function strongEnough(pw) {
     if (typeof sharedPolicy.strongEnough === "function") {
       return sharedPolicy.strongEnough(pw);
     }
     if (typeof pw !== "string") return false;
+    var maxBytes = PASSWORD_POLICY.maxBytes || 72;
     return (
       pw.length >= PASSWORD_POLICY.minLength &&
+      byteLength(pw) <= maxBytes &&
       PASSWORD_POLICY.hasLetter.test(pw) &&
       PASSWORD_POLICY.hasDigit.test(pw)
     );
@@ -118,7 +127,6 @@
   }
 
   function isNetworkError(err) {
-    // api.request reports a network failure with status 0
     return !err || err.status == null || err.status === 0;
   }
 
@@ -234,9 +242,11 @@
     var out = {};
     var raw = read(CONFIG.notifKey);
     var parsed = {};
-    try {
-      parsed = JSON.parse(raw || "{}") || {};
-    } catch (e) {}
+    if (raw) {
+      try {
+        parsed = JSON.parse(raw) || {};
+      } catch (e) {}
+    }
     Object.keys(NOTIF_DEFAULTS).forEach(function (k) {
       out[k] = parsed[k] != null ? !!parsed[k] : NOTIF_DEFAULTS[k];
     });
@@ -730,6 +740,7 @@
   function openDelete() {
     var modal = $("deleteModal");
     if (!modal) return;
+    setBusy("deleteConfirm", false);
     modal.classList.remove("hidden");
     var pw = $("deletePassword");
     if (pw) {
@@ -741,6 +752,9 @@
   function closeDelete() {
     var modal = $("deleteModal");
     if (modal) modal.classList.add("hidden");
+    setBusy("deleteConfirm", false);
+    var pw = $("deletePassword");
+    if (pw) pw.value = "";
   }
 
   function confirmDelete() {

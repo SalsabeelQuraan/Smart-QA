@@ -89,12 +89,17 @@
     var key = String(color || "").trim();
     if (!key) return "text-sec";
     if (DONUT_COLORS[key]) return DONUT_COLORS[key];
-    if (/^text-/.test(key)) return key;
-    return "text-" + key;
+    var candidate = /^text-/.test(key) ? key : "text-" + key;
+    return /^[a-zA-Z0-9\-/.]+$/.test(candidate) ? candidate : "text-sec";
   }
 
   function donut(svg, items) {
     if (!svg) return;
+    var hasViewBox =
+      typeof svg.getAttribute === "function" && !!svg.getAttribute("viewBox");
+    if (!hasViewBox && typeof svg.setAttribute === "function") {
+      svg.setAttribute("viewBox", "0 0 36 36");
+    }
     var list = Array.isArray(items) ? items : [];
     var safeItems = list.map(function (item) {
       var rawVal = Number(item && item.value);
@@ -172,7 +177,12 @@
   var fns = [];
   var timer = null;
   function onResize(fn) {
-    if (typeof fn === "function") fns.push(fn);
+    if (typeof fn !== "function") return function () {};
+    fns.push(fn);
+    return function () {
+      var idx = fns.indexOf(fn);
+      if (idx >= 0) fns.splice(idx, 1);
+    };
   }
   g.addEventListener("resize", function () {
     clearTimeout(timer);

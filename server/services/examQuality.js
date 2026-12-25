@@ -27,12 +27,13 @@ function guessType(text) {
 }
 
 function ambiguityOf(text) {
+    const src = String(text || '');
     const out = [];
-    const words = (text.match(/\S+/g) || []).length;
-    if (/\bnot\b/i.test(text) && /\b(?:except|never|no)\b/i.test(text)) out.push('double negative wording');
-    if (/\b(?:all|none) of the above\b/i.test(text)) out.push('"all/none of the above" option');
-    if (/\b(?:some|several|many|usually|often|etc|appropriate)\b/i.test(text)) out.push('vague words (some, many, usually...)');
-    if ((text.match(/\?/g) || []).length > 1) out.push('asks more than one question');
+    const words = (src.match(/\S+/g) || []).length;
+    if (/\bnot\b/i.test(src) && /\b(?:except|never|no)\b/i.test(src)) out.push('double negative wording');
+    if (/\b(?:all|none) of the above\b/i.test(src)) out.push('"all/none of the above" option');
+    if (/\b(?:some|several|many|usually|often|etc|appropriate)\b/i.test(src)) out.push('vague words (some, many, usually...)');
+    if ((src.match(/\?/g) || []).length > 1) out.push('asks more than one question');
     if (words < 4) out.push('very short statement');
     if (words > 45) out.push('very long statement');
     return out;
@@ -40,13 +41,19 @@ function ambiguityOf(text) {
 
 function enrichExam(questions, meta, opts) {
     opts = opts || {};
+    meta = meta || {};
+    const list = Array.isArray(questions) ? questions : [];
     const hasText = !!meta.text;
 
     const slideWords = new Set();
-    (opts.units || []).forEach((t) => tokens(t).forEach((k) => slideWords.add(k)));
+    if (hasText && Array.isArray(opts.units)) {
+        for (const u of opts.units) {
+            for (const k of tokens(u)) slideWords.add(k);
+        }
+    }
     const scoped = hasText && slideWords.size > 0;
 
-    questions.forEach((q, j) => {
+    list.forEach((q, j) => {
         const fromFile = meta.type ? normalizeType(meta.type[j]) : null;
         q.type = fromFile || (hasText ? guessType(q.text) : 'Unspecified');
         q.typeSource = fromFile ? 'file' : 'guessed';
@@ -55,21 +62,23 @@ function enrichExam(questions, meta, opts) {
         if (scoped) {
             const tk = Array.from(new Set(tokens(q.text)));
             if (tk.length >= 2) {
-                q.slideMatch = Math.round((tk.filter((k) => slideWords.has(k)).length / tk.length) * 100);
+                const hits = tk.filter((k) => slideWords.has(k)).length;
+                q.slideMatch = Math.round((hits / tk.length) * 100);
                 q.inScope = q.slideMatch >= SCOPE_MIN;
             }
         }
     });
 
-    return { scoped: scoped, timeCheck: timeCheck(questions, opts.duration) };
+    return { scoped: scoped, timeCheck: timeCheck(list, opts.duration) };
 }
 
 function timeCheck(questions, durationMin) {
-    if (!durationMin) return null;
-    const needed = questions.reduce((s, q) => s + (q.avgTime ? q.avgTime / 60 : MIN_PER_TYPE[q.type] || 2), 0);
-    const ratio = needed / durationMin;
+    const dur = Number(durationMin) || 0;
+    if (dur <= 0) return null;
+    const needed = questions.reduce((s, q) => s + (q.avgTime ? Number(q.avgTime) / 60 : MIN_PER_TYPE[q.type] || 2), 0);
+    const ratio = needed / dur;
     return {
-        durationMin: durationMin,
+        durationMin: dur,
         neededMin: Math.round(needed * 10) / 10,
         status: ratio > 1.15 ? 'short' : ratio < 0.5 ? 'long' : 'ok',
     };

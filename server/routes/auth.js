@@ -37,7 +37,7 @@ const pool = require('../db');
 const config = require('../config');
 const { sendMail } = require('../services/mailer');
 const { recomputeCourse } = require('../services/courseLoad');
-const { sendProfessorInviteToEmail } = require('../services/professorInvite');
+const { sendProfessorInviteToEmail, useProfessorCode } = require('../services/professorInvite');
 const { PASSWORD_POLICY, strongEnough, weakPasswordMsg, clientPasswordPolicy } = require('../services/passwordPolicy');
 
 const sha = (s) => crypto.createHash('sha256').update(s).digest('hex');
@@ -139,6 +139,17 @@ const wrap = (fn) => (req, res) =>
         fail(res, 500, 'Server error. Please try again.', 'SERVER_ERROR');
     });
 
+async function runWithConcurrency(items, limit, fn) {
+    const queue = items.slice();
+    const workers = Array.from({ length: Math.min(limit, queue.length) }, async () => {
+        while (queue.length) {
+            const item = queue.shift();
+            await fn(item);
+        }
+    });
+    await Promise.all(workers);
+}
+
 router.get('/policy', (req, res) => {
     res.json({ policy: clientPasswordPolicy() });
 });
@@ -165,29 +176,11 @@ router.post(
         if (!EMAIL_RE.test(email)) {
             return fail(res, 400, 'Please enter a valid email address.', 'INVALID_EMAIL');
         }
-        if (domain && !email.endsWith('@' + domain)) {
+        if (role === 'student' && domain && !email.endsWith('@' + domain)) {
             return fail(res, 400, 'Please register with your university email (@' + domain + ').', 'UNIVERSITY_EMAIL_REQUIRED');
         }
         if (ROLES.indexOf(role) < 0) {
             return fail(res, 400, 'Invalid role.', 'INVALID_ROLE');
-        }
-        if (role === 'professor') {
-            const expected = config.invite.professorCode;
-            if (!expected) {
-                return fail(res, 403, 'Professor registration is disabled (no invite code configured).', 'PROFESSOR_REGISTRATION_DISABLED');
-            }
-            const given = String(b.inviteCode || '');
-            const same = expected.length === given.length && crypto.timingSafeEqual(Buffer.from(expected), Buffer.from(given));
-            if (!same) {
-                return fail(res, 403, 'Invalid professor invite code.', 'INVALID_INVITE_CODE');
-            }
-
-            const allowedEmails = Array.isArray(config.invite.professorEmails)
-                ? config.invite.professorEmails.map((item) => String(item).trim().toLowerCase())
-                : [];
-            if (allowedEmails.length && allowedEmails.indexOf(email) < 0) {
-                return fail(res, 403, 'This email is not authorized as professor.', 'PROFESSOR_EMAIL_NOT_ALLOWED');
-            }
         }
         if (!strongEnough(password)) {
             return fail(res, 400, weakPasswordMsg(), 'WEAK_PASSWORD');
@@ -199,6 +192,10 @@ router.post(
         const exists = await pool.query('SELECT 1 FROM users WHERE email = $1', [email]);
         if (exists.rows.length) {
             return fail(res, 409, 'An account with this email already exists.', 'EMAIL_ALREADY_EXISTS');
+        }
+
+        if (role === 'professor' && !(await useProfessorCode(email, b.inviteCode))) {
+            return fail(res, 403, 'Invalid or expired invite code.', 'INVALID_INVITE_CODE');
         }
 
         const hash = await bcrypt.hash(password, PASSWORD_POLICY.bcryptRounds);
@@ -348,7 +345,7 @@ router.put(
         if (req.user.role === 'student' && !universityId) {
             return fail(res, 400, 'Please enter your university ID.', 'MISSING_UNIVERSITY_ID');
         }
-        if (domain && email !== req.user.email && !email.endsWith('@' + domain)) {
+        if (req.user.role === 'student' && domain && email !== req.user.email && !email.endsWith('@' + domain)) {
             return fail(res, 400, 'Please use your university email (@' + domain + ').', 'UNIVERSITY_EMAIL_REQUIRED');
         }
         const taken = await pool.query('SELECT 1 FROM users WHERE email = $1 AND id <> $2', [email, req.user.id]);
@@ -485,9 +482,7 @@ router.delete(
             }
         });
 
-        for (const cid of affectedCourseIds) {
-            await recomputeCourse(cid).catch((err) => console.error('[courseLoad]', err));
-        }
+        await runWithConcurrency(affectedCourseIds, 4, (cid) => recomputeCourse(cid).catch((err) => console.error('[courseLoad]', err)));
 
         await revokeToken(token);
         await audit(req, 'account.delete', targetEmail, null);

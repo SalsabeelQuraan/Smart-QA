@@ -253,7 +253,16 @@ function buildLectureSet(input) {
     const aiTopics = input.aiTopics || null;
 
     const units = [];
-    docs.forEach((d) => (d.units || []).forEach((u) => units.push({ doc: d, t: u.t || '', w: u.w || 0, p: u.p || 0 })));
+    const unitsByDoc = new Map();
+    docs.forEach((d) => {
+        const list = [];
+        (d.units || []).forEach((u) => {
+            const entry = { doc: d, t: u.t || '', w: u.w || 0, p: u.p || 0 };
+            units.push(entry);
+            list.push(entry);
+        });
+        unitsByDoc.set(d, list);
+    });
     const total = units.length;
     units.forEach((u) => (u.tok = new Set(tokens(u.t))));
 
@@ -264,13 +273,17 @@ function buildLectureSet(input) {
     );
     const extra = [];
     if (tr.list.length) {
+        let offset = 0;
         docs.forEach((d) => {
-            const idx = [];
-            units.forEach((u, i) => {
-                if (u.doc === d) idx.push(i);
-            });
-            if (!idx.length) return;
-            const unmapped = idx.filter((i) => tr.unitTopic[i] < 0).length / idx.length;
+            const us = unitsByDoc.get(d) || [];
+            const n = us.length;
+            if (!n) return;
+            let unmappedCount = 0;
+            for (let k = 0; k < n; k++) {
+                if (tr.unitTopic[offset + k] < 0) unmappedCount++;
+            }
+            offset += n;
+            const unmapped = unmappedCount / n;
             if (unmapped >= C.extraShare) extra.push({ title: String(d.name).replace(/\.[^.]+$/, ''), share: pct(unmapped) });
         });
     }
@@ -328,16 +341,14 @@ function buildLectureSet(input) {
 
     const docSets = docs.map((d) => {
         const s = new Set();
-        units.forEach((u) => {
-            if (u.doc === d) u.tok.forEach((k) => s.add(k));
-        });
+        (unitsByDoc.get(d) || []).forEach((u) => u.tok.forEach((k) => s.add(k)));
         return s;
     });
 
     const clos = matchers.map((m) => {
         let slideCount = 0;
         docs.forEach((d, di) => {
-            const us = units.filter((u) => u.doc === d);
+            const us = unitsByDoc.get(d) || [];
             const direct = us.filter(m.test).length;
             if (direct > 0) {
                 slideCount += direct;
@@ -354,7 +365,7 @@ function buildLectureSet(input) {
     });
 
     const sections = docs.map((d) => {
-        const us = units.filter((u) => u.doc === d);
+        const us = unitsByDoc.get(d) || [];
         const w = sum(us.map((u) => u.w));
         const wk = d.week || us.map((u) => u.week).filter(Boolean)[0] || null;
         const secTok = new Set();

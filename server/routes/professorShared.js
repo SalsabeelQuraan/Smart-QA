@@ -7,6 +7,7 @@ const crypto = require('crypto');
 const multer = require('multer');
 const config = require('../config');
 const pool = require('../db');
+const { aiLimit } = require('../limit');
 const { generateRecommendations } = require('../services/recommender');
 const { reviewTopics } = require('../services/aiReview');
 const { buildLectureSet } = require('../services/lectureAnalyzer');
@@ -174,7 +175,7 @@ async function rebuildLectureSet(uid, courseId, opts) {
         } else {
             const all = [];
             docs.forEach((d) => (d.units || []).forEach((u) => all.push({ t: u.t })));
-            aiTopics = await reviewTopics(all, topics, uid);
+            aiTopics = await extractSyllabusTopics(() => reviewTopics(all, topics, uid));
         }
         if (aiTopics) aiCache = { hash: hash, list: aiTopics };
     }

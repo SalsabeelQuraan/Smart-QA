@@ -145,6 +145,7 @@
         setFieldError("emailErr", t("register.msgEmailBad"));
         return;
       }
+      setFieldError("emailErr", "");
       btn.disabled = true;
       fetch(CONFIG.inviteEndpoint, {
         method: "POST",
@@ -152,11 +153,24 @@
         credentials: "same-origin",
         body: JSON.stringify({ email: email }),
       })
-        .then(function () {
-          notify(t("register.msgInviteSent"));
+        .then(function (res) {
+          return res
+            .json()
+            .catch(function () {
+              return {};
+            })
+            .then(function (data) {
+              if (!res.ok) {
+                var errMsg =
+                  (data && (data.message || data.error)) ||
+                  t("common.networkError");
+                throw new Error(errMsg);
+              }
+              notify(t("register.msgInviteSent"));
+            });
         })
-        .catch(function () {
-          notify(t("common.networkError"));
+        .catch(function (err) {
+          notify((err && err.message) || t("common.networkError"));
         })
         .then(function () {
           btn.disabled = false;
@@ -244,7 +258,7 @@
 
   function getRole() {
     var checked = document.querySelector('input[name="role"]:checked');
-    return checked ? checked.value : "student";
+    return checked && checked.value === "professor" ? "professor" : "student";
   }
 
   function setRole(role) {
@@ -399,14 +413,19 @@
   }
 
   function goToDashboard(role) {
-    window.location.href = CONFIG.redirect[role] || CONFIG.redirect.student;
+    var target =
+      role === "professor"
+        ? CONFIG.redirect.professor
+        : CONFIG.redirect.student;
+    window.location.href = target;
   }
 
   function syncInvite() {
+    var isProf = getRole() === "professor";
     var f = $("inviteField");
     var idf = $("idField");
-    if (f) f.classList.toggle("hidden", getRole() !== "professor");
-    if (idf) idf.classList.toggle("hidden", getRole() === "professor");
+    if (f) f.classList.toggle("hidden", !isProf);
+    if (idf) idf.classList.toggle("hidden", isProf);
   }
 
   function initForm() {
@@ -426,8 +445,8 @@
         password: val("password"),
         role: role,
         department: val("department").trim(),
-        universityId: val("universityId").trim(),
-        inviteCode: val("inviteCode").trim(),
+        universityId: role === "student" ? val("universityId").trim() : "",
+        inviteCode: role === "professor" ? val("inviteCode").trim() : "",
       };
 
       setLoading(true);

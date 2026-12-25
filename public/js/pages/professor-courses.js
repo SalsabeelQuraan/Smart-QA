@@ -31,7 +31,7 @@
     );
   }
   function val(m, name) {
-    var el = m.querySelector("[name=" + name + "]");
+    var el = m.querySelector('[name="' + name + '"]');
     return el ? el.value : "";
   }
   function base(id) {
@@ -537,6 +537,15 @@
     });
   }
 
+  function findStudentInput(root, studentId) {
+    var target = String(studentId);
+    var inputs = root.querySelectorAll("[data-student]");
+    for (var i = 0; i < inputs.length; i++) {
+      if (inputs[i].getAttribute("data-student") === target) return inputs[i];
+    }
+    return null;
+  }
+
   function openGrading(id) {
     A.get(base(id) + "/grades")
       .then(function (d) {
@@ -616,7 +625,7 @@
           });
         });
 
-        var sel = w.querySelector("[name=assessment]");
+        var sel = w.querySelector('[name="assessment"]');
         function fill() {
           Array.prototype.forEach.call(
             w.querySelectorAll("[data-student]"),
@@ -630,49 +639,55 @@
         sel.addEventListener("change", fill);
         fill();
 
-        var csv = w.querySelector("[name=csv]");
-        csv.addEventListener("change", function () {
-          var f = csv.files[0];
-          if (!f) return;
-          var reader = new FileReader();
-          reader.onload = function () {
-            var byId = {};
-            d.students.forEach(function (s) {
-              if (s.universityId)
-                byId[String(s.universityId).trim()] = s.userId;
-            });
-            var ok = 0,
-              bad = 0;
-            String(reader.result)
-              .replace(/^\ufeff/, "")
-              .split(/\r?\n/)
-              .forEach(function (line) {
-                var p = line.split(/[,;\t]/);
-                if (p.length < 2) return;
-                var key = p[0].trim().replace(/^"|"$/g, "");
-                var raw = p[1].trim().replace(/^"|"$/g, "");
-                var score = Number(raw);
-                if (!key || raw === "" || isNaN(score)) return;
-                var inp =
-                  byId[key] != null
-                    ? w.querySelector('[data-student="' + byId[key] + '"]')
-                    : null;
-                if (!inp || score < 0 || score > 100) {
-                  bad++;
-                  return;
-                }
-                inp.value = score;
-                ok++;
+        var csv = w.querySelector('[name="csv"]');
+        if (csv) {
+          csv.addEventListener("change", function () {
+            var f = csv.files && csv.files[0];
+            if (!f) return;
+            var reader = new FileReader();
+            reader.onload = function () {
+              var byId = {};
+              d.students.forEach(function (s) {
+                if (s.universityId)
+                  byId[String(s.universityId).trim()] = s.userId;
               });
-            notify(
-              ok +
-                " scores loaded" +
-                (bad ? ", " + bad + " rows skipped" : "") +
-                ". Review them, then press Save.",
-            );
-          };
-          reader.readAsText(f);
-        });
+              var ok = 0,
+                bad = 0;
+              String(reader.result)
+                .replace(/^\ufeff/, "")
+                .split(/\r?\n/)
+                .forEach(function (line, idx) {
+                  var p = line.split(/[,;\t]/);
+                  if (p.length < 2) return;
+                  var key = p[0].trim().replace(/^"|"$/g, "");
+                  var raw = p[1].trim().replace(/^"|"$/g, "");
+                  if (
+                    idx === 0 &&
+                    /^(university_id|student_id|id)$/i.test(key)
+                  ) {
+                    return;
+                  }
+                  var score = Number(raw);
+                  if (!key || raw === "" || isNaN(score)) return;
+                  var uid = byId[key];
+                  var inp = uid != null ? findStudentInput(w, uid) : null;
+                  if (!inp || score < 0 || score > 100) {
+                    bad++;
+                    return;
+                  }
+                  inp.value = score;
+                  ok++;
+                });
+              notify(
+                ok +
+                  " scores loaded" +
+                  (bad ? ", " + bad + " rows skipped" : "") +
+                  ". Review them, then press Save.",
+              );
+            };
+            reader.readAsText(f);
+          });
+        }
       })
       .catch(function (err) {
         notify(err.message || "Could not load the students.");
@@ -751,14 +766,17 @@
         }
         render(d);
 
-        w.querySelector("[name=date]").addEventListener("change", function (e) {
-          if (!e.target.value) return;
-          A.get(base(id) + "/attendance", { date: e.target.value })
-            .then(render)
-            .catch(function (err) {
-              notify(err.message);
-            });
-        });
+        var dateEl = w.querySelector('[name="date"]');
+        if (dateEl) {
+          dateEl.addEventListener("change", function (e) {
+            if (!e.target.value) return;
+            A.get(base(id) + "/attendance", { date: e.target.value })
+              .then(render)
+              .catch(function (err) {
+                notify(err.message);
+              });
+          });
+        }
 
         var sumBtn = w.querySelector("[data-attsummary]");
         if (sumBtn) {
@@ -903,13 +921,15 @@
         ["title", "type", "url", "week", "description"].forEach(function (n) {
           fd.append(n, val(m, n));
         });
-        var file = m.querySelector("[name=file]").files[0];
+        var fileInput = m.querySelector('[name="file"]');
+        var file = fileInput && fileInput.files && fileInput.files[0];
         if (file) fd.append("file", file);
         return A.upload(base(id) + "/resources", fd).then(function () {
           notify("Resource added.");
+          loadList();
         });
       },
-      { saveText: "Upload" },
+      { saveText: "Upload", keepOpen: true },
     );
 
     function loadList() {
@@ -1087,7 +1107,14 @@
           var ansBtn = e.target.closest("[data-ansbtn]");
           if (ansBtn) {
             var pidAns = ansBtn.getAttribute("data-ansbtn");
-            var inp = w.querySelector('[data-ansinput="' + pidAns + '"]');
+            var inputs = w.querySelectorAll("[data-ansinput]");
+            var inp = null;
+            for (var i = 0; i < inputs.length; i++) {
+              if (inputs[i].getAttribute("data-ansinput") === pidAns) {
+                inp = inputs[i];
+                break;
+              }
+            }
             var replyText = inp ? inp.value.trim() : "";
             if (!replyText) return notify("Enter a reply first.");
             A.post(
@@ -1212,7 +1239,8 @@
           "Import exam results",
           body,
           function (m) {
-            var file = m.querySelector("[name=file]").files[0];
+            var fileInput = m.querySelector('[name="file"]');
+            var file = fileInput && fileInput.files && fileInput.files[0];
             if (!file) return Promise.reject(new Error("Choose a CSV file."));
             var assessmentId = val(m, "assessment");
             return new Promise(function (resolve, reject) {

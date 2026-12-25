@@ -13,7 +13,7 @@
     useSampleOnError: !!(window.api && window.api.demoEnabled()),
   };
 
-  var state = { data: null, course: "all" };
+  var state = { data: null, course: "all", refreshSeq: 0 };
 
   function $(id) {
     return document.getElementById(id);
@@ -37,6 +37,17 @@
     } catch (e) {
       return {};
     }
+  }
+
+  function safeHref(href, fallback) {
+    var val = String(href || "").trim();
+    if (!val) return fallback;
+    if (
+      /^(https?:\/\/|\/|\.\/|\.\.\/|[a-zA-Z0-9_-]+\.html([?#].*)?$)/i.test(val)
+    ) {
+      return val;
+    }
+    return fallback;
   }
 
   function sampleData() {
@@ -149,7 +160,7 @@
   }
 
   function selectedCourses() {
-    var all = state.data.courses;
+    var all = (state.data && state.data.courses) || [];
     if (state.course === "all") return all;
     return all.filter(function (c) {
       return String(c.id) === String(state.course);
@@ -209,7 +220,7 @@
 
     var sel = $("courseSelect");
     if (sel) {
-      sel.innerHTML =
+      var nextHtml =
         '<option value="all">All courses</option>' +
         state.data.courses
           .map(function (c) {
@@ -222,6 +233,10 @@
             );
           })
           .join("");
+      if (sel.dataset.optionsHtml !== nextHtml) {
+        sel.innerHTML = nextHtml;
+        sel.dataset.optionsHtml = nextHtml;
+      }
       sel.value = state.course;
     }
   }
@@ -332,7 +347,8 @@
       W = S.W,
       H = S.H,
       pad = 12;
-    var step = (W - pad * 2) / (CONFIG.weeks - 1);
+    var denom = Math.max(1, CONFIG.weeks - 1);
+    var step = (W - pad * 2) / denom;
 
     var pts = curve.map(function (v, i) {
       return [
@@ -373,8 +389,8 @@
 
     var stats = $("chartStats");
     if (stats) {
-      var peak = Math.max.apply(null, curve);
-      var peakWeek = curve.indexOf(peak) + 1;
+      var peak = curve.length ? Math.max.apply(null, curve) : 0;
+      var peakWeek = curve.length ? curve.indexOf(peak) + 1 : 1;
       var mean = avg(curve);
       var heavy = curve.filter(function (v) {
         return v >= 75;
@@ -433,7 +449,7 @@
               ? "bg-errc text-err hover:opacity-80"
               : "bg-high text-pri hover:opacity-80";
           return (
-            '<button data-act="' +
+            '<button type="button" data-act="' +
             it[0] +
             '" data-id="' +
             esc(id) +
@@ -465,7 +481,7 @@
       '<div class="flex justify-between text-xs"><span class="font-semibold ' +
       tone +
       '">ALI ' +
-      c.ali.value +
+      esc(c.ali.value) +
       " · " +
       esc(c.ali.band) +
       "</span>" +
@@ -473,7 +489,7 @@
         ? '<span class="text-onv" title="' +
           esc(tip) +
           '">Estimated fail risk ~' +
-          c.risk.pct +
+          esc(c.risk.pct) +
           "%</span>"
         : "") +
       "</div>"
@@ -506,9 +522,9 @@
           window.qa.clamp(c.quality, 0, 100) +
           '%"></div></div>' +
           '<div class="flex justify-between text-xs text-onv"><span>Quality ' +
-          c.quality +
+          esc(c.quality) +
           "%</span><span>" +
-          c.students +
+          esc(c.students) +
           " students</span></div>" +
           riskLine(c) +
           (c.joinCode
@@ -541,7 +557,7 @@
 
     el.innerHTML = codes
       .map(function (code) {
-        var pct = avg(map[code]);
+        var pct = window.qa.clamp(avg(map[code]), 0, 100);
         var bar =
           pct >= 75 ? "bg-emerald-500" : pct >= 50 ? "bg-amber-400" : "bg-err";
         return (
@@ -563,8 +579,8 @@
   function renderAlerts() {
     var el = $("alerts");
     var count = $("alertCount");
-    var list = state.data.alerts || [];
-    if (count) count.textContent = list.length;
+    var list = (state.data && state.data.alerts) || [];
+    if (count) count.textContent = String(list.length);
     if (!el) return;
     if (!list.length) {
       el.innerHTML = '<p class="text-sm text-onv">No alerts. All good.</p>';
@@ -595,12 +611,13 @@
   function renderReco() {
     var el = $("reco");
     if (!el) return;
-    var r = state.data.recommendation;
+    var r = state.data && state.data.recommendation;
     if (!r) {
       el.innerHTML =
         '<p class="text-sm text-slate-300">No recommendations right now.</p>';
       return;
     }
+    var href = safeHref(r.href, "recommendations.html");
     el.innerHTML =
       '<div class="flex justify-between text-[11px]"><span class="px-2 py-0.5 rounded-full bg-white/15 font-semibold">Smart Recommendation</span>' +
       '<span class="material-symbols-outlined">auto_awesome</span></div>' +
@@ -611,7 +628,7 @@
       esc(r.text) +
       "</p>" +
       '<a href="' +
-      esc(r.href || "recommendations.html") +
+      esc(href) +
       '" class="self-start px-4 py-2 rounded-lg bg-blue-600 hover:bg-blue-500 text-sm font-semibold">View all</a>';
   }
 
@@ -627,11 +644,13 @@
   }
 
   function refresh(showToast) {
+    var seq = ++state.refreshSeq;
     var btn = $("syncBtn");
     if (btn) btn.disabled = true;
 
     return load("all")
       .then(function (data) {
+        if (seq !== state.refreshSeq) return;
         state.data = data;
         if (
           state.course !== "all" &&
@@ -645,12 +664,13 @@
         if (showToast) notify("Dashboard updated.");
       })
       .catch(function (err) {
+        if (seq !== state.refreshSeq) return;
         window.api.showLoadError(err, function () {
           refresh(false);
         });
       })
-      .then(function () {
-        if (btn) btn.disabled = false;
+      .finally(function () {
+        if (seq === state.refreshSeq && btn) btn.disabled = false;
       });
   }
 

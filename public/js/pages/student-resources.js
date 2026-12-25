@@ -90,6 +90,11 @@
     return t(spec.labelKey);
   }
 
+  function isSafeUrl(url) {
+    if (!url || typeof url !== "string") return false;
+    return /^https?:\/\//i.test(url.trim());
+  }
+
   function formatDate(d) {
     var date = new Date(d);
     if (isNaN(date.getTime())) return "";
@@ -823,7 +828,7 @@
     saveLocal();
     post("/" + encodeURIComponent(r.id) + "/view");
 
-    if (r.url) window.open(r.url, "_blank", "noopener");
+    if (isSafeUrl(r.url)) window.open(r.url, "_blank", "noopener,noreferrer");
     else if (state.demo) {
       notify(t("resources.demoNoFileToast", { title: r.title }));
     } else {

@@ -7,6 +7,7 @@
 
   var LANG_KEY = "qa-lang";
   var AI_KEY = "qa-ai-i18n";
+  var AI_CACHE_MAX = 800;
 
   var LOCALE_CANDIDATES = {
     ar: ["/i18n/ar.json"],
@@ -63,7 +64,17 @@
     }
   }
 
+  function trimAiCache() {
+    var keys = Object.keys(aiCache);
+    if (keys.length <= AI_CACHE_MAX) return;
+    var drop = keys.length - AI_CACHE_MAX;
+    for (var i = 0; i < drop; i++) {
+      delete aiCache[keys[i]];
+    }
+  }
+
   function aiSave() {
+    trimAiCache();
     try {
       localStorage.setItem(AI_KEY, JSON.stringify(aiCache));
     } catch (e) {}
@@ -77,8 +88,18 @@
     var parts = String(path).split(".");
     var cur = obj;
     for (var i = 0; i < parts.length; i++) {
-      if (cur == null || typeof cur !== "object") return undefined;
-      cur = cur[parts[i]];
+      var seg = parts[i];
+      if (
+        seg === "__proto__" ||
+        seg === "constructor" ||
+        seg === "prototype" ||
+        cur == null ||
+        typeof cur !== "object" ||
+        !Object.prototype.hasOwnProperty.call(cur, seg)
+      ) {
+        return undefined;
+      }
+      cur = cur[seg];
     }
     return cur;
   }

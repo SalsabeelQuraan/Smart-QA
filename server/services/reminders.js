@@ -2,6 +2,19 @@
 const pool = require('../db');
 const { sendMail } = require('./mailer');
 
+const MAIL_CONCURRENCY = 3;
+
+async function runWithConcurrency(items, limit, fn) {
+    const queue = items.slice();
+    const workers = Array.from({ length: Math.min(limit, queue.length) }, async () => {
+        while (queue.length) {
+            const item = queue.shift();
+            await fn(item);
+        }
+    });
+    await Promise.all(workers);
+}
+
 async function sendDeadlineReminders() {
     const { rows } = await pool.query(`
         SELECT u.email, u.name, a.id AS aid, a.title, a.due_at, e.code
@@ -14,9 +27,17 @@ async function sendDeadlineReminders() {
            AND u.email_verified_at IS NOT NULL
            AND COALESCE(u.preferences->'notifications'->>'email', 'true') <> 'false'
            AND COALESCE(u.preferences->'notifications'->>'deadlines', 'true') <> 'false'
-           AND NOT EXISTS (SELECT 1 FROM reminders_sent r WHERE r.assessment_id = a.id)`);
+           AND NOT EXISTS (SELECT 1 FROM reminders_sent r WHERE r.assessment_id = a.id)
+         ORDER BY a.due_at ASC
+         LIMIT 500`);
 
-    for (const r of rows) {
+    if (!rows.length) return;
+
+    const sentIds = [];
+    let mailOff = false;
+
+    await runWithConcurrency(rows, MAIL_CONCURRENCY, async (r) => {
+        if (mailOff) return;
         try {
             const recipientName = r.name && r.name.trim() ? r.name.trim() : 'Student';
             await sendMail({
@@ -25,11 +46,18 @@ async function sendDeadlineReminders() {
                 text:
                     'Hello ' + recipientName + ',\n\n' + r.title + ' (' + r.code + ') is due on ' + new Date(r.due_at).toDateString() + '.',
             });
-            await pool.query('INSERT INTO reminders_sent (assessment_id) VALUES ($1) ON CONFLICT DO NOTHING', [r.aid]);
+            sentIds.push(r.aid);
         } catch (err) {
-            if (err && err.code === 'MAIL_OFF') return;
+            if (err && err.code === 'MAIL_OFF') {
+                mailOff = true;
+                return;
+            }
             console.error('[reminders]', r.email, err && err.message ? err.message : err);
         }
+    });
+
+    if (sentIds.length) {
+        await pool.query('INSERT INTO reminders_sent (assessment_id) SELECT UNNEST($1::int[]) ON CONFLICT DO NOTHING', [sentIds]);
     }
 }
 

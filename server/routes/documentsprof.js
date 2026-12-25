@@ -17,6 +17,7 @@ const { execFile } = require('child_process');
 const { pathToFileURL } = require('url');
 const config = require('../config');
 const pool = require('../db');
+const { officeLimit, aiLimit } = require('../limit');
 const { analyzeAssignment } = require('../services/assignmentQuality');
 const { enrichExam } = require('../services/examQuality');
 const { analyzeExamCsv } = require('../services/examImport');
@@ -191,26 +192,29 @@ function readLimited(entry, limit) {
 }
 
 function convertOld(file, targetExt) {
-    return new Promise((resolve, reject) => {
-        const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'qa-'));
-        const args = [
-            '--headless',
-            '-env:UserInstallation=' + pathToFileURL(path.join(dir, 'profile')).href,
-            '--convert-to',
-            targetExt,
-            '--outdir',
-            dir,
-            file,
-        ];
-        execFile(config.soffice, args, { timeout: 90000 }, (err) => {
-            const out = path.join(dir, path.basename(file, path.extname(file)) + '.' + targetExt);
-            if (err || !fs.existsSync(out)) {
-                fs.rmSync(dir, { recursive: true, force: true });
-                return reject(err || new Error('conversion failed'));
-            }
-            resolve({ out: out, dir: dir });
-        });
-    });
+    return officeLimit(
+        () =>
+            new Promise((resolve, reject) => {
+                const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'qa-'));
+                const args = [
+                    '--headless',
+                    '-env:UserInstallation=' + pathToFileURL(path.join(dir, 'profile')).href,
+                    '--convert-to',
+                    targetExt,
+                    '--outdir',
+                    dir,
+                    file,
+                ];
+                execFile(config.soffice, args, { timeout: 90000 }, (err) => {
+                    const out = path.join(dir, path.basename(file, path.extname(file)) + '.' + targetExt);
+                    if (err || !fs.existsSync(out)) {
+                        fs.rmSync(dir, { recursive: true, force: true });
+                        return reject(err || new Error('conversion failed'));
+                    }
+                    resolve({ out: out, dir: dir });
+                });
+            }),
+    );
 }
 
 async function analyzeFile(doc) {
@@ -346,7 +350,7 @@ async function analyzeReadable(doc, file) {
 
     const course = doc.course_id ? await one('SELECT clos FROM courses WHERE id = $1', [doc.course_id]) : null;
     const courseClos = (course && course.clos) || [];
-    const ai = await reviewDocument(text.slice(0, 40000), doc.type, courseClos, doc.professor_id);
+    const ai = await reviewDocument(() => reviewDocument(text.slice(0, 40000), doc.type, courseClos, doc.professor_id));
 
     const mentioned = new Set((text.match(/\bCLO\s*-?\s*\d+/gi) || []).map((s) => s.replace(/\D/g, '')));
     const cloCount = ai && courseClos.length ? ai.covered.length : mentioned.size;
@@ -423,7 +427,9 @@ async function analyzeReadable(doc, file) {
     }
 
     let topicsAuto = null;
-    if (doc.type === 'syllabus' && doc.course_id) topicsAuto = await extractSyllabusTopics(text, doc.professor_id);
+    if (doc.type === 'syllabus' && doc.course_id) {
+        topicsAuto = await reviewDocument(() => extractSyllabusTopics(text, doc.professor_id));
+    }
     const units = unitsRaw.slice(0, 600).map((u) => ({ t: String(u.t).slice(0, 4000), w: wc(u.t), p: u.p || 0 }));
     return {
         score: Math.max(0, Math.min(100, score)),

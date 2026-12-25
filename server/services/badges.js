@@ -102,9 +102,18 @@ const CATALOG = [
     },
 ];
 
+const REFRESH_TTL_MS = 30000;
 const lastRefresh = new Map();
+const inflightRefresh = new Map();
 
 const num = (v) => Number(v) || 0;
+
+function pruneLastRefresh(now) {
+    if (lastRefresh.size <= 2000) return;
+    for (const [key, ts] of lastRefresh.entries()) {
+        if (now - ts > REFRESH_TTL_MS * 10) lastRefresh.delete(key);
+    }
+}
 
 function dayString(d) {
     return typeof d === 'string' ? d.slice(0, 10) : new Date(d).toISOString().slice(0, 10);
@@ -129,10 +138,7 @@ function currentPct(components) {
     return w ? graded.reduce((s, x) => s + num(x.weight) * num(x.score), 0) / w : null;
 }
 
-async function refreshBadges(uid, force) {
-    if (!force && Date.now() - (lastRefresh.get(uid) || 0) < 30000) return;
-    lastRefresh.set(uid, Date.now());
-
+async function runRefresh(uid) {
     await pool.query(
         `INSERT INTO student_badges (student_id, name, description, category, icon, points, current, target)
          SELECT $1::int, b->>'name', b->>'description', b->>'category', b->>'icon', (b->>'points')::int, 0, (b->>'target')::int
@@ -182,7 +188,7 @@ async function refreshBadges(uid, force) {
         'Month Master': run,
         'Straight A': pcts.filter((p) => p >= 90).length,
         'Focus Master': focusCount,
-        'Comeback Kid': Math.max.apply(null, [0].concat(enr.rows.map((e) => Math.round(num(e.trend))))),
+        'Comeback Kid': Math.max(0, ...enr.rows.map((e) => Math.round(num(e.trend)))),
         'Outcome Hunter': enr.rows.reduce((s, e) => s + (e.clos || []).filter((c) => num(c.pct) >= 80).length, 0),
         'Study Buddy': num(community.rows[0].shares) > 0 ? 1 : 0,
         'Helping Hand': num(community.rows[0].helped),
@@ -196,6 +202,21 @@ async function refreshBadges(uid, force) {
          WHERE b.student_id = $1 AND b.name = v.key`,
         [uid, JSON.stringify(values)],
     );
+}
+
+async function refreshBadges(uid, force) {
+    const now = Date.now();
+    pruneLastRefresh(now);
+
+    if (!force && now - (lastRefresh.get(uid) || 0) < REFRESH_TTL_MS) return;
+    if (inflightRefresh.has(uid)) return inflightRefresh.get(uid);
+
+    lastRefresh.set(uid, now);
+    const promise = runRefresh(uid).finally(() => {
+        inflightRefresh.delete(uid);
+    });
+    inflightRefresh.set(uid, promise);
+    return promise;
 }
 
 module.exports = { refreshBadges, CATALOG, longestRun, currentPct };

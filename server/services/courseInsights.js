@@ -10,9 +10,19 @@ const PASS_MARK = config.grading.passMark;
 const HIGH_RISK = config.scoring.risk.highThreshold;
 const mean = (a) => (a.length ? a.reduce((s, v) => s + Number(v), 0) / a.length : null);
 
+function groupByCourseId(rows) {
+    const map = new Map();
+    for (const row of rows) {
+        const list = map.get(row.course_id);
+        if (list) list.push(row);
+        else map.set(row.course_id, [row]);
+    }
+    return map;
+}
+
 async function insightsFor(courses) {
     const out = {};
-    if (!courses.length) return out;
+    if (!Array.isArray(courses) || !courses.length) return out;
     const ids = courses.map((c) => c.id);
     const q = (text, params = [ids]) => pool.query(text, params).then((r) => r.rows);
 
@@ -26,11 +36,15 @@ async function insightsFor(courses) {
         q('SELECT course_id, data FROM exams WHERE course_id = ANY($1::int[])'),
     ]);
 
+    const assessmentsByCourse = groupByCourseId(assessments);
+    const examsByCourse = groupByCourseId(exams);
+    const riskByCourse = new Map(risk.map((x) => [x.course_id, x]));
+
     courses.forEach((c) => {
-        const list = assessments.filter((a) => a.course_id === c.id);
-        const r = risk.find((x) => x.course_id === c.id);
-        const rates = exams
-            .filter((e) => e.course_id === c.id)
+        const list = assessmentsByCourse.get(c.id) || [];
+        const r = riskByCourse.get(c.id);
+        const courseExams = examsByCourse.get(c.id) || [];
+        const rates = courseExams
             .map((e) => (e.data && e.data.scores) || [])
             .filter((s) => s.length)
             .map((s) => (s.filter((v) => Number(v) >= PASS_MARK).length / s.length) * 100);

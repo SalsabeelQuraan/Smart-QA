@@ -309,7 +309,8 @@ BEGIN
         VALUES (r.name, r.email, pw, 'student', 'Computer Science', r.uid_num)
         RETURNING id INTO other;
         INSERT INTO student_badges (student_id, name, description, category, icon, points, current, target, earned_at)
-        VALUES (other, r.badge, 'Earned badge.', 'academic', 'military_tech', r.pts, 1, 1, NOW() - INTERVAL '10 days');
+        VALUES (other, r.badge, 'Earned badge.', 'academic', 'military_tech', r.pts, 1, 1, NOW() - INTERVAL '10 days')
+        ON CONFLICT DO NOTHING;
 
         INSERT INTO enrollments (student_id, term, term_start, code, name, professor, credits, room, schedule, status, course_id)
         VALUES (other, 'Fall 2026', ts, 'CS301', 'Database Systems', 'Dr. Hala Mansour', 3, 'IT-204',

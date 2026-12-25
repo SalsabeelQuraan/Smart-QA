@@ -66,6 +66,7 @@
     view: "grid",
     demo: false,
   };
+  var termSeq = 0;
 
   function $(id) {
     return document.getElementById(id);
@@ -836,11 +837,20 @@
         bodyHtml +
         "</div>",
       function (m) {
-        var updated = list.map(function (comp, idx) {
+        var updated = [];
+        for (var idx = 0; idx < list.length; idx++) {
+          var comp = list[idx];
           var inp = m.querySelector('[name="comp_' + idx + '"]');
-          var val = inp && inp.value !== "" ? Number(inp.value) : null;
-          return Object.assign({}, comp, { score: val });
-        });
+          var rawVal = inp ? inp.value.trim() : "";
+          var scoreVal = null;
+          if (rawVal !== "") {
+            scoreVal = Number(rawVal);
+            if (!Number.isFinite(scoreVal) || scoreVal < 0 || scoreVal > 100) {
+              return Promise.reject(new Error(t("courses.errCompScore")));
+            }
+          }
+          updated.push(Object.assign({}, comp, { score: scoreVal }));
+        }
         return window.api
           .put(
             "/api/student/courses/" +
@@ -1327,7 +1337,9 @@
   }
 
   function fetchAndRender(term) {
+    var seq = ++termSeq;
     return load(term).then(function (d) {
+      if (seq !== termSeq) return;
       state.data = d;
       state.term = d.term || term || "";
       state.selected = null;
@@ -1354,10 +1366,13 @@
             window.modal.INPUT +
             ' uppercase"/></label>',
           function (m) {
+            var codeInp = m.querySelector("[name=code]");
+            var code = codeInp ? codeInp.value.trim() : "";
+            if (!code) {
+              return Promise.reject(new Error(t("courses.errJoinCode")));
+            }
             return window.api
-              .post("/api/student/enroll", {
-                joinCode: m.querySelector("[name=code]").value,
-              })
+              .post("/api/student/enroll", { joinCode: code })
               .then(function () {
                 notify(t("courses.joinedToast"));
                 return fetchAndRender(state.term);

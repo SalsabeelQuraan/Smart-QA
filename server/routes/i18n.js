@@ -7,6 +7,7 @@ const path = require('path');
 const rateLimit = require('express-rate-limit');
 const pool = require('../db');
 const config = require('../config');
+const { aiLimit } = require('../limit');
 const { requireAuth } = require('../middleware/auth');
 const { translateBatch } = require('../services/translator');
 
@@ -68,7 +69,11 @@ function isAllowedDynamicString(s) {
 
 router.get('/dictionary', requireAuth, async (req, res) => {
     try {
-        const { rows } = await pool.query('SELECT source, target FROM translations WHERE lang = $1', ['ar']);
+        const limit = Math.min(5000, Math.max(1, parseInt(req.query.limit, 10) || 5000));
+        const { rows } = await pool.query('SELECT source, target FROM translations WHERE lang = $1 ORDER BY source LIMIT $2', [
+            'ar',
+            limit,
+        ]);
         const dict = {};
         rows.forEach((r) => {
             if (r && r.source != null && r.target != null) {
@@ -103,7 +108,7 @@ router.post('/translate', requireAuth, translateLimiter, async (req, res) => {
 
         const userId = req.user.id;
         try {
-            const translations = await translateBatch(strings, userId);
+            const translations = await translateBatch(() => translateBatch(strings, userId));
             return res.json({
                 translations: translations && typeof translations === 'object' ? translations : {},
             });

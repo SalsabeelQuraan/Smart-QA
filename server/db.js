@@ -22,22 +22,23 @@ const poolConfig = process.env.DB_HOST
 
 const pool = new Pool({
     ...poolConfig,
-    max: 10,
-    idleTimeoutMillis: 30000,
-    connectionTimeoutMillis: 10000,
+    options: '-c TimeZone=Asia/Amman',
+    max: config.db.poolMax || 10,
+    idleTimeoutMillis: config.db.idleTimeoutMillis || 30000,
+    connectionTimeoutMillis: config.db.connectionTimeoutMillis || 5000,
     keepAlive: true,
-});
-
-pool.on('connect', (client) => {
-    client.query("SET TIME ZONE 'Asia/Amman'").catch((err) => {
-        console.error('[db] failed to set time zone:', err.message);
-    });
 });
 
 pool.on('error', (err) => console.error('[db] idle client error:', err.message));
 
 pool.tx = async function (fn) {
     const client = await pool.connect();
+    let released = false;
+    const releaseOnce = () => {
+        if (released) return;
+        released = true;
+        client.release();
+    };
     try {
         await client.query('BEGIN');
         const result = await fn(client);
@@ -47,7 +48,7 @@ pool.tx = async function (fn) {
         await client.query('ROLLBACK').catch(() => {});
         throw err;
     } finally {
-        client.release();
+        releaseOnce();
     }
 };
 

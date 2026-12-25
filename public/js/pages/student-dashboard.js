@@ -40,6 +40,7 @@
 
   var i18n = null;
   var state = { data: null, demo: false };
+  var refreshSeq = 0;
 
   function $(id) {
     return document.getElementById(id);
@@ -57,8 +58,10 @@
   }
 
   function currentUser() {
+    var raw = read(CONFIG.userKey) || read(CONFIG.userKey, sessionStorage);
+    if (!raw) return {};
     try {
-      return JSON.parse(read(CONFIG.userKey) || "null") || {};
+      return JSON.parse(raw) || {};
     } catch (e) {
       return {};
     }
@@ -220,6 +223,9 @@
       term: raw.term || "",
       week: Number(raw.week || raw.currentWeek) || 0,
       courses: (raw.courses || []).map(function (c) {
+        var rawWork = Array.isArray(c.workload || c.weekly)
+          ? c.workload || c.weekly
+          : [];
         return {
           id: c.id,
           code: c.code || "",
@@ -228,12 +234,17 @@
           grade: c.grade != null ? Number(c.grade) : null,
           hoursPerWeek:
             Number(c.hoursPerWeek != null ? c.hoursPerWeek : c.hours) || 0,
-          workload: (c.workload || c.weekly || []).map(Number),
+          workload: rawWork.map(function (v) {
+            var n = Number(v);
+            return isNaN(n) ? 0 : n;
+          }),
         };
       }),
-      trend: raw.trend || raw.performance || [],
-      deadlines: raw.deadlines || [],
-      achievements: raw.achievements || [],
+      trend: Array.isArray(raw.trend || raw.performance)
+        ? raw.trend || raw.performance
+        : [],
+      deadlines: Array.isArray(raw.deadlines) ? raw.deadlines : [],
+      achievements: Array.isArray(raw.achievements) ? raw.achievements : [],
     };
   }
 
@@ -888,21 +899,24 @@
   }
 
   function refresh(showToast) {
+    var seq = ++refreshSeq;
     var btn = $("syncBtn");
     if (btn) btn.disabled = true;
     return load()
       .then(function (d) {
+        if (seq !== refreshSeq) return;
         state.data = d;
         renderAll();
         if (showToast) notify(t("dashboard.dataRefreshed"));
       })
       .catch(function (err) {
+        if (seq !== refreshSeq) return;
         window.api.showLoadError(err, function () {
           refresh(false);
         });
       })
       .then(function () {
-        if (btn) btn.disabled = false;
+        if (seq === refreshSeq && btn) btn.disabled = false;
       });
   }
 

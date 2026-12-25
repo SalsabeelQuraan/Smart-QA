@@ -24,7 +24,11 @@
     <link rel="stylesheet" href="../css/tailwind.css" />
   </head>
 
-  <body class="bg-surface text-on" data-role="student" data-page="grades">
+  <body
+    class="bg-surface text-on overflow-x-hidden"
+    data-role="student"
+    data-page="grades"
+  >
     <aside
       id="sidebar"
       class="fixed start-0 top-0 h-full w-72 bg-card border-e border-high z-50 flex flex-col justify-between overflow-y-auto"
@@ -52,6 +56,7 @@
                 class="bg-low rounded-lg px-3 py-2 text-sm font-semibold focus:outline-none"
               ></select>
               <button
+                type="button"
                 id="export"
                 class="inline-flex items-center gap-1 px-4 py-2 rounded-lg bg-pri text-onpri text-sm font-semibold hover:opacity-90"
               >
@@ -197,6 +202,7 @@
                   class="px-3 py-2 bg-low rounded-lg text-sm focus:outline-none focus:ring-1 focus:ring-sec"
                 />
                 <button
+                  type="button"
                   id="calcBtn"
                   class="inline-flex items-center justify-center gap-1 px-4 py-2 rounded-lg bg-pri text-onpri text-sm font-semibold hover:opacity-90"
                 >
@@ -205,6 +211,7 @@
                 </button>
                 <div
                   id="whatIfResult"
+                  aria-live="polite"
                   class="p-3 rounded-lg bg-low text-sm text-onv"
                 >
                   Select a course and calculate.
@@ -261,6 +268,7 @@
                   </h3>
                   <span
                     id="alertCount"
+                    aria-live="polite"
                     class="px-2 py-0.5 rounded bg-errc text-err text-[11px] font-bold"
                   ></span>
                 </div>

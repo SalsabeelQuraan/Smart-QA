@@ -10,13 +10,23 @@ services:
       TZ: Asia/Amman
       SOFFICE_PATH: /usr/bin/soffice
       CHROME_PATH: /usr/bin/chromium
+      HOME: /tmp
+      XDG_CONFIG_HOME: /tmp
     ports:
       - "3000:3000"
     shm_size: "512mb"
+    tmpfs:
+      - /tmp:rw,size=256m
     volumes:
       - uploads:/app/server/uploads
     healthcheck:
-      test: ["CMD", "node", "-e", "fetch('http://localhost:3000/api/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      test:
+        [
+          "CMD",
+          "node",
+          "-e",
+          "fetch('http://localhost:3000/api/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))",
+        ]
       interval: 30s
       timeout: 5s
       retries: 3

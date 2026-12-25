@@ -4,7 +4,7 @@ const crypto = require('crypto');
 const pool = require('../db');
 const { askClaude } = require('./aiReview');
 
-const sha = (s) => crypto.createHash('sha1').update(s).digest('hex');
+const sha = (s) => crypto.createHash('sha1').update(String(s)).digest('hex');
 const placeholders = (s) => (String(s).match(/\{\d+\}/g) || []).sort().join(',');
 
 const GLOSSARY = [
@@ -38,10 +38,14 @@ async function askAi(list, userId) {
 }
 
 async function translateBatch(strings, userId) {
-    const hashes = strings.map(sha);
+    const list = Array.isArray(strings) ? strings.map((s) => String(s ?? '')) : [];
+    if (!list.length) return {};
+
+    const hashes = list.map(sha);
+    const uniqueHashes = Array.from(new Set(hashes));
     const found = await pool.query('SELECT hash, source, target FROM translations WHERE lang = $1 AND hash = ANY($2::text[])', [
         'ar',
-        hashes,
+        uniqueHashes,
     ]);
 
     const out = {};
@@ -51,23 +55,47 @@ async function translateBatch(strings, userId) {
         have.add(r.hash);
     });
 
-    const missing = strings.filter((s, i) => !have.has(hashes[i]));
+    const missing = [];
+    const missingHashes = [];
+    const seenMissing = new Set();
+    for (let i = 0; i < list.length; i++) {
+        const src = list[i];
+        const h = hashes[i];
+        if (!src || have.has(h) || seenMissing.has(h)) continue;
+        seenMissing.add(h);
+        missing.push(src);
+        missingHashes.push(h);
+    }
+
     if (!missing.length) return out;
 
     const translated = await askAi(missing, userId);
     if (!translated) return out;
+
+    const insHashes = [];
+    const insSources = [];
+    const insTargets = [];
+
     for (let i = 0; i < missing.length; i++) {
         const src = missing[i];
         const tgt = String(translated[i] || '').trim();
         if (!tgt || placeholders(src) !== placeholders(tgt)) continue;
-        await pool.query('INSERT INTO translations (hash, lang, source, target) VALUES ($1, $2, $3, $4) ON CONFLICT DO NOTHING', [
-            sha(src),
-            'ar',
-            src,
-            tgt,
-        ]);
+        insHashes.push(missingHashes[i]);
+        insSources.push(src);
+        insTargets.push(tgt);
         out[src] = tgt;
     }
+
+    if (insHashes.length) {
+        await pool.query(
+            `INSERT INTO translations (hash, lang, source, target)
+             SELECT u.hash, 'ar', u.source, u.target
+               FROM unnest($1::text[], $2::text[], $3::text[]) AS u(hash, source, target)
+             ON CONFLICT DO NOTHING`,
+            [insHashes, insSources, insTargets],
+        );
+    }
+
     return out;
 }
 

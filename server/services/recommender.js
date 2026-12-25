@@ -14,6 +14,7 @@ const DAY = 86400000;
 const DENSE_WORDS = 120;
 const COOLDOWN_MS = 30000;
 const lastRun = new Map();
+const inflightRun = new Map();
 
 const clamp = (n, lo, hi) => Math.max(lo, Math.min(hi, n));
 const slug = (s) =>
@@ -21,6 +22,23 @@ const slug = (s) =>
         .toLowerCase()
         .replace(/[^a-z0-9\u0600-\u06ff]+/g, '-')
         .slice(0, 40);
+
+function groupByCourseId(rows) {
+    const map = new Map();
+    for (const row of rows) {
+        const list = map.get(row.course_id);
+        if (list) list.push(row);
+        else map.set(row.course_id, [row]);
+    }
+    return map;
+}
+
+function pruneLastRun(now) {
+    if (lastRun.size <= 2000) return;
+    for (const [k, ts] of lastRun.entries()) {
+        if (now - ts > COOLDOWN_MS * 10) lastRun.delete(k);
+    }
+}
 
 function moveRules(course, list) {
     const out = [];
@@ -203,10 +221,7 @@ function examRules(course, exam) {
     return out;
 }
 
-async function generateRecommendations(uid, force = false) {
-    const now = Date.now();
-    if (!force && now - (lastRun.get(uid) || 0) < COOLDOWN_MS) return;
-
+async function runRecommendations(uid) {
     const courses = (await pool.query('SELECT * FROM courses WHERE professor_id = $1', [uid])).rows;
     if (!courses.length) {
         lastRun.set(uid, Date.now());
@@ -226,18 +241,25 @@ async function generateRecommendations(uid, force = false) {
     ]);
     const ins = await insightsFor(courses);
 
+    const assessmentsByCourse = groupByCourseId(assessments);
+    const lecturesByCourse = groupByCourseId(lectures);
+    const examsByCourse = groupByCourseId(exams);
+    const riskByCourse = new Map(risk.map((x) => [x.course_id, x]));
+
     const items = [];
     courses.forEach((c) => {
-        const list = assessments.filter((a) => a.course_id === c.id);
+        const list = assessmentsByCourse.get(c.id) || [];
         items.push(...moveRules(c, list), ...cloRules(c));
 
-        const lec = lectures.filter((l) => l.course_id === c.id).pop();
+        const lecList = lecturesByCourse.get(c.id) || [];
+        const lec = lecList[lecList.length - 1];
         if (lec) items.push(...lectureRules(c, lec.data || {}));
 
-        const exam = exams.filter((e) => e.course_id === c.id).pop();
+        const examList = examsByCourse.get(c.id) || [];
+        const exam = examList[examList.length - 1];
         if (exam) items.push(...examRules(c, exam));
 
-        const r = risk.find((x) => x.course_id === c.id);
+        const r = riskByCourse.get(c.id);
         if (r && r.hi > 0) {
             items.push({
                 key: 'rule:support:' + c.id,
@@ -280,10 +302,15 @@ async function generateRecommendations(uid, force = false) {
     const activeKeys = items.map((i) => i.key);
 
     await pool.tx(async (client) => {
-        for (const it of items) {
+        if (items.length) {
             await client.query(
                 `INSERT INTO recommendations (professor_id, title, description, category, priority, impact, effort, course, status, effect, action_type, target_id, target_value)
-                 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, 'open', $9, $10, $11, $12)
+                 SELECT $1, u.title, u.description, u.category, u.priority, u.impact, u.effort, u.course, 'open',
+                        u.effect::jsonb, u.action_type, u.target_id, u.target_value
+                   FROM unnest(
+                       $2::text[], $3::text[], $4::text[], $5::text[], $6::int[], $7::text[], $8::text[],
+                       $9::text[], $10::text[], $11::int[], $12::text[]
+                   ) AS u(title, description, category, priority, impact, effort, course, effect, action_type, target_id, target_value)
                  ON CONFLICT (professor_id, target_value) WHERE target_value IS NOT NULL
                  DO UPDATE SET title = EXCLUDED.title, description = EXCLUDED.description, category = EXCLUDED.category,
                                priority = EXCLUDED.priority, impact = EXCLUDED.impact, effort = EXCLUDED.effort,
@@ -295,17 +322,17 @@ async function generateRecommendations(uid, force = false) {
                         AND recommendations.applied_at < NOW() - INTERVAL '7 days')`,
                 [
                     uid,
-                    it.title,
-                    it.description,
-                    it.category,
-                    it.priority,
-                    it.impact,
-                    it.effort,
-                    it.course,
-                    JSON.stringify(it.effect || {}),
-                    it.action_type || null,
-                    it.target_id || null,
-                    it.key,
+                    items.map((i) => i.title),
+                    items.map((i) => i.description),
+                    items.map((i) => i.category),
+                    items.map((i) => i.priority),
+                    items.map((i) => i.impact),
+                    items.map((i) => i.effort),
+                    items.map((i) => i.course),
+                    items.map((i) => JSON.stringify(i.effect || {})),
+                    items.map((i) => i.action_type || null),
+                    items.map((i) => (i.target_id != null ? i.target_id : null)),
+                    items.map((i) => i.key),
                 ],
             );
         }
@@ -315,6 +342,19 @@ async function generateRecommendations(uid, force = false) {
         );
     });
     lastRun.set(uid, Date.now());
+}
+
+async function generateRecommendations(uid, force = false) {
+    const now = Date.now();
+    pruneLastRun(now);
+    if (!force && now - (lastRun.get(uid) || 0) < COOLDOWN_MS) return;
+    if (inflightRun.has(uid)) return inflightRun.get(uid);
+
+    const promise = runRecommendations(uid).finally(() => {
+        inflightRun.delete(uid);
+    });
+    inflightRun.set(uid, promise);
+    return promise;
 }
 
 module.exports = { generateRecommendations };

@@ -174,7 +174,7 @@ router.get(
     '/dashboard',
     wrap(async (req, res) => {
         const uid = req.user.id;
-        await refreshBadges(uid).catch((err) => console.error('[badges]', err));
+        refreshBadges(uid).catch((err) => console.error('[badges]', err));
         const { term } = await resolveTerm(uid, req.query.term || null);
         const list = await enrollments(uid, term);
         const week = list[0] ? currentWeek(list[0].term_start) : 0;
@@ -450,7 +450,7 @@ router.get(
     '/achievements',
     wrap(async (req, res) => {
         const uid = req.user.id;
-        await refreshBadges(uid).catch((err) => console.error('[badges]', err));
+        refreshBadges(uid).catch((err) => console.error('[badges]', err));
         const { term } = await resolveTerm(uid, req.query.term || null);
         const today = startOfTodayLocal();
         const badges = await rows('SELECT * FROM student_badges WHERE student_id = $1 ORDER BY id', [uid]);
@@ -807,8 +807,8 @@ router.post(
 
                 if (ins.rowCount > 0) {
                     await client.query(
-                        `INSERT INTO assessments (student_id, enrollment_id, title, type, due_at, status, weight, duration, est_hours, topics, course_assessment_id)
-                     SELECT $1::int, $2::int, ca.title, ca.type, ca.due_at, 'upcoming', ca.weight, ca.duration, ca.est_hours, '[]', ca.id
+                        `INSERT INTO assessments (student_id, enrollment_id, title, type, due_at, status, weight, duration, est_hours, topics, course_assessment_id, room)
+                     SELECT $1::int, $2::int, ca.title, ca.type, ca.due_at, 'upcoming', ca.weight, ca.duration, ca.est_hours, '[]', ca.id, ca.room
                      FROM course_assessments ca WHERE ca.course_id = $3`,
                         [req.user.id, ins.rows[0].id, course.id],
                     );

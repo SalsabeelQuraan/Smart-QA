@@ -11,6 +11,7 @@
 const express = require('express');
 const config = require('../config');
 const pool = require('../db');
+const { officeLimit } = require('../limit');
 const { requireVerifiedEmail } = require('../middleware/auth');
 const { fail, wrap, isId, applyParams, rows, one, mean, num, myCourses } = require('./professorShared');
 
@@ -635,7 +636,7 @@ const SECTION_BUILDERS = {
             head: ['Factor', 'Affected %'],
             rows: [
                 ['Heavy weekly workload', pct((s) => num(s.workload) >= WORKLOAD_HOURS_THRESHOLD)],
-                ['Low attendance', pct((s) => s.attendance != null && num(s.attendance) < HIGH_RISK)],
+                ['Low attendance', pct((s) => s.attendance != null && num(s.attendance) < config.scoring.risk.attendanceTarget)],
                 ['Declining grade trend', pct((s) => num(s.trend) < 0)],
                 ['Low grade average', pct((s) => num(s.grade) < config.grading.passMark)],
             ],
@@ -869,22 +870,32 @@ function getBrowser() {
 }
 
 async function htmlToPdf(html) {
-    const page = await (await getBrowser()).newPage();
-    try {
-        await page.setContent(html, { waitUntil: 'load' });
-        return Buffer.from(
-            await page.pdf({ format: 'A4', printBackground: true, margin: { top: '15mm', bottom: '15mm', left: '12mm', right: '12mm' } }),
-        );
-    } finally {
-        await page.close();
-    }
+    return officeLimit(async () => {
+        const page = await (await getBrowser()).newPage();
+        try {
+            await page.setContent(html, { waitUntil: 'load' });
+            return Buffer.from(
+                await page.pdf({
+                    format: 'A4',
+                    printBackground: true,
+                    margin: { top: '15mm', bottom: '15mm', left: '12mm', right: '12mm' },
+                }),
+            );
+        } finally {
+            await page.close();
+        }
+    });
 }
 
 async function closeBrowser() {
     if (!browserPromise) return;
     try {
-        (await browserPromise).close();
-    } catch (e) {}
+        const browser = await browserPromise;
+        browserPromise = null;
+        await browser.close();
+    } catch (e) {
+        browserPromise = null;
+    }
 }
 
 router.get(

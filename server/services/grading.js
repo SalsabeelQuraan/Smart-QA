@@ -9,6 +9,12 @@ const SCALE = [
     { letter: 'D', min: 60, points: 1.0 },
     { letter: 'F', min: 0, points: 0.0 },
 ];
-const pointsOf = (pct) => SCALE.find((s) => pct >= s.min).points;
+
+const pointsOf = (pct) => {
+    const n = Number(pct);
+    const clamped = Number.isFinite(n) ? Math.max(0, Math.min(100, n)) : 0;
+    const entry = SCALE.find((s) => clamped >= s.min);
+    return entry ? entry.points : 0.0;
+};
 
 module.exports = { SCALE, pointsOf };

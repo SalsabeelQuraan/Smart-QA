@@ -11,5 +11,5 @@ server/.env.*
 *.log
 .DS_Store
 Thumbs.db
-server/uploads/server/test-env.sh
+server/uploads/
 server/test-env.sh

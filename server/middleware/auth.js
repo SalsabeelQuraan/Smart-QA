@@ -9,16 +9,19 @@
                                          writes security events to audit_log
 */
 const jwt = require('jsonwebtoken');
+const crypto = require('crypto');
 const pool = require('../db');
 const config = require('../config');
+
 const USER_COLUMNS =
     'id, name, email, role, department, university_id, preferences, created_at, last_login, password_changed_at, email_verified_at';
-const crypto = require('crypto');
 
 const JWT_SECRET = config.jwt.secret;
 const JWT_ALG = 'HS256';
 const COOKIE_NAME = 'qa_session';
 const REMEMBER_MS = 30 * 24 * 60 * 60 * 1000;
+const AUTH_CACHE_TTL_MS = 3000;
+const authCache = new Map();
 
 function fail(res, status, message, code = 'AUTH_ERROR') {
     return res.status(status).json({ message, code });
@@ -63,14 +66,41 @@ function parseCookies(header) {
 }
 
 function readToken(req) {
-    const fromCookie = parseCookies(req.headers.cookie)[COOKIE_NAME];
+    if (!req._parsedCookies) {
+        req._parsedCookies = parseCookies(req.headers.cookie);
+    }
+    const fromCookie = req._parsedCookies[COOKIE_NAME];
     if (fromCookie) return fromCookie;
     const header = req.headers.authorization || '';
     return header.startsWith('Bearer ') ? header.slice(7).trim() : null;
 }
 
+function getCachedUser(cacheKey, now) {
+    const entry = authCache.get(cacheKey);
+    if (!entry) return null;
+    if (entry.expiresAt <= now) {
+        authCache.delete(cacheKey);
+        return null;
+    }
+    return entry.user;
+}
+
+function setCachedUser(cacheKey, user, now) {
+    if (authCache.size > 5000) {
+        for (const [k, v] of authCache.entries()) {
+            if (v.expiresAt <= now) authCache.delete(k);
+        }
+    }
+    authCache.set(cacheKey, { user, expiresAt: now + AUTH_CACHE_TTL_MS });
+}
+
 async function loadUser(token) {
     const payload = jwt.verify(token, JWT_SECRET, { algorithms: [JWT_ALG] });
+    const cacheKey = payload.jti ? `${payload.id}:${payload.jti}` : `${payload.id}:${payload.iat}`;
+    const now = Date.now();
+    const cached = getCachedUser(cacheKey, now);
+    if (cached) return cached;
+
     const { rows } = await pool.query(
         'SELECT ' + USER_COLUMNS + ', EXISTS (SELECT 1 FROM revoked_tokens WHERE jti = $2) AS revoked FROM users WHERE id = $1',
         [payload.id, payload.jti || ''],
@@ -88,6 +118,7 @@ async function loadUser(token) {
         err.name = 'JsonWebTokenError';
         throw err;
     }
+    setCachedUser(cacheKey, user, now);
     return user;
 }
 
@@ -144,11 +175,11 @@ async function optionalAuth(req, res, next) {
 
 function sameOriginOnly(req, res, next) {
     if (req.method === 'GET' || req.method === 'HEAD' || req.method === 'OPTIONS') return next();
-    const origin = req.headers.origin;
-    if (!origin) return next();
+    const source = req.headers.origin || req.headers.referer;
+    if (!source) return next();
     let host;
     try {
-        host = new URL(origin).host;
+        host = new URL(source).host;
     } catch (e) {
         return fail(res, 403, 'Bad origin.', 'INVALID_ORIGIN');
     }
@@ -164,6 +195,9 @@ async function revokeToken(token) {
     try {
         const p = jwt.verify(token, JWT_SECRET, { algorithms: [JWT_ALG] });
         if (p.jti) {
+            for (const key of authCache.keys()) {
+                if (key.endsWith(`:${p.jti}`)) authCache.delete(key);
+            }
             await pool.query('INSERT INTO revoked_tokens (jti, expires_at) VALUES ($1, to_timestamp($2)) ON CONFLICT DO NOTHING', [
                 p.jti,
                 p.exp,

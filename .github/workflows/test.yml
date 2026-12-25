@@ -41,6 +41,8 @@ jobs:
       APP_URL: http://localhost:3000
       MAIL_DRY_RUN: "true"
       TZ: Asia/Amman
+      OFFICE_LIMIT: "2"
+      AI_LIMIT: "3"
 
     defaults:
       run:
@@ -65,13 +67,13 @@ jobs:
       - name: Syntax check
         run: |
           set -e
-          for f in app.js config.js db.js routes/*.js services/*.js middleware/*.js scripts/*.js \
+          for f in app.js config.js db.js limit.js routes/*.js services/*.js middleware/*.js scripts/*.js \
                    ../public/js/*.js ../public/js/pages/*.js; do
             [ -e "$f" ] && node --check "$f"
           done
 
       - name: Formatting check
-        run: npx prettier --check "routes/**/*.js" "services/**/*.js" "middleware/**/*.js" "../public/js/**/*.js" app.js config.js db.js
+        run: npx prettier --check "routes/**/*.js" "services/**/*.js" "middleware/**/*.js" "../public/js/**/*.js" app.js config.js db.js limit.js
 
       - name: Run migrations and seed
         run: |
@@ -100,6 +102,7 @@ jobs:
             fi
             if [ "$i" -eq 30 ]; then
               echo "Server failed to become healthy within 30s"
+              cat server.log || true
               exit 1
             fi
             sleep 1
@@ -109,4 +112,4 @@ jobs:
 
       - name: Show the server log if something failed
         if: failure()
-        run: cat server.log
+        run: cat server.log || true

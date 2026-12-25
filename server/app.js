@@ -23,10 +23,12 @@ const professorRoutes = require('./routes/professor');
 const app = express();
 const PORT = config.port;
 const IS_PROD = config.isProd;
+const MAIL_CONCURRENCY = 3;
 
 app.disable('x-powered-by');
 if (process.env.TRUST_PROXY) {
-    app.set('trust proxy', Number(process.env.TRUST_PROXY) || process.env.TRUST_PROXY === 'true');
+    const num = Number(process.env.TRUST_PROXY);
+    app.set('trust proxy', Number.isFinite(num) && process.env.TRUST_PROXY.trim() !== '' ? num : process.env.TRUST_PROXY === 'true');
 }
 
 app.use(
@@ -51,6 +53,14 @@ app.use(
         },
     }),
 );
+
+try {
+    const compression = require('compression');
+    app.use(compression());
+} catch (_) {
+    // compression is optional
+}
+
 app.post('/api/professor/courses/:id/exams', sameOriginOnly, requireAuth, requireRole('professor'), express.json({ limit: '10mb' }));
 app.post(
     '/api/professor/courses/:id/exams/precheck',
@@ -121,6 +131,14 @@ const limiter = rateLimit({
     message: { message: 'Too many attempts. Please try again in a few minutes.' },
 });
 
+const apiLimiter = rateLimit({
+    windowMs: config.rateLimit.windowMs || 60 * 1000,
+    max: config.env === 'test' ? 5000 : config.rateLimit.apiMax || 300,
+    standardHeaders: true,
+    legacyHeaders: false,
+    message: { message: 'Too many requests. Please try again later.' },
+});
+
 app.use('/api/auth/login', loginLimiter, loginEmailLimiter);
 app.use('/api/auth/forgot', forgotLimiter);
 app.use('/api/auth/reset', resetLimiter);
@@ -145,6 +163,8 @@ app.get('/api/health', async (req, res) => {
         res.status(503).json({ ok: false, message: 'Database not reachable.' });
     }
 });
+
+app.use('/api', apiLimiter);
 
 app.use('/api/auth', require('./routes/auth'));
 app.use('/api/professor', requireAuth, requireRole('professor'), professorRoutes);
@@ -174,6 +194,17 @@ app.use((err, req, res, next) => {
     if (res.headersSent) return next(err);
     res.status(500).json({ message: 'Server error. Please try again.' });
 });
+
+async function runWithConcurrency(items, limit, fn) {
+    const queue = items.slice();
+    const workers = Array.from({ length: Math.min(limit, queue.length) }, async () => {
+        while (queue.length) {
+            const item = queue.shift();
+            await fn(item);
+        }
+    });
+    await Promise.all(workers);
+}
 
 async function pruneAuditLogBatch(batchSize = 500, retentionDays = 90) {
     let totalDeleted = 0;
@@ -262,8 +293,10 @@ async function runDueSchedules() {
     });
 
     const baseUrl = (config.appUrl || `http://localhost:${PORT}`).replace(/\/+$/, '');
+    let mailOff = false;
 
-    for (const job of dueJobs) {
+    await runWithConcurrency(dueJobs, MAIL_CONCURRENCY, async (job) => {
+        if (mailOff) return;
         const downloadUrl = `${baseUrl}/api/professor/reports/${job.reportId}/download`;
         try {
             await sendMail({
@@ -274,11 +307,13 @@ async function runDueSchedules() {
                     `Download link: ${downloadUrl}\n\nSmart QA`,
             });
         } catch (err) {
-            if (err && err.code !== 'MAIL_OFF') {
-                console.error('[scheduler:mail]', err.message || err);
+            if (err && err.code === 'MAIL_OFF') {
+                mailOff = true;
+                return;
             }
+            console.error('[scheduler:mail]', err.message || err);
         }
-    }
+    });
 }
 
 function startServer() {
@@ -342,14 +377,17 @@ function startServer() {
     cleanup();
     const cleanupTimer = setInterval(cleanup, 60 * 60 * 1000);
 
+    let shuttingDown = false;
     const shutdown = () => {
+        if (shuttingDown) return;
+        shuttingDown = true;
         clearInterval(timer);
         clearInterval(remindTimer);
         clearInterval(cleanupTimer);
         clearInterval(moreTimer);
         if (typeof server.closeIdleConnections === 'function') server.closeIdleConnections();
         server.close(async () => {
-            await professorRoutes.closeBrowser();
+            await professorRoutes.closeBrowser().catch(() => {});
             pool.end().then(
                 () => process.exit(0),
                 () => process.exit(1),

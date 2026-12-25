@@ -4,6 +4,7 @@ const { classify } = require('./lectureAnalyzer');
 
 const BLOOM = ['Remember', 'Understand', 'Apply', 'Analyze', 'Evaluate', 'Create'];
 const HOURS_PER_TASK = 1.5;
+const MAX_TEXT_CHARS = 100000;
 
 const TASK_LINE = /^\s*(?:\d{1,2}\s*[.)]|task\s*\d*|question\s*\d*|part\s*\d*|problem\s*\d*)\s*[:.\-)]?\s+(.{8,})$/i;
 const RUBRIC = /\b(?:rubric|grading criteria|marking scheme|evaluation criteria|assessment criteria)\b/i;
@@ -21,16 +22,17 @@ const SKILLS = {
 
 function analyzeAssignment(text, opts) {
     opts = opts || {};
+    const srcText = String(text == null ? '' : text).slice(0, MAX_TEXT_CHARS);
     const issues = [];
-    const tasks = String(text)
+    const tasks = srcText
         .split(/\r?\n/)
         .map((l) => l.match(TASK_LINE))
         .filter(Boolean)
         .map((m) => m[1].trim())
         .slice(0, 40);
 
-    const hasRubric = RUBRIC.test(text);
-    const hasPoints = (text.match(POINTS) || []).length >= 2;
+    const hasRubric = RUBRIC.test(srcText);
+    const hasPoints = (srcText.match(POINTS) || []).length >= 2;
     if (!hasRubric && !hasPoints) {
         issues.push({
             severity: 'high',
@@ -40,8 +42,8 @@ function analyzeAssignment(text, opts) {
         issues.push({ severity: 'medium', text: 'Marks are listed but there is no rubric explaining what earns them.' });
     }
 
-    if (!DEADLINE.test(text)) issues.push({ severity: 'medium', text: 'No deadline is written in the document.' });
-    if (!SUBMISSION.test(text))
+    if (!DEADLINE.test(srcText)) issues.push({ severity: 'medium', text: 'No deadline is written in the document.' });
+    if (!SUBMISSION.test(srcText))
         issues.push({ severity: 'medium', text: 'No submission instructions (format, file type or where to upload).' });
 
     const need = Math.round(tasks.length * HOURS_PER_TASK * 10) / 10;
@@ -73,7 +75,7 @@ function analyzeAssignment(text, opts) {
         }
     }
 
-    const source = tasks.length ? tasks : [String(text).slice(0, 4000)];
+    const source = tasks.length ? tasks : [srcText.slice(0, 4000)];
     const bloom = {};
     BLOOM.forEach((b) => (bloom[b] = 0));
     const tags = new Set();

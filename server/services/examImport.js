@@ -92,19 +92,22 @@ function analyzeExamCsv(csv, courseClos, opts) {
         }),
     );
 
-    const known = (courseClos || []).map((c) => c.code);
-    if (meta.clo && known.length) {
+    const knownSet = new Set((courseClos || []).map((c) => String(c.code || '').toUpperCase()));
+    if (meta.clo && knownSet.size) {
         meta.clo.forEach((c) => {
-            if (c && known.indexOf(c.toUpperCase()) < 0) throw new Error('Unknown CLO "' + c + '". Set the course CLOs first.');
+            if (c && !knownSet.has(String(c).toUpperCase())) {
+                throw new Error('Unknown CLO "' + c + '". Set the course CLOs first.');
+            }
         });
     }
 
     const n = students.length;
     const totals = students.map((r) => r.reduce((s, v) => s + v, 0));
     const maxTotal = max.reduce((s, v) => s + v, 0);
+    if (maxTotal <= 0) throw new Error('Total maximum score must be greater than 0.');
     const scores = totals.map((t) => round((t / maxTotal) * 100, 1));
 
-    const order = totals.map((t, i) => i).sort((a, b) => totals[b] - totals[a]);
+    const order = totals.map((_, i) => i).sort((a, b) => totals[b] - totals[a]);
     const g = Math.max(1, Math.round(n * 0.27));
     const upper = order.slice(0, g);
     const lower = order.slice(n - g);
@@ -127,7 +130,7 @@ function analyzeExamCsv(csv, courseClos, opts) {
         return {
             id: id,
             text: qText || id,
-            clo: meta.clo && meta.clo[j] ? meta.clo[j].toUpperCase() : '—',
+            clo: meta.clo && meta.clo[j] ? String(meta.clo[j]).toUpperCase() : '—',
             bloom: bloom,
             difficulty: round(mean(col), 2),
             discrimination: round(d, 2),
@@ -135,7 +138,7 @@ function analyzeExamCsv(csv, courseClos, opts) {
         };
     });
 
-    const itemVar = ids.reduce((s, id, j) => s + variance(students.map((r) => r[j])), 0);
+    const itemVar = ids.reduce((s, _, j) => s + variance(students.map((r) => r[j])), 0);
     const totalVar = variance(totals);
     const alpha = k > 1 && totalVar > 0 ? round(Math.max(-1, Math.min(1, (k / (k - 1)) * (1 - itemVar / totalVar))), 2) : null;
 

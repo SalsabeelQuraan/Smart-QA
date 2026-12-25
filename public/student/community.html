@@ -23,7 +23,11 @@
     <link rel="stylesheet" href="../css/tailwind.css" />
   </head>
 
-  <body class="bg-surface text-on" data-role="student" data-page="community">
+  <body
+    class="bg-surface text-on overflow-x-hidden"
+    data-role="student"
+    data-page="community"
+  >
     <aside
       id="sidebar"
       class="fixed start-0 top-0 h-full w-72 bg-card border-e border-high z-50 flex flex-col justify-between overflow-y-auto"
@@ -53,6 +57,7 @@
                 class="bg-low rounded-lg px-3 py-2 text-sm font-semibold focus:outline-none max-w-xs truncate"
               ></select>
               <button
+                type="button"
                 id="shareBtn"
                 class="inline-flex items-center gap-1 px-4 py-2 rounded-lg bg-high text-pri text-sm font-semibold hover:opacity-80"
               >
@@ -60,6 +65,7 @@
                 ><span>Share Resource</span>
               </button>
               <button
+                type="button"
                 id="askBtn"
                 class="inline-flex items-center gap-1 px-4 py-2 rounded-lg bg-pri text-onpri text-sm font-semibold hover:opacity-90"
               >
@@ -70,7 +76,11 @@
           </section>
           <section class="bg-card p-6 rounded-xl flex flex-col gap-4">
             <div id="tabs" class="flex flex-wrap gap-2"></div>
-            <div id="posts" class="flex flex-col gap-3"></div>
+            <div
+              id="posts"
+              aria-live="polite"
+              class="flex flex-col gap-3"
+            ></div>
           </section>
         </div>
       </main>

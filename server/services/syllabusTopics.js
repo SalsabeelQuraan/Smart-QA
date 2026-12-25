@@ -5,6 +5,7 @@ const config = require('../config');
 const { extractTopics } = require('./aiReview');
 
 const WEEK_LINE = /^\s*(?:weeks?|wk|(?:ال)?اسبوع)\s*(\d{1,2})(?:\s*[-–—]\s*\d{1,2})?\s*[:\-–—.)،]\s*(.{3,120}?)\s*$/i;
+const MAX_SYLLABUS_CHARS = 40000;
 
 function stripArabicMarks(str) {
     return String(str)
@@ -21,7 +22,7 @@ function normalizeKey(str) {
 function ruleBasedTopics(text) {
     const seen = new Set();
     const out = [];
-    const lines = String(text).split(/\r?\n/);
+    const lines = String(text).slice(0, MAX_SYLLABUS_CHARS).split(/\r?\n/);
 
     for (const line of lines) {
         const cleanedLine = stripArabicMarks(line);
@@ -44,7 +45,7 @@ function ruleBasedTopics(text) {
 }
 
 async function extractSyllabusTopics(text, professorId) {
-    const ai = await extractTopics(String(text).slice(0, 40000), professorId);
+    const ai = await extractTopics(String(text).slice(0, MAX_SYLLABUS_CHARS), professorId);
     if (ai && ai.length) return ai;
     return ruleBasedTopics(text);
 }

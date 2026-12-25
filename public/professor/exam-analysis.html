@@ -25,7 +25,7 @@
   </head>
 
   <body
-    class="bg-surface text-on"
+    class="bg-surface text-on overflow-x-hidden"
     data-role="professor"
     data-page="exam-analysis"
   >
@@ -64,25 +64,27 @@
                 class="bg-low rounded-lg px-3 py-2 text-sm font-semibold focus:outline-none max-w-xs truncate"
               ></select>
               <button
+                type="button"
                 id="reanalyze"
                 class="inline-flex items-center gap-1 px-4 py-2 rounded-lg bg-sec text-onpri text-sm font-semibold hover:opacity-90"
               >
                 <span class="material-symbols-outlined">refresh</span>Re-analyze
               </button>
               <button
-                id="deleteExam"
                 type="button"
+                id="deleteExam"
                 class="inline-flex items-center gap-1 px-4 py-2 rounded-lg bg-errc text-err text-sm font-semibold hover:opacity-80"
               >
                 <span class="material-symbols-outlined">delete</span
                 ><span>Delete Exam</span>
               </button>
               <button
+                type="button"
                 id="export"
                 class="inline-flex items-center gap-1 px-4 py-2 rounded-lg bg-high text-pri text-sm font-semibold hover:opacity-80"
               >
                 <span class="material-symbols-outlined">download</span
-                ><span>Print / Save as PDF</span>
+                ><span>Export CSV</span>
               </button>
             </div>
           </section>
@@ -261,10 +263,15 @@
                   </h3>
                   <span
                     id="flagCount"
+                    aria-live="polite"
                     class="px-2 py-0.5 rounded bg-errc text-err text-[11px] font-bold"
                   ></span>
                 </div>
-                <div id="flags" class="flex flex-col gap-2"></div>
+                <div
+                  id="flags"
+                  aria-live="polite"
+                  class="flex flex-col gap-2"
+                ></div>
               </div>
             </div>
           </div>

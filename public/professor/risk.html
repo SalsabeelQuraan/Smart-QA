@@ -24,7 +24,11 @@
     <link rel="stylesheet" href="../css/tailwind.css" />
   </head>
 
-  <body class="bg-surface text-on" data-role="professor" data-page="risk">
+  <body
+    class="bg-surface text-on overflow-x-hidden"
+    data-role="professor"
+    data-page="risk"
+  >
     <aside
       id="sidebar"
       class="fixed start-0 top-0 h-full w-72 bg-card border-e border-high z-50 flex flex-col justify-between overflow-y-auto"
@@ -62,6 +66,7 @@
                 class="bg-low rounded-lg px-3 py-2 text-sm font-semibold focus:outline-none max-w-xs truncate"
               ></select>
               <button
+                type="button"
                 id="export"
                 class="inline-flex items-center gap-1 px-4 py-2 rounded-lg bg-high text-pri text-sm font-semibold hover:opacity-80"
               >
@@ -69,6 +74,7 @@
                 ><span>Export Risk Report</span>
               </button>
               <button
+                type="button"
                 id="notifyAll"
                 class="inline-flex items-center gap-1 px-4 py-2 rounded-lg bg-pri text-onpri text-sm font-semibold hover:opacity-90"
               >
@@ -286,6 +292,7 @@
                   </h3>
                   <span
                     id="alertCount"
+                    aria-live="polite"
                     class="px-2 py-0.5 rounded bg-errc text-err text-[11px] font-bold"
                   ></span>
                 </div>
@@ -302,6 +309,7 @@
                   </h3>
                   <span
                     id="intCount"
+                    aria-live="polite"
                     class="px-2 py-0.5 rounded bg-high text-onv text-[11px] font-bold"
                   ></span>
                 </div>

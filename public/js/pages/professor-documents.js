@@ -140,12 +140,14 @@
   function formatDate(d) {
     if (!d) return "—";
     var date = new Date(d);
-    if (isNaN(date.getTime())) return esc(d);
-    return date.toLocaleDateString(currentLang() === "ar" ? "ar" : "en-GB", {
-      day: "2-digit",
-      month: "short",
-      year: "numeric",
-    });
+    if (isNaN(date.getTime())) return esc(String(d));
+    return esc(
+      date.toLocaleDateString(currentLang() === "ar" ? "ar" : "en-GB", {
+        day: "2-digit",
+        month: "short",
+        year: "numeric",
+      }),
+    );
   }
 
   function extOf(name) {
@@ -307,7 +309,7 @@
       '<div class="text-3xl font-bold ' +
       color +
       '">' +
-      value +
+      esc(value) +
       "</div></div>"
     );
   }
@@ -378,7 +380,7 @@
       body.innerHTML = list
         .map(function (d) {
           var t = typeInfo(d.type);
-          var sel = state.selected === d.id ? " bg-low" : "";
+          var sel = String(state.selected) === String(d.id) ? " bg-low" : "";
           var analyzeLbl = esc(labelText("analyze"));
           var downloadLbl = esc(labelText("download"));
           var deleteLbl = esc(labelText("delete"));
@@ -410,7 +412,7 @@
             "</td>" +
             '<td class="p-3"><div class="flex justify-end gap-1">' +
             (d.status === "pending"
-              ? '<button data-act="analyze" data-id="' +
+              ? '<button type="button" data-act="analyze" data-id="' +
                 esc(d.id) +
                 '" class="p-1.5 rounded-lg hover:bg-high" title="' +
                 analyzeLbl +
@@ -418,14 +420,14 @@
                 analyzeLbl +
                 '"><span class="material-symbols-outlined">auto_awesome</span></button>'
               : "") +
-            '<button data-act="download" data-id="' +
+            '<button type="button" data-act="download" data-id="' +
             esc(d.id) +
             '" class="p-1.5 rounded-lg hover:bg-high" title="' +
             downloadLbl +
             '" aria-label="' +
             downloadLbl +
             '"><span class="material-symbols-outlined">download</span></button>' +
-            '<button data-act="delete" data-id="' +
+            '<button type="button" data-act="delete" data-id="' +
             esc(d.id) +
             '" class="p-1.5 rounded-lg hover:bg-high text-err" title="' +
             deleteLbl +
@@ -485,7 +487,7 @@
     var el = $("docDetails");
     if (!el) return;
     var d = state.docs.filter(function (x) {
-      return x.id === state.selected;
+      return String(x.id) === String(state.selected);
     })[0];
     if (!d) {
       el.innerHTML =
@@ -520,14 +522,14 @@
               row(esc(labelText("highestSkillLevel")), esc(s.skills.top)) +
               row(
                 esc(labelText("skills")),
-                esc(s.skills.tags.join(", ") || "—"),
+                esc((s.skills.tags || []).join(", ") || "—"),
               )
             : "")
         : '<p class="text-xs text-onv">' +
           esc(msg("notAnalyzedYet")) +
           "</p>") +
       (d.status === "pending"
-        ? '<button data-act="analyze" data-id="' +
+        ? '<button type="button" data-act="analyze" data-id="' +
           esc(d.id) +
           '" class="inline-flex items-center justify-center gap-1 px-4 py-2 rounded-lg bg-pri text-onpri text-sm font-semibold hover:opacity-90"><span class="material-symbols-outlined">auto_awesome</span>' +
           esc(msg("analyzeNow")) +
@@ -546,7 +548,7 @@
         var n = state.docs.filter(function (d) {
           return d.type === k;
         }).length;
-        var pct = Math.round((n / total) * 100);
+        var pct = window.qa.clamp(Math.round((n / total) * 100), 0, 100);
         return (
           '<div><div class="flex justify-between text-xs font-semibold mb-1"><span class="text-pri">' +
           esc(info.label) +
@@ -657,7 +659,7 @@
         timeout: CONFIG.analyzeTimeout,
       })
       .then(function (res) {
-        var updated = res.document || res;
+        var updated = (res && res.document) || res || {};
         Object.keys(updated).forEach(function (k) {
           d[k] = updated[k];
         });
@@ -699,7 +701,7 @@
             : msg("analyzedResult", [okCount]),
         );
       })
-      .then(function () {
+      .finally(function () {
         if (btn) btn.disabled = false;
         renderAll();
       });
@@ -713,7 +715,7 @@
       state.docs = state.docs.filter(function (x) {
         return String(x.id) !== String(id);
       });
-      if (state.selected === d.id) state.selected = null;
+      if (String(state.selected) === String(d.id)) state.selected = null;
       state.total = Math.max(0, state.total - 1);
       renderAll();
       notify(msg("docDeleted"));
@@ -930,12 +932,12 @@
           analyzeDoc(id)
             .then(function () {
               notify(msg("analysisComplete"));
+              renderAll();
             })
             .catch(function (err) {
               actBtn.disabled = false;
               notify((err && err.message) || msg("analysisFailed"));
-            })
-            .then(renderAll);
+            });
         } else if (act === "download") downloadDoc(id);
         else if (act === "delete") deleteDoc(id);
         return;

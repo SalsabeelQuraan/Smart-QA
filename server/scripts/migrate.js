@@ -18,10 +18,12 @@ const LOCK_ID = 727001;
             name TEXT PRIMARY KEY, applied_at TIMESTAMPTZ NOT NULL DEFAULT NOW())`);
 
         const dir = path.join(__dirname, '..', 'migrations');
-        const files = fs
-            .readdirSync(dir)
-            .filter((f) => /^\d+.*\.sql$/.test(f))
-            .sort((a, b) => a.localeCompare(b, 'en'));
+        const files = fs.existsSync(dir)
+            ? fs
+                  .readdirSync(dir)
+                  .filter((f) => /^\d+.*\.sql$/.test(f))
+                  .sort((a, b) => (a < b ? -1 : a > b ? 1 : 0))
+            : [];
 
         const { rows } = await client.query('SELECT name FROM schema_migrations');
         const done = new Set(rows.map((r) => r.name));

@@ -52,18 +52,24 @@
   ];
 
   function applyScale(list) {
-    SCALE = list.map(function (s) {
-      return {
-        letter: s.letter,
-        min: s.min,
-        points: s.points,
-        color: COLOR_OF[s.letter] || "sec",
-      };
-    });
+    if (!Array.isArray(list) || !list.length) return;
+    SCALE = list
+      .map(function (s) {
+        return {
+          letter: s.letter,
+          min: Number(s.min) || 0,
+          points: Number(s.points) || 0,
+          color: COLOR_OF[s.letter] || "sec",
+        };
+      })
+      .sort(function (a, b) {
+        return b.min - a.min;
+      });
   }
 
   var i18n = null;
   var state = { data: null, term: "", course: null, demo: false };
+  var termSeq = 0;
 
   function $(id) {
     return document.getElementById(id);
@@ -81,7 +87,7 @@
   }
 
   function scaleOf(pct) {
-    if (pct == null) return null;
+    if (pct == null || !Number.isFinite(pct)) return null;
     for (var i = 0; i < SCALE.length; i++)
       if (pct >= SCALE[i].min) return SCALE[i];
     return SCALE[SCALE.length - 1];
@@ -102,7 +108,7 @@
 
   function currentPct(c) {
     var graded = c.components.filter(function (x) {
-      return x.score != null;
+      return x.score != null && Number.isFinite(x.score);
     });
     var w = sum(
       graded.map(function (x) {
@@ -123,7 +129,7 @@
     return sum(
       c.components
         .filter(function (x) {
-          return x.score != null;
+          return x.score != null && Number.isFinite(x.score);
         })
         .map(function (x) {
           return (x.weight * x.score) / 100;
@@ -135,7 +141,7 @@
     return sum(
       c.components
         .filter(function (x) {
-          return x.score != null;
+          return x.score != null && Number.isFinite(x.score);
         })
         .map(function (x) {
           return x.weight;
@@ -332,10 +338,14 @@
             : h.creditHours != null
               ? h.creditHours
               : h.credit_hours;
+        var g =
+          h.gpa != null && Number.isFinite(Number(h.gpa))
+            ? Number(h.gpa)
+            : null;
         return {
           term: h.term || "",
-          gpa: h.gpa != null ? Number(h.gpa) : null,
-          credits: cr != null ? Number(cr) : 0,
+          gpa: g,
+          credits: cr != null && Number.isFinite(Number(cr)) ? Number(cr) : 0,
         };
       }),
       courses: (raw.courses || []).map(function (c) {
@@ -344,13 +354,22 @@
           code: c.code || "",
           name: c.name || c.title || "",
           credits: Number(c.credits) || 0,
-          classAvg: c.classAvg != null ? Number(c.classAvg) : null,
+          classAvg:
+            c.classAvg != null && Number.isFinite(Number(c.classAvg))
+              ? Number(c.classAvg)
+              : null,
           trend: Number(c.trend) || 0,
           components: (c.components || []).map(function (x) {
+            var sc =
+              x.score != null &&
+              x.score !== "" &&
+              Number.isFinite(Number(x.score))
+                ? Number(x.score)
+                : null;
             return {
               name: x.name || "",
               weight: Number(x.weight) || 0,
-              score: x.score != null ? Number(x.score) : null,
+              score: sc,
             };
           }),
           clos: c.clos || [],
@@ -1137,8 +1156,9 @@
       return;
     }
 
-    var target = Number($("targetGrade") ? $("targetGrade").value : NaN);
-    if (isNaN(target) || target < 0 || target > 100) {
+    var rawTarget = $("targetGrade") ? $("targetGrade").value.trim() : "";
+    var target = rawTarget === "" ? NaN : Number(rawTarget);
+    if (!Number.isFinite(target) || target < 0 || target > 100) {
       notify(t("grades.errInvalidTarget"));
       return;
     }
@@ -1285,7 +1305,9 @@
   }
 
   function fetchAndRender(term, initialCourseId) {
+    var seq = ++termSeq;
     return load(term).then(function (d) {
+      if (seq !== termSeq) return;
       state.data = d;
       if (d.scale && d.scale.length) applyScale(d.scale);
       state.term = d.term || term || "";

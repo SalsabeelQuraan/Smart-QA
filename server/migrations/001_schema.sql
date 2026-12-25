@@ -160,6 +160,7 @@ CREATE TABLE IF NOT EXISTS course_assessments (
     type TEXT NOT NULL CHECK (type IN ('assignment', 'quiz', 'exam')),
     due_at TIMESTAMPTZ NOT NULL,
     original_due_at TIMESTAMPTZ,
+    room TEXT,
     weight NUMERIC NOT NULL DEFAULT 0,
     duration INT NOT NULL DEFAULT 0 CHECK (duration >= 0),
     clos JSONB NOT NULL DEFAULT '[]'::jsonb,
@@ -348,6 +349,14 @@ CREATE TABLE IF NOT EXISTS email_verifications (
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
+CREATE TABLE IF NOT EXISTS professor_invites (
+    email TEXT PRIMARY KEY,
+    code_hash TEXT NOT NULL,
+    attempts INT NOT NULL DEFAULT 0,
+    expires_at TIMESTAMPTZ NOT NULL,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
 CREATE TABLE IF NOT EXISTS revoked_tokens (
     jti TEXT PRIMARY KEY,
     expires_at TIMESTAMPTZ NOT NULL
@@ -387,6 +396,7 @@ CREATE INDEX IF NOT EXISTS idx_lectures_course ON lectures (course_id);
 CREATE INDEX IF NOT EXISTS idx_recs_prof ON recommendations (professor_id, status);
 CREATE INDEX IF NOT EXISTS idx_risk_prof ON risk_students (professor_id, risk DESC);
 CREATE INDEX IF NOT EXISTS idx_risk_course ON risk_students (course_id);
+CREATE INDEX IF NOT EXISTS idx_risk_course_high ON risk_students (course_id, risk DESC);
 CREATE INDEX IF NOT EXISTS idx_interventions_prof ON interventions (professor_id, created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_reports_prof ON reports (professor_id, created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_schedules_next ON report_schedules (next_run);
@@ -397,6 +407,7 @@ CREATE UNIQUE INDEX IF NOT EXISTS ux_enrollments_course_student
     ON enrollments (course_id, student_id)
     WHERE course_id IS NOT NULL;
 CREATE INDEX IF NOT EXISTS idx_assessments_student ON assessments (student_id, due_at);
+CREATE INDEX IF NOT EXISTS idx_assessments_upcoming_due ON assessments (due_at) WHERE status = 'upcoming';
 CREATE INDEX IF NOT EXISTS idx_assessments_enroll ON assessments (enrollment_id);
 CREATE INDEX IF NOT EXISTS idx_assessments_ca ON assessments (course_assessment_id);
 CREATE INDEX IF NOT EXISTS idx_badges_student ON student_badges (student_id);
@@ -412,10 +423,17 @@ CREATE INDEX IF NOT EXISTS idx_community_parent ON community_posts (parent_id);
 CREATE INDEX IF NOT EXISTS idx_community_author ON community_posts (author_id, created_at);
 CREATE INDEX IF NOT EXISTS idx_translations_status ON translations (lang, status);
 CREATE INDEX IF NOT EXISTS idx_resets_user ON password_resets (user_id);
+CREATE INDEX IF NOT EXISTS idx_resets_expires ON password_resets (expires_at);
+CREATE INDEX IF NOT EXISTS idx_verifications_expires ON email_verifications (expires_at);
+CREATE INDEX IF NOT EXISTS idx_professor_invites_expires ON professor_invites (expires_at);
 CREATE INDEX IF NOT EXISTS idx_revoked_expires ON revoked_tokens (expires_at);
+CREATE INDEX IF NOT EXISTS idx_audit_created ON audit_log (created_at);
 CREATE INDEX IF NOT EXISTS idx_announce_course ON student_announcements (course_id);
 CREATE INDEX IF NOT EXISTS idx_ai_daily_quota_quota_date ON ai_daily_quota (quota_date);
 CREATE INDEX IF NOT EXISTS idx_ai_daily_quota_user_id ON ai_daily_quota (user_id);
+CREATE INDEX IF NOT EXISTS idx_users_weekly_digest
+    ON users (last_digest_at)
+    WHERE role = 'student' AND email IS NOT NULL AND email_verified_at IS NOT NULL;
 
 WITH ranked_uids AS (
     SELECT id,

@@ -32,6 +32,7 @@
   var localesPromise = null;
   var EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
   var currentLang = "en";
+  var isSubmitting = false;
 
   function loadLocales() {
     if (localesPromise) return localesPromise;
@@ -62,9 +63,33 @@
     return key;
   }
 
-  var read = window.qaStore.read;
-  var write = window.qaStore.write;
-  var remove = window.qaStore.remove;
+  var store = window.qaStore || {};
+  var read =
+    typeof store.read === "function"
+      ? store.read
+      : function (k, area) {
+          try {
+            return (area || localStorage).getItem(k);
+          } catch (e) {
+            return null;
+          }
+        };
+  var write =
+    typeof store.write === "function"
+      ? store.write
+      : function (k, v, area) {
+          try {
+            (area || localStorage).setItem(k, v);
+          } catch (e) {}
+        };
+  var remove =
+    typeof store.remove === "function"
+      ? store.remove
+      : function (k, area) {
+          try {
+            (area || localStorage).removeItem(k);
+          } catch (e) {}
+        };
 
   function notify(msg) {
     if (typeof window.toast === "function") return window.toast(msg);
@@ -156,17 +181,20 @@
     currentLang = read(CONFIG.langKey) === "ar" ? "ar" : "en";
     applyLang(currentLang);
 
-    loadLocales().then(function () {
+    var promise = loadLocales().then(function () {
       applyLang(currentLang);
     });
 
     var btn = $("lang");
-    if (!btn) return;
-    btn.addEventListener("click", function () {
-      var next = currentLang === "ar" ? "en" : "ar";
-      write(CONFIG.langKey, next);
-      applyLang(next);
-    });
+    if (btn) {
+      btn.addEventListener("click", function () {
+        var next = currentLang === "ar" ? "en" : "ar";
+        write(CONFIG.langKey, next);
+        applyLang(next);
+      });
+    }
+
+    return promise;
   }
 
   function initPasswordToggle() {
@@ -208,6 +236,7 @@
   }
 
   function setLoading(loading) {
+    isSubmitting = loading;
     var btn = $("submitBtn");
     var spin = $("submitSpin");
     if (btn) btn.disabled = loading;
@@ -237,8 +266,11 @@
     var area = remember ? localStorage : sessionStorage;
     var other = remember ? sessionStorage : localStorage;
     remove(CONFIG.userKey, other);
-    if (data && data.user)
+    if (data && data.user) {
       write(CONFIG.userKey, JSON.stringify(data.user), area);
+    } else {
+      remove(CONFIG.userKey, area);
+    }
   }
 
   function syncUserPrefs(data) {
@@ -272,9 +304,10 @@
 
     form.addEventListener("submit", function (e) {
       e.preventDefault();
+      if (isSubmitting) return;
       setFormError("");
 
-      var email = $("email").value.trim();
+      var email = $("email").value.trim().toLowerCase();
       var password = $("password").value;
       var remember = $("remember") ? $("remember").checked : false;
 
@@ -374,16 +407,11 @@
       return;
     }
     var v = params.get("verified");
-    if (v === "1") {
-      notify(t("msgVerifiedOk"));
-    } else if (v === "0") {
-      notify(t("msgVerifiedBad"));
-    }
-    if (
-      (v === "1" || v === "0") &&
-      window.history &&
-      window.history.replaceState
-    ) {
+    if (v !== "1" && v !== "0") return;
+
+    notify(v === "1" ? t("msgVerifiedOk") : t("msgVerifiedBad"));
+
+    if (window.history && window.history.replaceState) {
       params.delete("verified");
       var qs = params.toString();
       window.history.replaceState(
@@ -396,8 +424,7 @@
 
   document.addEventListener("DOMContentLoaded", function () {
     initTheme();
-    initLang();
-    initVerifiedBanner();
+    initLang().then(initVerifiedBanner);
     initPasswordToggle();
     initForm();
     redirectIfSessionValid();

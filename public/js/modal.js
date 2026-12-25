@@ -10,7 +10,7 @@
      options   { saveText: 'Save', danger: false, hideCancel: false, keepOpen: false }
 
    Returns the modal element, so you can query inputs inside it:  wrapper.querySelector('[name=title]')
-   Also exposed: modal.esc(text) and modal.INPUT (the Tailwind classes used for inputs). */
+   Also exposed: modal.esc(text), modal.close(wrap), and modal.INPUT (the Tailwind classes used for inputs). */
 (function (global) {
   "use strict";
 
@@ -43,6 +43,15 @@
     });
   }
 
+  function closeModal(wrap) {
+    if (!wrap) return;
+    if (typeof wrap._qaClose === "function") {
+      wrap._qaClose();
+    } else if (wrap.parentNode) {
+      wrap.remove();
+    }
+  }
+
   function open(title, bodyHtml, onSave, opts) {
     opts = opts || {};
     var titleId = "qa-modal-title-" + ++modalSeq;
@@ -50,6 +59,7 @@
     var cancelLabel = tModal("modal.cancelBtn", "Cancel");
     var saveLabel = opts.saveText || tModal("modal.saveBtn", "Save");
     var fallbackError = tModal("modal.defaultError", "Something went wrong.");
+    var safeBody = bodyHtml == null ? "" : String(bodyHtml);
 
     var wrap = document.createElement("div");
     wrap.className =
@@ -70,7 +80,7 @@
       '"><span class="material-symbols-outlined">close</span></button>' +
       "</div>" +
       '<div class="flex flex-col gap-3">' +
-      bodyHtml +
+      safeBody +
       "</div>" +
       '<div data-err class="hidden text-sm text-err" role="alert"></div>' +
       '<div class="flex justify-end gap-2 pt-2">' +
@@ -88,12 +98,17 @@
     document.body.appendChild(wrap);
 
     var previous = document.activeElement;
+    var closed = false;
 
     function close() {
+      if (closed) return;
+      closed = true;
       wrap.remove();
       document.removeEventListener("keydown", onKey);
       if (previous && typeof previous.focus === "function") previous.focus();
     }
+
+    wrap._qaClose = close;
 
     function onKey(e) {
       if (e.key === "Escape") return close();
@@ -125,7 +140,7 @@
       if (!ok) return;
 
       var err = wrap.querySelector("[data-err]");
-      err.classList.add("hidden");
+      if (err) err.classList.add("hidden");
       ok.disabled = true;
 
       Promise.resolve()
@@ -133,6 +148,7 @@
           return typeof onSave === "function" ? onSave(wrap) : undefined;
         })
         .then(function () {
+          if (closed || !wrap.isConnected) return;
           if (opts.keepOpen) {
             ok.disabled = false;
             return;
@@ -140,9 +156,12 @@
           close();
         })
         .catch(function (ex) {
+          if (closed || !wrap.isConnected) return;
           ok.disabled = false;
-          err.textContent = (ex && ex.message) || fallbackError;
-          err.classList.remove("hidden");
+          if (err) {
+            err.textContent = (ex && ex.message) || fallbackError;
+            err.classList.remove("hidden");
+          }
         });
     });
 
@@ -152,5 +171,5 @@
     return wrap;
   }
 
-  global.modal = { open: open, esc: esc, INPUT: INPUT };
+  global.modal = { open: open, close: closeModal, esc: esc, INPUT: INPUT };
 })(window);

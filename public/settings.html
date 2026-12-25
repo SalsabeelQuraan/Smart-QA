@@ -24,7 +24,7 @@
     <link rel="stylesheet" href="css/tailwind.css" />
   </head>
 
-  <body class="bg-surface text-on" data-page="settings">
+  <body class="bg-surface text-on overflow-x-hidden" data-page="settings">
     <aside
       id="sidebar"
       class="fixed start-0 top-0 h-full w-72 bg-card border-e border-high z-50 flex flex-col justify-between overflow-y-auto"
@@ -111,6 +111,7 @@
                     />
                     <span
                       id="nameErr"
+                      aria-live="polite"
                       class="hidden text-[11px] text-err"
                     ></span>
                   </div>
@@ -127,6 +128,7 @@
                     />
                     <span
                       id="emailErr"
+                      aria-live="polite"
                       class="hidden text-[11px] text-err"
                     ></span>
                   </div>
@@ -198,6 +200,7 @@
                   id="pwError"
                   class="hidden flex gap-2 p-3 rounded-lg bg-errc text-err text-sm"
                   role="alert"
+                  aria-live="assertive"
                 >
                   <span class="material-symbols-outlined">error</span>
                   <span id="pwErrorText"></span>
@@ -422,6 +425,7 @@
                     <dd class="flex items-center gap-2">
                       <span
                         id="emailVerifyBadge"
+                        aria-live="polite"
                         class="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-semibold bg-high text-onv"
                       >
                         Not verified
@@ -557,7 +561,7 @@
     <script src="js/i18n-ar.js"></script>
     <script src="js/layout.js"></script>
     <script src="js/common.js"></script>
-    <script src="/js/password-policy.js"></script>
+    <script src="js/password-policy.js"></script>
     <script src="js/pages/settings.js"></script>
   </body>
 </html>

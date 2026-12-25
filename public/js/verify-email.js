@@ -16,6 +16,12 @@
     return;
   }
 
+  try {
+    if (window.history && typeof window.history.replaceState === "function") {
+      window.history.replaceState({}, document.title, window.location.pathname);
+    }
+  } catch (e) {}
+
   btn.addEventListener("click", function () {
     btn.disabled = true;
     if (statusEl) {
@@ -55,8 +61,10 @@
           if (statusEl) {
             statusEl.className = "msg err";
             statusEl.textContent =
-              (res.data && res.data.message) ||
-              "Verification link invalid or expired.";
+              res.status === 429
+                ? "Too many attempts. Please wait a moment and try again."
+                : (res.data && res.data.message) ||
+                  "Verification link invalid or expired.";
           }
           btn.disabled = false;
         }

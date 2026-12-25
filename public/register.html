@@ -24,7 +24,7 @@
     <link rel="stylesheet" href="css/tailwind.css" />
   </head>
 
-  <body class="bg-surface text-on" data-page="register">
+  <body class="bg-surface text-on overflow-x-hidden" data-page="register">
     <div class="min-h-screen grid grid-cols-1 lg:grid-cols-2">
       <aside
         class="hidden lg:flex flex-col justify-between p-12 bg-gradient-to-br from-slate-900 to-slate-700 text-white"
@@ -119,6 +119,7 @@
               id="formError"
               class="hidden flex gap-2 p-3 rounded-lg bg-errc text-err text-sm"
               role="alert"
+              aria-live="assertive"
             >
               <span class="material-symbols-outlined">error</span>
               <span id="formErrorText"></span>
@@ -187,7 +188,11 @@
                     class="flex-1 bg-transparent text-sm focus:outline-none"
                   />
                 </div>
-                <span id="nameErr" class="hidden text-[11px] text-err"></span>
+                <span
+                  id="nameErr"
+                  aria-live="polite"
+                  class="hidden text-[11px] text-err"
+                ></span>
               </div>
 
               <div class="flex flex-col gap-1">
@@ -212,7 +217,11 @@
                     class="flex-1 bg-transparent text-sm focus:outline-none"
                   />
                 </div>
-                <span id="emailErr" class="hidden text-[11px] text-err"></span>
+                <span
+                  id="emailErr"
+                  aria-live="polite"
+                  class="hidden text-[11px] text-err"
+                ></span>
               </div>
 
               <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
@@ -240,6 +249,7 @@
                   </div>
                   <span
                     id="departmentErr"
+                    aria-live="polite"
                     class="hidden text-[11px] text-err"
                   ></span>
                 </div>
@@ -265,6 +275,7 @@
                   </div>
                   <span
                     id="universityIdErr"
+                    aria-live="polite"
                     class="hidden text-[11px] text-err"
                   ></span>
                 </div>
@@ -282,7 +293,7 @@
                       type="text"
                       autocomplete="off"
                       data-i18n-placeholder="inviteCodePh"
-                      class="px-3 py-2.5 bg-low rounded-lg text-sm focus:outline-none focus:ring-1 focus:ring-sec"
+                      class="px-3 py-2.5 bg-low rounded-lg text-sm focus:outline-none focus:ring-1 focus-within:ring-sec"
                     />
                     <button
                       type="button"
@@ -322,6 +333,7 @@
                     id="togglePw"
                     class="p-0.5 rounded hover:bg-high"
                     aria-label="Show password"
+                    aria-pressed="false"
                   >
                     <span
                       id="togglePwIc"
@@ -338,6 +350,7 @@
                 </div>
                 <span
                   id="passwordErr"
+                  aria-live="polite"
                   class="hidden text-[11px] text-err"
                 ></span>
               </div>
@@ -368,6 +381,7 @@
                 </div>
                 <span
                   id="confirmErr"
+                  aria-live="polite"
                   class="hidden text-[11px] text-err"
                 ></span>
               </div>
@@ -386,7 +400,11 @@
                     >I agree to the Terms of Service and Privacy Policy</span
                   >
                 </label>
-                <span id="termsErr" class="hidden text-[11px] text-err"></span>
+                <span
+                  id="termsErr"
+                  aria-live="polite"
+                  class="hidden text-[11px] text-err"
+                ></span>
               </div>
 
               <button
@@ -426,7 +444,7 @@
     <script src="js/api.js"></script>
     <script src="js/i18n-ar.js"></script>
     <script src="js/common.js"></script>
-    <script src="/js/password-policy.js"></script>
+    <script src="js/password-policy.js"></script>
     <script src="js/pages/register.js"></script>
   </body>
 </html>

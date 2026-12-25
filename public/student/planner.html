@@ -24,7 +24,11 @@
     <link rel="stylesheet" href="../css/tailwind.css" />
   </head>
 
-  <body class="bg-surface text-on" data-role="student" data-page="planner">
+  <body
+    class="bg-surface text-on overflow-x-hidden"
+    data-role="student"
+    data-page="planner"
+  >
     <aside
       id="sidebar"
       class="fixed start-0 top-0 h-full w-72 bg-card border-e border-high z-50 flex flex-col justify-between overflow-y-auto"
@@ -48,6 +52,7 @@
             <div class="flex flex-wrap gap-2">
               <div class="inline-flex items-center rounded-lg bg-low">
                 <button
+                  type="button"
                   id="prevWeek"
                   class="p-2 rounded-s-lg hover:bg-high"
                   aria-label="Previous week"
@@ -58,6 +63,7 @@
                 </button>
                 <span id="weekLabel" class="px-3 text-sm font-semibold"></span>
                 <button
+                  type="button"
                   id="nextWeek"
                   class="p-2 rounded-e-lg hover:bg-high"
                   aria-label="Next week"
@@ -68,6 +74,7 @@
                 </button>
               </div>
               <button
+                type="button"
                 id="todayBtn"
                 class="inline-flex items-center gap-1 px-4 py-2 rounded-lg bg-high text-pri text-sm font-semibold hover:opacity-80"
               >
@@ -75,6 +82,7 @@
                 ><span>Today</span>
               </button>
               <button
+                type="button"
                 id="autoPlan"
                 class="inline-flex items-center gap-1 px-4 py-2 rounded-lg bg-high text-pri text-sm font-semibold hover:opacity-80"
               >
@@ -82,6 +90,7 @@
                 ><span>Auto-Plan Week</span>
               </button>
               <button
+                type="button"
                 id="addTaskBtn"
                 class="inline-flex items-center gap-1 px-4 py-2 rounded-lg bg-pri text-onpri text-sm font-semibold hover:opacity-90"
               >
@@ -186,6 +195,7 @@
                 </div>
                 <div
                   id="timerDisplay"
+                  aria-live="polite"
                   class="text-5xl font-bold text-center tabular-nums py-2"
                 >
                   25:00
@@ -197,12 +207,14 @@
                 ></select>
                 <div class="flex gap-2">
                   <button
+                    type="button"
                     id="timerStart"
                     class="flex-1 px-3 py-2 rounded-lg bg-blue-600 hover:bg-blue-500 text-sm font-semibold"
                   >
                     Start
                   </button>
                   <button
+                    type="button"
                     id="timerReset"
                     class="px-3 py-2 rounded-lg bg-white/10 hover:bg-white/20 text-sm"
                   >
@@ -266,6 +278,7 @@
                   </h3>
                   <span
                     id="deadlineCount"
+                    aria-live="polite"
                     class="px-2 py-0.5 rounded bg-errc text-err text-[11px] font-bold"
                   ></span>
                 </div>
@@ -292,6 +305,7 @@
             New Task
           </h3>
           <button
+            type="button"
             id="modalClose"
             class="p-1 rounded-lg hover:bg-high"
             aria-label="Close"
@@ -339,12 +353,14 @@
         </select>
         <div class="flex justify-end gap-2 pt-2">
           <button
+            type="button"
             id="modalCancel"
             class="px-4 py-2 rounded-lg bg-high text-pri text-sm font-semibold hover:opacity-80"
           >
             Cancel
           </button>
           <button
+            type="button"
             id="modalSave"
             class="px-4 py-2 rounded-lg bg-pri text-onpri text-sm font-semibold hover:opacity-90"
           >
