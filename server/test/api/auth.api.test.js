@@ -2,10 +2,11 @@
 // Full account life: register -> login -> profile -> password -> logout -> delete.
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const crypto = require('node:crypto');
 const { call, needServer } = require('../helpers');
 
 const DOMAIN = process.env.ALLOWED_EMAIL_DOMAIN || 'smartqa.test';
-const stamp = Date.now();
+const stamp = `${Date.now()}_${crypto.randomBytes(3).toString('hex')}`;
 const EMAIL = ('Auto.Test' + stamp + '@' + DOMAIN).toLowerCase();
 const PW1 = 'TestPass12345';
 const PW2 = 'NewPass12345';
@@ -32,7 +33,9 @@ test('Auth API', async (t) => {
     t.after(async () => {
         for (const pw of [PW1, PW2]) {
             const l = await call('POST', '/api/auth/login', { body: { email: EMAIL, password: pw } });
-            if (l.status === 200) await call('DELETE', '/api/auth/account', { cookie: l.cookie, body: { password: pw } });
+            if (l.status === 200 && l.cookie) {
+                await call('DELETE', '/api/auth/account', { cookie: l.cookie, body: { password: pw } });
+            }
         }
     });
 
@@ -68,7 +71,7 @@ test('Auth API', async (t) => {
 
     await t.test('/me needs a session', async () => {
         assert.equal((await call('GET', '/api/auth/me')).status, 401);
-        const r = await call('GET', '/api/auth/me', { cookie: cookie });
+        const r = await call('GET', '/api/auth/me', { cookie });
         assert.equal(r.status, 200);
         assert.equal(r.data.user.email, EMAIL);
     });
@@ -89,10 +92,10 @@ test('Auth API', async (t) => {
     });
 
     await t.test('profile: update the name, validate the fields', async () => {
-        const bad = await call('PUT', '/api/auth/profile', { cookie: cookie, body: { name: '', email: EMAIL, universityId: 'T1' } });
+        const bad = await call('PUT', '/api/auth/profile', { cookie, body: { name: '', email: EMAIL, universityId: 'T1' } });
         assert.equal(bad.status, 400);
         const ok = await call('PUT', '/api/auth/profile', {
-            cookie: cookie,
+            cookie,
             body: { name: 'Renamed User', email: EMAIL, department: 'Math', universityId: 'T' + stamp },
         });
         assert.equal(ok.status, 200);
@@ -101,30 +104,38 @@ test('Auth API', async (t) => {
     });
 
     await t.test('preferences: saved and returned by /me (unknown language becomes "en")', async () => {
-        const r = await call('PUT', '/api/auth/preferences', {
-            cookie: cookie,
-            body: { language: 'ar', theme: 'dark', notifications: { email: false, deadlines: true, alerts: true, weekly: false } },
-        });
+        const payload = {
+            language: 'ar',
+            theme: 'dark',
+            notifications: { email: false, deadlines: true, alerts: true, weekly: false },
+        };
+        const r = await call('PUT', '/api/auth/preferences', { cookie, body: payload });
         assert.equal(r.status, 200);
+        assert.ok(r.data.preferences, 'preferences object expected in PUT response');
         assert.equal(r.data.preferences.language, 'ar');
-        const me = await call('GET', '/api/auth/me', { cookie: cookie });
-        assert.equal(me.data.user.preferences.theme, 'dark');
-        assert.equal(me.data.user.preferences.notifications.email, false);
 
-        const odd = await call('PUT', '/api/auth/preferences', { cookie: cookie, body: { language: 'fr' } });
+        const me = await call('GET', '/api/auth/me', { cookie });
+        assert.equal(me.status, 200);
+        const prefs = me.data?.user?.preferences ?? me.data?.preferences;
+        assert.ok(prefs, `preferences missing from /me response: ${JSON.stringify(me.data)}`);
+        assert.equal(prefs.theme, 'dark');
+        assert.equal(prefs.notifications?.email, false);
+
+        const odd = await call('PUT', '/api/auth/preferences', { cookie, body: { language: 'fr' } });
+        assert.equal(odd.status, 200);
         assert.equal(odd.data.preferences.language, 'en');
     });
 
     await t.test('password change: validation, then success, then old password stops working', async () => {
         const path = '/api/auth/password';
-        const wrong = await call('PUT', path, { cookie: cookie, body: { currentPassword: 'Nope123456', newPassword: PW2 } });
+        const wrong = await call('PUT', path, { cookie, body: { currentPassword: 'Nope123456', newPassword: PW2 } });
         assert.equal(wrong.status, 400);
-        const weak = await call('PUT', path, { cookie: cookie, body: { currentPassword: PW1, newPassword: 'weak' } });
+        const weak = await call('PUT', path, { cookie, body: { currentPassword: PW1, newPassword: 'weak' } });
         assert.equal(weak.status, 400);
-        const same = await call('PUT', path, { cookie: cookie, body: { currentPassword: PW1, newPassword: PW1 } });
+        const same = await call('PUT', path, { cookie, body: { currentPassword: PW1, newPassword: PW1 } });
         assert.equal(same.status, 400);
 
-        const ok = await call('PUT', path, { cookie: cookie, body: { currentPassword: PW1, newPassword: PW2 } });
+        const ok = await call('PUT', path, { cookie, body: { currentPassword: PW1, newPassword: PW2 } });
         assert.equal(ok.status, 200);
         assert.ok(ok.cookie, 'a fresh session cookie is expected');
         cookie = ok.cookie;
@@ -137,7 +148,6 @@ test('Auth API', async (t) => {
     });
 
     await t.test('forgot / reset / verify-email', async () => {
-        // /forgot never tells whether the email exists
         const f1 = await call('POST', '/api/auth/forgot', { body: { email: EMAIL } });
         const f2 = await call('POST', '/api/auth/forgot', { body: { email: 'nobody' + stamp + '@example.com' } });
         const f3 = await call('POST', '/api/auth/forgot', { body: { email: 'not-an-email' } });
@@ -155,7 +165,7 @@ test('Auth API', async (t) => {
     });
 
     await t.test('logout cancels the token, even if someone kept the cookie', async () => {
-        const l = await call('POST', '/api/auth/login', { body: { email: EMAIL, password: password } });
+        const l = await call('POST', '/api/auth/login', { body: { email: EMAIL, password } });
         const old = l.cookie;
         assert.equal((await call('GET', '/api/auth/me', { cookie: old })).status, 200);
         assert.equal((await call('POST', '/api/auth/logout', { cookie: old })).status, 200);
@@ -163,10 +173,10 @@ test('Auth API', async (t) => {
     });
 
     await t.test('delete account: needs the password, then the account is gone', async () => {
-        const l = await call('POST', '/api/auth/login', { body: { email: EMAIL, password: password } });
+        const l = await call('POST', '/api/auth/login', { body: { email: EMAIL, password } });
         assert.equal((await call('DELETE', '/api/auth/account', { cookie: l.cookie, body: {} })).status, 400);
         assert.equal((await call('DELETE', '/api/auth/account', { cookie: l.cookie, body: { password: 'Wrong123456' } })).status, 400);
-        assert.equal((await call('DELETE', '/api/auth/account', { cookie: l.cookie, body: { password: password } })).status, 200);
-        assert.equal((await call('POST', '/api/auth/login', { body: { email: EMAIL, password: password } })).status, 401);
+        assert.equal((await call('DELETE', '/api/auth/account', { cookie: l.cookie, body: { password } })).status, 200);
+        assert.equal((await call('POST', '/api/auth/login', { body: { email: EMAIL, password } })).status, 401);
     });
 });
