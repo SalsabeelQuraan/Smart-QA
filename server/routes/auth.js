@@ -316,9 +316,15 @@ router.post(
     }),
 );
 
-router.get('/me', requireAuth, (req, res) => {
-    res.json({ user: publicUser(req.user) });
-});
+router.get(
+    '/me',
+    requireAuth,
+    wrap(async (req, res) => {
+        const { rows } = await pool.query('SELECT * FROM users WHERE id = $1', [req.user.id]);
+        const user = rows[0] || req.user;
+        res.json({ user: publicUser(user) });
+    }),
+);
 
 router.put(
     '/profile',
@@ -419,18 +425,25 @@ router.put(
     requireAuth,
     wrap(async (req, res) => {
         const b = req.body || {};
+        const { rows: existingRows } = await pool.query('SELECT preferences FROM users WHERE id = $1', [req.user.id]);
+        const current = (existingRows[0] && existingRows[0].preferences) || req.user.preferences || {};
+        const currentNotif = current.notifications || {};
+        const incomingNotif = b.notifications || {};
+
         const prefs = {
-            language: b.language === 'ar' ? 'ar' : 'en',
-            theme: b.theme === 'dark' ? 'dark' : 'light',
+            language: b.language ? (b.language === 'ar' ? 'ar' : 'en') : current.language || 'en',
+            theme: b.theme ? (b.theme === 'dark' ? 'dark' : 'light') : current.theme || 'light',
             notifications: {
-                email: !!(b.notifications || {}).email,
-                deadlines: !!(b.notifications || {}).deadlines,
-                alerts: !!(b.notifications || {}).alerts,
-                weekly: !!(b.notifications || {}).weekly,
+                email: typeof incomingNotif.email === 'boolean' ? incomingNotif.email : !!currentNotif.email,
+                deadlines: typeof incomingNotif.deadlines === 'boolean' ? incomingNotif.deadlines : !!currentNotif.deadlines,
+                alerts: typeof incomingNotif.alerts === 'boolean' ? incomingNotif.alerts : !!currentNotif.alerts,
+                weekly: typeof incomingNotif.weekly === 'boolean' ? incomingNotif.weekly : !!currentNotif.weekly,
             },
         };
         if (typeof b.leaderboard === 'boolean') {
             prefs.leaderboard = b.leaderboard;
+        } else if (typeof current.leaderboard === 'boolean') {
+            prefs.leaderboard = current.leaderboard;
         }
         const { rows } = await pool.query(
             `UPDATE users
