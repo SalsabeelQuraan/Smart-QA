@@ -839,7 +839,11 @@ router.post(
     '/planner/focus',
     wrap(async (req, res) => {
         const body = req.body || {};
-        const minutes = clamp(parseInt(body.minutes, 10) || 0, 1, 180);
+        const rawMinutes = Number(body.minutes);
+        if (!Number.isFinite(rawMinutes) || !Number.isInteger(rawMinutes) || rawMinutes < 1 || rawMinutes > 180) {
+            return fail(res, 400, 'Minutes must be between 1 and 180.', 'INVALID_FOCUS_MINUTES');
+        }
+        const minutes = rawMinutes;
 
         const rawTaskId = body.taskId;
         const isTaskId = /^\d+$/.test(String(rawTaskId ?? ''));
