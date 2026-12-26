@@ -601,6 +601,7 @@ router.post(
             console.error('[mail]', err && err.message ? err.message : err);
             return { sent: false, reason: 'send_failed' };
         });
+        console.log('[invite]', email, result.sent ? 'sent' : result.reason);
 
         if (result.sent) {
             await audit(req, 'auth.invite_request', result.email, null);
