@@ -18,6 +18,7 @@ const { pathToFileURL } = require('url');
 const config = require('../config');
 const pool = require('../db');
 const { officeLimit, aiLimit } = require('../limit');
+const { recomputeCourse } = require('../services/courseLoad');
 const { analyzeAssignment } = require('../services/assignmentQuality');
 const { enrichExam } = require('../services/examQuality');
 const { analyzeExamCsv } = require('../services/examImport');
@@ -36,7 +37,6 @@ const {
     applyParams,
     rows,
     one,
-    mean,
     num,
     refreshRecs,
     myCourses,
@@ -350,7 +350,7 @@ async function analyzeReadable(doc, file) {
 
     const course = doc.course_id ? await one('SELECT clos FROM courses WHERE id = $1', [doc.course_id]) : null;
     const courseClos = (course && course.clos) || [];
-    const ai = await reviewDocument(() => reviewDocument(text.slice(0, 40000), doc.type, courseClos, doc.professor_id));
+    const ai = await aiLimit(() => reviewDocument(text.slice(0, 40000), doc.type, courseClos, doc.professor_id));
 
     const mentioned = new Set((text.match(/\bCLO\s*-?\s*\d+/gi) || []).map((s) => s.replace(/\D/g, '')));
     const cloCount = ai && courseClos.length ? ai.covered.length : mentioned.size;
@@ -428,7 +428,7 @@ async function analyzeReadable(doc, file) {
 
     let topicsAuto = null;
     if (doc.type === 'syllabus' && doc.course_id) {
-        topicsAuto = await reviewDocument(() => extractSyllabusTopics(text, doc.professor_id));
+        topicsAuto = await aiLimit(() => extractSyllabusTopics(text, doc.professor_id));
     }
     const units = unitsRaw.slice(0, 600).map((u) => ({ t: String(u.t).slice(0, 4000), w: wc(u.t), p: u.p || 0 }));
     return {
@@ -448,6 +448,7 @@ async function analyzeReadable(doc, file) {
 router.post(
     '/documents/:id/analyze',
     wrap(async (req, res) => {
+        if (!isId(req.params.id)) return fail(res, 400, 'Invalid document ID.', 'INVALID_DOCUMENT_ID');
         const doc = await one('SELECT * FROM documents WHERE id = $1 AND professor_id = $2', [req.params.id, req.user.id]);
         if (!doc) return fail(res, 404, 'Document not found.', 'DOCUMENT_NOT_FOUND');
 
@@ -507,6 +508,7 @@ router.post(
 router.get(
     '/documents/:id/download',
     wrap(async (req, res) => {
+        if (!isId(req.params.id)) return fail(res, 400, 'Invalid document ID.', 'INVALID_DOCUMENT_ID');
         const doc = await one('SELECT * FROM documents WHERE id = $1 AND professor_id = $2', [req.params.id, req.user.id]);
         if (!doc || !doc.file_path) return fail(res, 404, 'Document not found.', 'DOCUMENT_NOT_FOUND');
         const file = path.join(UPLOAD_DIR, path.basename(doc.file_path));
@@ -518,6 +520,7 @@ router.get(
 router.delete(
     '/documents/:id',
     wrap(async (req, res) => {
+        if (!isId(req.params.id)) return fail(res, 400, 'Invalid document ID.', 'INVALID_DOCUMENT_ID');
         const doc = await one('DELETE FROM documents WHERE id = $1 AND professor_id = $2 RETURNING file_path, type, course_id', [
             req.params.id,
             req.user.id,
@@ -561,6 +564,7 @@ router.get(
 router.delete(
     '/exams/:id',
     wrap(async (req, res) => {
+        if (!isId(req.params.id)) return fail(res, 400, 'Invalid exam ID.', 'INVALID_EXAM_ID');
         const r = await pool.query('DELETE FROM exams WHERE id = $1 AND professor_id = $2', [req.params.id, req.user.id]);
         if (!r.rowCount) return fail(res, 404, 'Exam not found.', 'EXAM_NOT_FOUND');
         await refreshRecs(req.user.id);
@@ -571,6 +575,7 @@ router.delete(
 router.post(
     '/exams/:id/analyze',
     wrap(async (req, res) => {
+        if (!isId(req.params.id)) return fail(res, 400, 'Invalid exam ID.', 'INVALID_EXAM_ID');
         const exam = await one('SELECT * FROM exams WHERE id = $1 AND professor_id = $2', [req.params.id, req.user.id]);
         if (!exam) return fail(res, 404, 'Exam not found.', 'EXAM_NOT_FOUND');
 
@@ -648,7 +653,6 @@ router.post(
 
         let updatedGrades = 0;
         if (assessmentId && Array.isArray(result.roster)) {
-            const { recomputeCourse } = require('../services/courseLoad');
             const map = await rows(
                 `SELECT e.student_id, u.university_id FROM enrollments e
                  JOIN users u ON u.id = e.student_id WHERE e.course_id = $1`,
@@ -663,17 +667,20 @@ router.post(
                 .map((item) => ({ sid: byUid[item.id], score: item.pct }));
 
             if (scoresPayload.length) {
-                await pool.tx(async (client) => {
-                    for (const s of scoresPayload) {
-                        const up = await client.query(
-                            `UPDATE assessments a SET score = $1, status = 'done'
-                             FROM enrollments e
-                             WHERE a.enrollment_id = e.id AND e.course_id = $2 AND a.course_assessment_id = $3 AND a.student_id = $4`,
-                            [s.score, course.id, assessmentId, s.sid],
-                        );
-                        updatedGrades += up.rowCount || 0;
-                    }
-                });
+                const sids = scoresPayload.map((x) => x.sid);
+                const scores = scoresPayload.map((x) => x.score);
+                const up = await pool.query(
+                    `UPDATE assessments a
+                        SET score = v.score, status = 'done'
+                       FROM enrollments e,
+                            unnest($1::int[], $2::numeric[]) AS v(sid, score)
+                      WHERE a.enrollment_id = e.id
+                        AND e.course_id = $3
+                        AND a.course_assessment_id = $4
+                        AND a.student_id = v.sid`,
+                    [sids, scores, course.id, assessmentId],
+                );
+                updatedGrades = up.rowCount || 0;
                 await recomputeCourse(course.id);
             }
         }
@@ -796,6 +803,7 @@ router.get(
 router.post(
     '/lectures/:id/analyze',
     wrap(async (req, res) => {
+        if (!isId(req.params.id)) return fail(res, 400, 'Invalid lecture set ID.', 'INVALID_LECTURE_ID');
         const lecture = await one('SELECT * FROM lectures WHERE id = $1 AND professor_id = $2', [req.params.id, req.user.id]);
         if (!lecture) return fail(res, 404, 'Lecture set not found.', 'LECTURE_NOT_FOUND');
         if (!lecture.course_id) return fail(res, 422, 'This lecture set is not linked to a course.', 'LECTURE_UNLINKED_COURSE');

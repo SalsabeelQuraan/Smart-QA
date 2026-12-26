@@ -5,14 +5,59 @@
   var statusEl = document.getElementById("status");
   var params = new URLSearchParams(window.location.search);
   var token = (params.get("token") || "").trim();
+  var TIMEOUT_MS = 15000;
+  var verified = false;
+
+  function tMsg(key, fallback) {
+    var i18n = window.qaI18n;
+    if (i18n && typeof i18n.t === "function") {
+      var val = i18n.t(key);
+      if (val && val !== key) return val;
+    }
+    return fallback;
+  }
+
+  function readStoredLang() {
+    if (window.qaStore && typeof window.qaStore.read === "function") {
+      return window.qaStore.read("qa-lang") || "";
+    }
+    try {
+      return (
+        localStorage.getItem("qa-lang") ||
+        sessionStorage.getItem("qa-lang") ||
+        ""
+      );
+    } catch (e) {
+      return "";
+    }
+  }
+
+  function applyStoredDirection() {
+    var lang = readStoredLang();
+    if (lang === "ar" || lang === "en") {
+      document.documentElement.lang = lang;
+      document.documentElement.dir = lang === "ar" ? "rtl" : "ltr";
+    }
+  }
+
+  function setStatus(cls, text, isError) {
+    if (!statusEl) return;
+    statusEl.className = cls;
+    statusEl.setAttribute("role", isError ? "alert" : "status");
+    statusEl.setAttribute("aria-live", isError ? "assertive" : "polite");
+    statusEl.textContent = text;
+  }
+
+  applyStoredDirection();
 
   if (!btn) return;
   if (!/^[a-fA-F0-9]{64}$/.test(token)) {
     btn.disabled = true;
-    if (statusEl) {
-      statusEl.className = "msg err";
-      statusEl.textContent = "Invalid verification link.";
-    }
+    setStatus(
+      "msg err",
+      tMsg("auth.invalidVerifyLink", "Invalid verification link."),
+      true,
+    );
     return;
   }
 
@@ -23,18 +68,31 @@
   } catch (e) {}
 
   btn.addEventListener("click", function () {
+    if (verified) return;
     btn.disabled = true;
-    if (statusEl) {
-      statusEl.className = "msg";
-      statusEl.textContent = "Verifying...";
-    }
+    setStatus("msg", tMsg("auth.verifying", "Verifying..."), false);
 
-    fetch("/api/auth/verify-email", {
+    var controller =
+      typeof AbortController !== "undefined" ? new AbortController() : null;
+    var timer = null;
+    var init = {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: {
+        "Content-Type": "application/json",
+        Accept: "application/json",
+      },
       credentials: "same-origin",
       body: JSON.stringify({ token: token }),
-    })
+    };
+
+    if (controller) {
+      init.signal = controller.signal;
+      timer = setTimeout(function () {
+        controller.abort();
+      }, TIMEOUT_MS);
+    }
+
+    fetch("/api/auth/verify-email", init)
       .then(function (r) {
         return r.text().then(function (txt) {
           var data = null;
@@ -49,31 +107,46 @@
         });
       })
       .then(function (res) {
+        clearTimeout(timer);
         if (res.ok) {
-          if (statusEl) {
-            statusEl.className = "msg ok";
-            statusEl.textContent = "Email verified! Redirecting...";
-          }
+          verified = true;
+          setStatus(
+            "msg ok",
+            tMsg(
+              "auth.emailVerifiedRedirect",
+              "Email verified! Redirecting...",
+            ),
+            false,
+          );
           setTimeout(function () {
             window.location.href = "/login.html?verified=1";
           }, 800);
         } else {
-          if (statusEl) {
-            statusEl.className = "msg err";
-            statusEl.textContent =
-              res.status === 429
-                ? "Too many attempts. Please wait a moment and try again."
-                : (res.data && res.data.message) ||
-                  "Verification link invalid or expired.";
-          }
+          var msg =
+            res.status === 429
+              ? tMsg(
+                  "auth.tooManyAttempts",
+                  "Too many attempts. Please wait a moment and try again.",
+                )
+              : (res.data && res.data.message) ||
+                tMsg(
+                  "auth.verifyExpired",
+                  "Verification link invalid or expired.",
+                );
+          setStatus("msg err", msg, true);
           btn.disabled = false;
         }
       })
-      .catch(function () {
-        if (statusEl) {
-          statusEl.className = "msg err";
-          statusEl.textContent = "Network error. Please try again.";
-        }
+      .catch(function (err) {
+        clearTimeout(timer);
+        var isTimeout = err && err.name === "AbortError";
+        setStatus(
+          "msg err",
+          isTimeout
+            ? tMsg("api.timeoutMsg", "Request timed out. Please try again.")
+            : tMsg("api.loadErrorMsg", "Network error. Please try again."),
+          true,
+        );
         btn.disabled = false;
       });
   });

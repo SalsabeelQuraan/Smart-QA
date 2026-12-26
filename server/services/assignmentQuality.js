@@ -10,7 +10,7 @@ const TASK_LINE = /^\s*(?:\d{1,2}\s*[.)]|task\s*\d*|question\s*\d*|part\s*\d*|pr
 const RUBRIC = /\b(?:rubric|grading criteria|marking scheme|evaluation criteria|assessment criteria)\b/i;
 const POINTS = /\d+(?:\.\d+)?\s*(?:pts?|points?|marks?|%)/gi;
 const DEADLINE = /\b(?:due|deadline|submit by|submission date)\b/i;
-const SUBMISSION = /\b(?:upload|submission format|file format|pdf|zip|word file|e-?mail|moodle|portal|via)\b/i;
+const SUBMISSION = /\b(?:upload|submission format|file format|pdf|zip|word file|e-?mail|moodle|portal|submit\s+via)\b/i;
 
 const SKILLS = {
     'Coding / technical': /\b(?:code|sql|query|implement|program|script|database|algorithm|schema)\b/i,
@@ -21,7 +21,7 @@ const SKILLS = {
 };
 
 function analyzeAssignment(text, opts) {
-    opts = opts || {};
+    const safeOpts = opts && typeof opts === 'object' ? opts : {};
     const srcText = String(text == null ? '' : text).slice(0, MAX_TEXT_CHARS);
     const issues = [];
     const tasks = srcText
@@ -43,12 +43,13 @@ function analyzeAssignment(text, opts) {
     }
 
     if (!DEADLINE.test(srcText)) issues.push({ severity: 'medium', text: 'No deadline is written in the document.' });
-    if (!SUBMISSION.test(srcText))
+    if (!SUBMISSION.test(srcText)) {
         issues.push({ severity: 'medium', text: 'No submission instructions (format, file type or where to upload).' });
+    }
 
     const need = Math.round(tasks.length * HOURS_PER_TASK * 10) / 10;
-    const expected = opts.expectedHours;
-    if (tasks.length && expected) {
+    const expected = Number(safeOpts.expectedHours);
+    if (tasks.length && Number.isFinite(expected) && expected > 0) {
         if (need > expected * 1.5) {
             issues.push({
                 severity: 'medium',
@@ -80,8 +81,12 @@ function analyzeAssignment(text, opts) {
     BLOOM.forEach((b) => (bloom[b] = 0));
     const tags = new Set();
     source.forEach((t) => {
-        bloom[classify({ t: t, w: (t.match(/\S+/g) || []).length })]++;
-        Object.keys(SKILLS).forEach((k) => SKILLS[k].test(t) && tags.add(k));
+        const rawLevel = classify({ t: t, w: (t.match(/\S+/g) || []).length });
+        const level = BLOOM.includes(rawLevel) ? rawLevel : 'Understand';
+        bloom[level]++;
+        Object.keys(SKILLS).forEach((k) => {
+            if (SKILLS[k].test(t)) tags.add(k);
+        });
     });
     const top = BLOOM.filter((b) => bloom[b] > 0).pop() || 'Remember';
     const higher = bloom.Apply + bloom.Analyze + bloom.Evaluate + bloom.Create;

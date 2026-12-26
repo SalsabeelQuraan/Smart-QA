@@ -5,7 +5,7 @@
      input.aiTopics = [{ coverage, slides }]  (from Claude, aligned with course.topics)
      docs[i].summary.bloom                    (Bloom counts from Claude, per document) */
 const config = require('../config');
-const C = config.lecture;
+const C = config.lecture || {};
 
 const BLOOM = ['Remember', 'Understand', 'Apply', 'Analyze', 'Evaluate', 'Create'];
 const READABILITY = Object.freeze({
@@ -46,7 +46,7 @@ const STOP = new Set(
 );
 
 function normalizeArabicText(s) {
-    return String(s)
+    return String(s || '')
         .toLowerCase()
         .replace(/[\u064B-\u065F\u0670\u0640]/g, '')
         .replace(/[أإآ]/g, 'ا')
@@ -56,7 +56,7 @@ function normalizeArabicText(s) {
 
 function stem(w) {
     if (/^[a-z]/.test(w)) {
-        if (w.length > 4 && /ies$/.test(w)) return w.replace(/ies$/, 'y'); // queries -> query
+        if (w.length > 4 && /ies$/.test(w)) return w.replace(/ies$/, 'y');
         if (w.length > 4) w = w.replace(/(ing|ed|es|s)$/, '');
         if (w.length > 4) w = w.replace(/e$/, '');
         return w;
@@ -83,12 +83,12 @@ const LEX = {
     Create: 'design create develop construct propose plan ' + 'صمم انشئ طور ابن اقترح خطط',
 };
 const VERB = {};
-Object.keys(LEX).forEach((lvl) =>
-    LEX[lvl].split(' ').forEach((w) => {
+for (const lvl of Object.keys(LEX)) {
+    for (const w of LEX[lvl].split(' ')) {
         const key = stem(w);
         if (key) VERB[key] = lvl;
-    }),
-);
+    }
+}
 
 const CODE =
     /(?:^|[^\p{L}\p{N}_])(?:select\s.+\sfrom|insert\s+into|create\s+table|def\s+\w+\(|function\s+\w*\(|for\s*\(|while\s*\(|public\s+static)(?:[^\p{L}\p{N}_]|$)|;\s*$/imu;
@@ -97,27 +97,31 @@ const EXAMPLE =
 const QUIZ = /(?:^|[^\p{L}\p{N}_])(?:quiz|exercise|question|practice|اختبار|تمرين|سؤال|تدريب)(?:[^\p{L}\p{N}_]|$)|[?؟]\s*$/imu;
 
 function levelOf(course) {
-    const explicit = parseInt(course.level, 10);
+    const safeCourse = course || {};
+    const explicit = parseInt(safeCourse.level, 10);
     if (explicit >= 1 && explicit <= 4) return explicit;
-    return clamp(parseInt((String(course.code).match(/\d/) || ['2'])[0], 10), 1, 4);
+    const match = String(safeCourse.code || '').match(/\d/);
+    return clamp(parseInt((match && match[0]) || '2', 10), 1, 4);
 }
 
 function classify(u) {
+    const unit = u || {};
+    const text = String(unit.t || '');
     const hits = {};
-    BLOOM.forEach((b) => (hits[b] = 0));
-    tokens(u.t).forEach((t) => {
+    for (const b of BLOOM) hits[b] = 0;
+    for (const t of tokens(text)) {
         if (VERB[t]) hits[VERB[t]]++;
-    });
-    if (CODE.test(u.t)) hits.Apply += 2;
+    }
+    if (CODE.test(text)) hits.Apply += 2;
     let best = null;
     let max = 0;
-    BLOOM.forEach((b) => {
+    for (const b of BLOOM) {
         if (hits[b] > max) {
             max = hits[b];
             best = b;
         }
-    });
-    return best || (u.w < 40 ? 'Remember' : 'Understand');
+    }
+    return best || (Number(unit.w || 0) < 40 ? 'Remember' : 'Understand');
 }
 
 function kindOf(u) {
@@ -130,9 +134,14 @@ function kindOf(u) {
 
 function readability(text, words) {
     if (!words) return 0;
-    const sents = Math.max(1, text.split(/[.!؟?\n]+/).filter((s) => s.trim()).length);
+    const sents = Math.max(
+        1,
+        String(text || '')
+            .split(/[.!؟?\n]+/)
+            .filter((s) => s.trim()).length,
+    );
     const asl = words / sents;
-    const awl = (text.replace(/\s+/g, '').length || 1) / words;
+    const awl = (String(text || '').replace(/\s+/g, '').length || 1) / words;
     const score =
         100 -
         Math.max(0, asl - READABILITY.maxAvgSentenceLen) * READABILITY.sentenceLenPenalty -
@@ -143,10 +152,12 @@ function readability(text, words) {
 function evalTopics(topics, units, aiTopics) {
     const total = units.length || 1;
     const all = new Set();
-    units.forEach((u) => u.tok.forEach((x) => all.add(x)));
+    for (const u of units) {
+        for (const x of u.tok) all.add(x);
+    }
 
     const T = topics.map((t) => ({
-        t: t,
+        t,
         tk: Array.from(new Set(tokens(t.name + ' ' + (t.keywords || []).join(' ')))),
     }));
     const mentions = T.map(() => 0);
@@ -199,32 +210,32 @@ function evalTopics(topics, units, aiTopics) {
             name: x.t.name,
             week: x.t.week || null,
             taughtWeek: median(taught[i]),
-            coverage: coverage,
+            coverage,
             slides: slideCount,
-            status: status,
+            status,
             share: Math.round((100 * slideCount) / total),
         };
     });
-    return { list: list, unitTopic: unitTopic };
+    return { list, unitTopic };
 }
 
 function designOf(docs, examplesPct) {
     const f = {};
-    let runs = 0,
-        small = 0,
-        picSlides = 0,
-        slides = 0,
-        files = 0;
-    docs.forEach((d) => {
-        const g = d.design;
-        if (!g) return;
+    let runs = 0;
+    let small = 0;
+    let picSlides = 0;
+    let slides = 0;
+    let files = 0;
+    for (const d of docs) {
+        const g = d && d.design;
+        if (!g) continue;
         files++;
-        Object.keys(g.fonts || {}).forEach((k) => (f[k] = (f[k] || 0) + g.fonts[k]));
+        for (const k of Object.keys(g.fonts || {})) f[k] = (f[k] || 0) + g.fonts[k];
         runs += g.runs || 0;
         small += g.small || 0;
         picSlides += g.picSlides || 0;
         slides += g.slides || 0;
-    });
+    }
     if (!files) return null;
 
     const fonts = Object.keys(f)
@@ -238,33 +249,35 @@ function designOf(docs, examplesPct) {
     if (examplesPct < C.examplesMin) score -= DESIGN.examplesPenalty;
     return {
         score: clamp(score, 0, 100),
-        files: files,
+        files,
         fonts: fonts.slice(0, 5),
         fontCount: fonts.length,
         smallTextPct: smallPct,
-        visualPct: visualPct,
+        visualPct,
     };
 }
 
 function buildLectureSet(input) {
-    const course = input.course;
-    const docs = input.docs;
-    const assessed = input.assessed;
-    const aiTopics = input.aiTopics || null;
+    const safeInput = input && typeof input === 'object' ? input : {};
+    const course = safeInput.course || {};
+    const docs = Array.isArray(safeInput.docs) ? safeInput.docs : [];
+    const assessed =
+        safeInput.assessed instanceof Set ? safeInput.assessed : new Set(Array.isArray(safeInput.assessed) ? safeInput.assessed : []);
+    const aiTopics = safeInput.aiTopics || null;
 
     const units = [];
     const unitsByDoc = new Map();
-    docs.forEach((d) => {
+    for (const d of docs) {
         const list = [];
-        (d.units || []).forEach((u) => {
+        for (const u of d.units || []) {
             const entry = { doc: d, t: u.t || '', w: u.w || 0, p: u.p || 0 };
             units.push(entry);
             list.push(entry);
-        });
+        }
         unitsByDoc.set(d, list);
-    });
+    }
     const total = units.length;
-    units.forEach((u) => (u.tok = new Set(tokens(u.t))));
+    for (const u of units) u.tok = new Set(tokens(u.t));
 
     const tr = evalTopics(
         (course.topics || []).filter((t) => t && t.name),
@@ -274,18 +287,18 @@ function buildLectureSet(input) {
     const extra = [];
     if (tr.list.length) {
         let offset = 0;
-        docs.forEach((d) => {
+        for (const d of docs) {
             const us = unitsByDoc.get(d) || [];
             const n = us.length;
-            if (!n) return;
+            if (!n) continue;
             let unmappedCount = 0;
             for (let k = 0; k < n; k++) {
                 if (tr.unitTopic[offset + k] < 0) unmappedCount++;
             }
             offset += n;
             const unmapped = unmappedCount / n;
-            if (unmapped >= C.extraShare) extra.push({ title: String(d.name).replace(/\.[^.]+$/, ''), share: pct(unmapped) });
-        });
+            if (unmapped >= C.extraShare) extra.push({ title: String(d.name || '').replace(/\.[^.]+$/, ''), share: pct(unmapped) });
+        }
     }
     units.forEach((u, i) => {
         const ti = tr.unitTopic[i];
@@ -295,30 +308,32 @@ function buildLectureSet(input) {
     });
 
     const lvl = levelOf(course);
-    const prof = C.levels[lvl];
-    const sessionsPerWeek = clamp(parseInt(course.sessions_per_week, 10) || C.sessionsPerWeek, 1, 7);
-    const sessions = C.weeks * sessionsPerWeek;
+    const levelsMap = C.levels || {};
+    const prof = levelsMap[lvl] || levelsMap[2] || { maxWords: 120, minRead: 50 };
+    const weeks = C.weeks || 16;
+    const sessionsPerWeek = clamp(parseInt(course.sessions_per_week, 10) || C.sessionsPerWeek || 2, 1, 7);
+    const sessions = weeks * sessionsPerWeek;
 
-    const words = new Array(C.weeks).fill(0);
-    units.forEach((u) => {
-        if (u.week >= 1 && u.week <= C.weeks) words[u.week - 1] += u.w;
-    });
+    const words = new Array(weeks).fill(0);
+    for (const u of units) {
+        if (u.week >= 1 && u.week <= weeks) words[u.week - 1] += u.w;
+    }
     const capacity = sessionsPerWeek * (C.wordsPerSession || 3000);
     const weeklyLoad = words.map((w) => clamp(Math.round((w / capacity) * 100), 0, 100));
 
     const bloom = {};
-    BLOOM.forEach((b) => (bloom[b] = 0));
+    for (const b of BLOOM) bloom[b] = 0;
     const aiDocs = new Set();
-    docs.forEach((d) => {
+    for (const d of docs) {
         const b = d.summary && d.summary.bloom;
         if (b && sum(BLOOM.map((k) => b[k] || 0)) > 0) {
             aiDocs.add(d);
-            BLOOM.forEach((k) => (bloom[k] += Number(b[k]) || 0));
+            for (const k of BLOOM) bloom[k] += Number(b[k]) || 0;
         }
-    });
-    units.forEach((u) => {
+    }
+    for (const u of units) {
         if (!aiDocs.has(u.doc)) bloom[u.bloom]++;
-    });
+    }
     const bloomTotal = sum(BLOOM.map((b) => bloom[b]));
     const bloomSource = !aiDocs.size ? 'rules' : aiDocs.size === docs.length ? 'ai' : 'mixed';
 
@@ -328,12 +343,12 @@ function buildLectureSet(input) {
     }));
 
     const matchers = (course.clos || []).map((c) => {
-        const n = (String(c.code).match(/\d+/) || [''])[0];
+        const n = (String(c.code || '').match(/\d+/) || [''])[0];
         const re = n ? new RegExp('CLO\\s*-?\\s*0*' + n + '(?!\\d)', 'i') : null;
         const tk = Array.from(new Set(tokens(c.text || '')));
         const need = Math.max(1, Math.ceil(tk.length * 0.5));
         return {
-            c: c,
+            c,
             test: (u) => (re && re.test(u.t)) || (tk.length > 0 && tk.filter((k) => u.tok.has(k)).length >= need),
             testSet: (set) => tk.length > 0 && tk.filter((k) => set.has(k)).length >= need,
         };
@@ -341,7 +356,9 @@ function buildLectureSet(input) {
 
     const docSets = docs.map((d) => {
         const s = new Set();
-        (unitsByDoc.get(d) || []).forEach((u) => u.tok.forEach((k) => s.add(k)));
+        for (const u of unitsByDoc.get(d) || []) {
+            for (const k of u.tok) s.add(k);
+        }
         return s;
     });
 
@@ -369,10 +386,12 @@ function buildLectureSet(input) {
         const w = sum(us.map((u) => u.w));
         const wk = d.week || us.map((u) => u.week).filter(Boolean)[0] || null;
         const secTok = new Set();
-        us.forEach((u) => u.tok.forEach((t) => secTok.add(t)));
+        for (const u of us) {
+            for (const t of u.tok) secTok.add(t);
+        }
         return {
             id: 's' + d.id,
-            title: String(d.name).replace(/\.[^.]+$/, ''),
+            title: String(d.name || '').replace(/\.[^.]+$/, ''),
             week: wk,
             clos: matchers.filter((m) => us.some(m.test) || m.testSet(secTok)).map((m) => m.c.code),
             slides: us.length,
@@ -382,19 +401,20 @@ function buildLectureSet(input) {
     });
 
     const examplesPct = total ? pct(units.filter((u) => EXAMPLE.test(u.t) || CODE.test(u.t)).length / total) : 0;
+    const slidesRange = C.slidesPerSession || { min: 1, max: 30 };
     const suitability = {
         level: lvl,
-        weeks: C.weeks,
-        sessions: sessions,
-        sessionsPerWeek: sessionsPerWeek,
+        weeks,
+        sessions,
+        sessionsPerWeek,
         slidesPerSession: Math.round((total / sessions) * 10) / 10,
-        range: [C.slidesPerSession.min, C.slidesPerSession.max],
+        range: [slidesRange.min, slidesRange.max],
         avgWords: total ? Math.round(sum(units.map((u) => u.w)) / total) : 0,
         maxWords: prof.maxWords,
         avgReadability: Math.round(mean(sections.map((s) => s.readability))),
         minRead: prof.minRead,
         weeksCovered: words.filter((w) => w > 0).length,
-        examplesPct: examplesPct,
+        examplesPct,
     };
     const design = designOf(docs, examplesPct);
 
@@ -429,31 +449,24 @@ function buildLectureSet(input) {
             text: 'Only ' + examplesPct + '% of slides contain an example or code. Aim for at least ' + C.examplesMin + '%.',
         });
     }
-    tr.list
-        .filter((t) => t.status === 'over')
-        .forEach((t) => {
-            rec.push({
-                sev: 'medium',
-                title: 'Over-emphasised: ' + t.name,
-                text: t.slides + ' slides (' + t.share + '% of the material). Consider trimming or merging to free time for weaker topics.',
-            });
+    for (const t of tr.list.filter((t) => t.status === 'over')) {
+        rec.push({
+            sev: 'medium',
+            title: 'Over-emphasised: ' + t.name,
+            text: t.slides + ' slides (' + t.share + '% of the material). Consider trimming or merging to free time for weaker topics.',
         });
-    if (suitability.slidesPerSession > C.slidesPerSession.max) {
+    }
+    if (suitability.slidesPerSession > slidesRange.max) {
         rec.push({
             sev: 'high',
             title: 'Too much material per session',
-            text:
-                suitability.slidesPerSession + ' slides per session on average (max ' + C.slidesPerSession.max + '). Split or cut content.',
+            text: suitability.slidesPerSession + ' slides per session on average (max ' + slidesRange.max + '). Split or cut content.',
         });
-    } else if (total && suitability.slidesPerSession < C.slidesPerSession.min) {
+    } else if (total && suitability.slidesPerSession < slidesRange.min) {
         rec.push({
             sev: 'medium',
             title: 'Material may be too little for the term',
-            text:
-                suitability.slidesPerSession +
-                ' slides per session (min ' +
-                C.slidesPerSession.min +
-                '). Check that all weeks are covered.',
+            text: suitability.slidesPerSession + ' slides per session (min ' + slidesRange.min + '). Check that all weeks are covered.',
         });
     }
     if (suitability.avgWords > prof.maxWords) {
@@ -484,17 +497,17 @@ function buildLectureSet(input) {
     return {
         slides: total,
         topics: tr.list,
-        sections: sections,
-        weeklyLoad: weeklyLoad,
+        sections,
+        weeklyLoad,
         weeklyTime: [],
-        mix: mix,
-        bloom: bloom,
-        bloomSource: bloomSource,
-        clos: clos,
-        suitability: suitability,
-        design: design,
+        mix,
+        bloom,
+        bloomSource,
+        clos,
+        suitability,
+        design,
         recommendations: rec,
-        extra: extra,
+        extra,
     };
 }
 

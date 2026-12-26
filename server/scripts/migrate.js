@@ -7,7 +7,14 @@ const pool = require('../db');
 
 const LOCK_ID = 727001;
 
-(async () => {
+function compareMigrationNames(a, b) {
+    const numA = parseInt((a.match(/^(\d+)/) || [])[1] || '0', 10);
+    const numB = parseInt((b.match(/^(\d+)/) || [])[1] || '0', 10);
+    if (numA !== numB) return numA - numB;
+    return a.localeCompare(b);
+}
+
+async function runMigrations() {
     const client = await pool.connect();
     let locked = false;
     try {
@@ -22,7 +29,7 @@ const LOCK_ID = 727001;
             ? fs
                   .readdirSync(dir)
                   .filter((f) => /^\d+.*\.sql$/.test(f))
-                  .sort((a, b) => (a < b ? -1 : a > b ? 1 : 0))
+                  .sort(compareMigrationNames)
             : [];
 
         const { rows } = await client.query('SELECT name FROM schema_migrations');
@@ -52,7 +59,9 @@ const LOCK_ID = 727001;
         client.release();
         await pool.end().catch(() => {});
     }
-})().catch((err) => {
+}
+
+runMigrations().catch((err) => {
     console.error('Migration failed:', err);
     process.exit(1);
 });

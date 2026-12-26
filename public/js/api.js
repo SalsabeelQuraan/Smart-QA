@@ -55,6 +55,8 @@
     },
   };
 
+  var redirecting401 = false;
+
   // Remove legacy token storage left over from pre-cookie sessions.
   remove("qa-token");
   remove("qa-token", sessionStorage);
@@ -68,14 +70,19 @@
     return fallback;
   }
 
-  function getUser() {
-    var raw = read(config.userKey) || read(config.userKey, sessionStorage);
+  function parseUser(raw) {
     if (!raw) return null;
     try {
       return JSON.parse(raw);
     } catch (e) {
       return null;
     }
+  }
+
+  function getUser() {
+    var primary = parseUser(read(config.userKey, localStorage));
+    if (primary) return primary;
+    return parseUser(read(config.userKey, sessionStorage));
   }
 
   function isAuthed() {
@@ -100,7 +107,7 @@
   function updateUser(patch) {
     var user = Object.assign({}, getUser() || {}, patch || {});
     var area =
-      read(config.userKey) != null
+      read(config.userKey, localStorage) != null
         ? localStorage
         : read(config.userKey, sessionStorage) != null
           ? sessionStorage
@@ -152,6 +159,16 @@
     return err;
   }
 
+  function handleUnauthorized() {
+    clearSession();
+    if (redirecting401) return;
+    var targetLogin = loginUrl();
+    if (global.location.pathname.indexOf(config.loginPage) === -1) {
+      redirecting401 = true;
+      global.location.href = targetLogin;
+    }
+  }
+
   function request(path, options) {
     options = options || {};
     var method = (options.method || "GET").toUpperCase();
@@ -195,11 +212,7 @@
         clearTimeout(timer);
 
         if (res.status === 401 && options.auth !== false) {
-          clearSession();
-          var targetLogin = loginUrl();
-          if (global.location.pathname.indexOf(config.loginPage) === -1) {
-            global.location.href = targetLogin;
-          }
+          handleUnauthorized();
           throw makeError("unauthorized", 401);
         }
         if (options.raw) {
@@ -279,6 +292,11 @@
       var xhr = new XMLHttpRequest();
       xhr.open(opts.method || "POST", buildUrl(path, opts.params));
       xhr.setRequestHeader("Accept", "application/json");
+      if (opts.headers) {
+        Object.keys(opts.headers).forEach(function (k) {
+          xhr.setRequestHeader(k, opts.headers[k]);
+        });
+      }
       xhr.withCredentials = true;
 
       if (xhr.upload && typeof onProgress === "function") {
@@ -292,11 +310,8 @@
         try {
           if (xhr.responseText) data = JSON.parse(xhr.responseText);
         } catch (e) {}
-        if (xhr.status === 401) {
-          clearSession();
-          if (global.location.pathname.indexOf(config.loginPage) === -1) {
-            global.location.href = loginUrl();
-          }
+        if (xhr.status === 401 && opts.auth !== false) {
+          handleUnauthorized();
           return reject(makeError("unauthorized", 401));
         }
         if (xhr.status >= 200 && xhr.status < 300) return resolve(data);
@@ -394,6 +409,7 @@
         { email: email, password: password, remember: !!remember },
         { auth: false },
       ).then(function (d) {
+        redirecting401 = false;
         setSession(d, !!remember);
         return d;
       });
@@ -401,7 +417,10 @@
     register: function (payload) {
       return post("/api/auth/register", payload, { auth: false }).then(
         function (d) {
-          if (d && d.user) setSession(d, true);
+          if (d && d.user) {
+            redirecting401 = false;
+            setSession(d, true);
+          }
           return d;
         },
       );

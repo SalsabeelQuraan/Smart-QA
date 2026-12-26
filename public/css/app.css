@@ -180,6 +180,7 @@ input[type="date"]::-webkit-calendar-picker-indicator {
 
 .dash table th {
   white-space: nowrap;
+  text-align: start;
 }
 
 * {
@@ -224,7 +225,8 @@ html[dir="rtl"] #sidebar nav a[aria-current="page"] {
 
 input:not([type="checkbox"]):not([type="radio"]):focus-visible,
 textarea:focus-visible {
-  outline: none;
+  outline: 2px solid rgb(var(--sec) / 0.55);
+  outline-offset: 1px;
 }
 
 select:focus-visible {
@@ -291,6 +293,7 @@ svg polyline title {
   #sidebar,
   #topbar,
   #toast,
+  [role="dialog"],
   button,
   select,
   input,
@@ -302,7 +305,8 @@ svg polyline title {
     display: none !important;
   }
 
-  .ps-72 {
+  .ps-72,
+  .lg\:ps-72 {
     padding-inline-start: 0 !important;
   }
 

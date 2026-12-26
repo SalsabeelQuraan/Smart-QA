@@ -22,12 +22,16 @@ DECLARE
     other     INT;
     r         RECORD;
 BEGIN
-    DELETE FROM resources WHERE course IN ('CS301', 'CS350', 'CS320', 'MATH240') AND professor_id IS NULL;
-    DELETE FROM users WHERE email IN (
-        'prof@smartqa.test', 'student@smartqa.test',
-        'lina@smartqa.test', 'noor@smartqa.test', 'sara@smartqa.test', 'amr@smartqa.test',
-        'omar@smartqa.test', 'rana@smartqa.test', 'khaled@smartqa.test'
-    );
+    DELETE FROM resources
+     WHERE course IN ('CS301', 'CS350', 'CS320', 'MATH240')
+       AND professor_id IS NULL;
+
+    DELETE FROM users
+     WHERE email IN (
+         'prof@smartqa.test', 'student@smartqa.test',
+         'lina@smartqa.test', 'noor@smartqa.test', 'sara@smartqa.test', 'amr@smartqa.test',
+         'omar@smartqa.test', 'rana@smartqa.test', 'khaled@smartqa.test'
+     );
 
     INSERT INTO users (name, email, password_hash, role, department, last_login)
     VALUES ('Dr. Hala Mansour', 'prof@smartqa.test', pw, 'professor', 'Computer Science', NOW() - INTERVAL '1 day')
@@ -182,10 +186,14 @@ BEGIN
     ) AS t(name, email) LOOP
         INSERT INTO users (name, email, password_hash, role, department, university_id)
         SELECT r.name, r.email, pw, 'student', 'Computer Science', s.student_id
-        FROM risk_students s WHERE s.professor_id = prof AND s.name = r.name
-        RETURNING id INTO other;
+        FROM risk_students s
+        WHERE s.professor_id = prof AND s.name = r.name
+        ON CONFLICT (email) DO NOTHING;
 
-        UPDATE risk_students SET user_id = other WHERE professor_id = prof AND name = r.name;
+        SELECT id INTO other FROM users WHERE email = r.email;
+        IF other IS NOT NULL THEN
+            UPDATE risk_students SET user_id = other WHERE professor_id = prof AND name = r.name;
+        END IF;
     END LOOP;
 
     INSERT INTO interventions (professor_id, student_id, type, status, created_at)
@@ -307,15 +315,19 @@ BEGIN
     ) AS t(name, email, badge, pts, uid_num) LOOP
         INSERT INTO users (name, email, password_hash, role, department, university_id)
         VALUES (r.name, r.email, pw, 'student', 'Computer Science', r.uid_num)
-        RETURNING id INTO other;
-        INSERT INTO student_badges (student_id, name, description, category, icon, points, current, target, earned_at)
-        VALUES (other, r.badge, 'Earned badge.', 'academic', 'military_tech', r.pts, 1, 1, NOW() - INTERVAL '10 days')
-        ON CONFLICT DO NOTHING;
+        ON CONFLICT (email) DO NOTHING;
 
-        INSERT INTO enrollments (student_id, term, term_start, code, name, professor, credits, room, schedule, status, course_id)
-        VALUES (other, 'Fall 2026', ts, 'CS301', 'Database Systems', 'Dr. Hala Mansour', 3, 'IT-204',
-        '[{"day":0,"start":"09:00","end":"10:30"},{"day":2,"start":"09:00","end":"10:30"}]'::jsonb,
-        'active', c1);
+        SELECT id INTO other FROM users WHERE email = r.email;
+        IF other IS NOT NULL THEN
+            INSERT INTO student_badges (student_id, name, description, category, icon, points, current, target, earned_at)
+            VALUES (other, r.badge, 'Earned badge.', 'academic', 'military_tech', r.pts, 1, 1, NOW() - INTERVAL '10 days')
+            ON CONFLICT DO NOTHING;
+
+            INSERT INTO enrollments (student_id, term, term_start, code, name, professor, credits, room, schedule, status, course_id)
+            VALUES (other, 'Fall 2026', ts, 'CS301', 'Database Systems', 'Dr. Hala Mansour', 3, 'IT-204',
+            '[{"day":0,"start":"09:00","end":"10:30"},{"day":2,"start":"09:00","end":"10:30"}]'::jsonb,
+            'active', c1);
+        END IF;
     END LOOP;
 
     INSERT INTO resources (course, type, title, description, url, week, size, duration, views, added_at) VALUES

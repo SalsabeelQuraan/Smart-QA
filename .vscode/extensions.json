@@ -1,1 +1,7 @@
-{ "recommendations": ["esbenp.prettier-vscode", "bradlc.vscode-tailwindcss"] }
+{
+  "editor.defaultFormatter": "esbenp.prettier-vscode",
+  "editor.formatOnSave": true,
+  "tailwindCSS.experimental.classRegex": [
+    ["className\\s*=\\s*[\"']([^\"']*)[\"']", "[\"'`]([^\"'`]*)[\"'`]"]
+  ]
+}

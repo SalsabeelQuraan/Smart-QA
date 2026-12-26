@@ -5,14 +5,20 @@ const { sendMail } = require('./mailer');
 const MAIL_CONCURRENCY = 3;
 
 async function runWithConcurrency(items, limit, fn) {
-    const queue = items.slice();
-    const workers = Array.from({ length: Math.min(limit, queue.length) }, async () => {
-        while (queue.length) {
-            const item = queue.shift();
-            await fn(item);
+    let cursor = 0;
+    const workerCount = Math.min(limit, items.length);
+    const workers = Array.from({ length: workerCount }, async () => {
+        while (cursor < items.length) {
+            const idx = cursor++;
+            await fn(items[idx]);
         }
     });
     await Promise.all(workers);
+}
+
+function formatDueDate(dueAt) {
+    const dt = dueAt instanceof Date ? dueAt : new Date(dueAt);
+    return Number.isFinite(dt.getTime()) ? dt.toDateString() : String(dueAt || '');
 }
 
 async function sendWeeklyDigests({ force = false } = {}) {
@@ -71,7 +77,7 @@ async function sendWeeklyDigests({ force = false } = {}) {
         try {
             const due = dueByStudent.get(s.id) || [];
             const lines = due.length
-                ? due.map((d) => `- ${d.code}: ${d.title} (${new Date(d.due_at).toDateString()})`).join('\n')
+                ? due.map((d) => `- ${d.code}: ${d.title} (${formatDueDate(d.due_at)})`).join('\n')
                 : 'No deadlines this week.';
 
             const greetingName = s.name && s.name.trim() ? s.name.trim() : 'Student';
@@ -93,7 +99,8 @@ async function sendWeeklyDigests({ force = false } = {}) {
     });
 
     if (updatedIds.length) {
-        await pool.query('UPDATE users SET last_digest_at = NOW() WHERE id = ANY($1::int[])', [updatedIds]);
+        const uniqueIds = Array.from(new Set(updatedIds));
+        await pool.query('UPDATE users SET last_digest_at = NOW() WHERE id = ANY($1::int[])', [uniqueIds]);
     }
 }
 

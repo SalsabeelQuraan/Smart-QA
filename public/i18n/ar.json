@@ -965,7 +965,12 @@
     "msgFail": "حدث خطأ. حاول مرة أخرى.",
     "msgDeleted": "تم حذف الحساب.",
     "never": "أبداً",
-    "member2": "عضو"
+    "member2": "عضو",
+    "profilePasswordLabel": "كلمة المرور الحالية (مطلوبة لتغيير البريد الإلكتروني)",
+    "newPwPlaceholder": "10+ أحرف، حروف وأرقام",
+    "themeLight": "فاتح",
+    "themeDark": "داكن",
+    "passwordPlaceholder": "كلمة المرور"
   },
   "achievements": {
     "pageTitle": "Smart QA — الإنجازات",

@@ -7,7 +7,7 @@
      onSave    function(wrapper) that must return a Promise.
                If the Promise rejects, the error message is shown inside the modal and it stays open.
                If it resolves, the modal closes.
-     options   { saveText: 'Save', danger: false, hideCancel: false, keepOpen: false }
+     options   { saveText: 'Save', danger: false, hideCancel: false, keepOpen: false, disableBackdropClose: false }
 
    Returns the modal element, so you can query inputs inside it:  wrapper.querySelector('[name=title]')
    Also exposed: modal.esc(text), modal.close(wrap), and modal.INPUT (the Tailwind classes used for inputs). */
@@ -99,19 +99,31 @@
 
     var previous = document.activeElement;
     var closed = false;
+    var saving = false;
 
     function close() {
       if (closed) return;
       closed = true;
+      wrap._qaClose = null;
       wrap.remove();
       document.removeEventListener("keydown", onKey);
-      if (previous && typeof previous.focus === "function") previous.focus();
+      if (
+        previous &&
+        previous !== document.body &&
+        previous.isConnected &&
+        typeof previous.focus === "function"
+      ) {
+        previous.focus();
+      }
     }
 
     wrap._qaClose = close;
 
     function onKey(e) {
-      if (e.key === "Escape") return close();
+      if (e.key === "Escape") {
+        if (saving) return;
+        return close();
+      }
       if (e.key !== "Tab") return;
 
       var items = Array.prototype.filter.call(
@@ -134,13 +146,21 @@
     document.addEventListener("keydown", onKey);
 
     wrap.addEventListener("click", function (e) {
-      if (e.target === wrap || e.target.closest("[data-x]")) return close();
+      if (e.target.closest("[data-x]")) {
+        if (saving) return;
+        return close();
+      }
+      if (e.target === wrap && !opts.disableBackdropClose) {
+        if (saving) return;
+        return close();
+      }
 
       var ok = e.target.closest("[data-ok]");
-      if (!ok) return;
+      if (!ok || saving) return;
 
       var err = wrap.querySelector("[data-err]");
       if (err) err.classList.add("hidden");
+      saving = true;
       ok.disabled = true;
 
       Promise.resolve()
@@ -148,6 +168,7 @@
           return typeof onSave === "function" ? onSave(wrap) : undefined;
         })
         .then(function () {
+          saving = false;
           if (closed || !wrap.isConnected) return;
           if (opts.keepOpen) {
             ok.disabled = false;
@@ -156,6 +177,7 @@
           close();
         })
         .catch(function (ex) {
+          saving = false;
           if (closed || !wrap.isConnected) return;
           ok.disabled = false;
           if (err) {

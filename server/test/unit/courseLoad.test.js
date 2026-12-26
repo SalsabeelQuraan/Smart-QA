@@ -10,7 +10,7 @@ test('always returns 16 weeks', () => {
     const r = buildWeeks([], START);
     assert.equal(r.weekHours.length, 16);
     assert.equal(r.index.length, 16);
-    r.index.forEach((v) => assert.equal(v, 0));
+    assert.ok(r.index.every((v) => v === 0));
 });
 
 test('an assignment adds its default hours to its own week', () => {
@@ -45,11 +45,13 @@ test('the index never goes above 100', () => {
     assert.equal(r.index[1], 100);
 });
 
-test('dates outside the 16 weeks are ignored', () => {
+test('dates outside the 16 weeks and invalid dates are ignored', () => {
     const list = [
         { type: 'assignment', due_at: '2026-08-01' },
         { type: 'assignment', due_at: '2027-03-01' },
+        { type: 'assignment', due_at: 'not-a-date' },
+        { type: 'assignment', due_at: null },
     ];
     const r = buildWeeks(list, START);
-    r.weekHours.forEach((h) => assert.equal(h, 0));
+    assert.ok(r.weekHours.every((h) => h === 0));
 });

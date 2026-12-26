@@ -30,20 +30,31 @@
       class="fixed start-0 top-0 h-full w-72 bg-card border-e border-high z-50 flex flex-col justify-between overflow-y-auto"
     ></aside>
 
-    <div class="ps-72">
+    <div class="lg:ps-72">
       <header
         id="topbar"
-        class="fixed top-0 start-72 end-0 h-16 bg-surface/85 backdrop-blur-xl border-b border-high z-40 px-6 flex items-center justify-between gap-3"
+        class="fixed top-0 start-0 lg:start-72 end-0 h-16 bg-surface/85 backdrop-blur-xl border-b border-high z-40 px-6 flex items-center justify-between gap-3"
       ></header>
 
-      <main class="dash pt-16 min-h-screen bg-low px-6 pb-6">
+      <main
+        id="main"
+        tabindex="-1"
+        class="dash pt-16 min-h-screen bg-low px-6 pb-6"
+      >
         <div class="flex flex-col gap-6 pt-6">
           <section
             class="flex flex-col lg:flex-row lg:items-center justify-between gap-4 bg-card p-6 rounded-xl"
           >
             <div>
-              <h1 class="text-3xl font-bold text-pri">Settings</h1>
-              <p id="meta" class="text-sm text-onv mt-1">
+              <h1 class="text-3xl font-bold text-pri" data-i18n="setTitle">
+                Settings
+              </h1>
+              <p
+                id="meta"
+                aria-live="polite"
+                class="text-sm text-onv mt-1"
+                data-i18n="setSub"
+              >
                 Manage your profile, security and preferences.
               </p>
             </div>
@@ -53,16 +64,18 @@
                 type="button"
                 class="inline-flex items-center gap-1 px-4 py-2 rounded-lg bg-high text-pri text-sm font-semibold hover:opacity-80"
               >
-                <span class="material-symbols-outlined">restart_alt</span
-                ><span>Reset Changes</span>
+                <span class="material-symbols-outlined" aria-hidden="true"
+                  >restart_alt</span
+                ><span data-i18n="reset">Reset Changes</span>
               </button>
               <button
                 id="saveAll"
                 type="button"
                 class="inline-flex items-center gap-1 px-4 py-2 rounded-lg bg-pri text-onpri text-sm font-semibold hover:opacity-90"
               >
-                <span class="material-symbols-outlined">save</span
-                ><span>Save Changes</span>
+                <span class="material-symbols-outlined" aria-hidden="true"
+                  >save</span
+                ><span data-i18n="saveAll">Save Changes</span>
               </button>
             </div>
           </section>
@@ -73,8 +86,12 @@
                 <h2
                   class="text-xl font-semibold text-pri flex items-center gap-1"
                 >
-                  <span class="material-symbols-outlined text-sec">person</span>
-                  <span>Profile</span>
+                  <span
+                    class="material-symbols-outlined text-sec"
+                    aria-hidden="true"
+                    >person</span
+                  >
+                  <span data-i18n="profile">Profile</span>
                 </h2>
 
                 <div class="flex items-center gap-4">
@@ -99,7 +116,10 @@
                   novalidate
                 >
                   <div class="flex flex-col gap-1">
-                    <label for="name" class="text-xs font-semibold text-onv"
+                    <label
+                      for="name"
+                      class="text-xs font-semibold text-onv"
+                      data-i18n="name"
                       >Full name</label
                     >
                     <input
@@ -107,6 +127,7 @@
                       name="name"
                       type="text"
                       autocomplete="name"
+                      aria-describedby="nameErr"
                       class="px-3 py-2.5 bg-low rounded-lg text-sm focus:outline-none focus:ring-1 focus:ring-sec"
                     />
                     <span
@@ -116,7 +137,10 @@
                     ></span>
                   </div>
                   <div class="flex flex-col gap-1">
-                    <label for="email" class="text-xs font-semibold text-onv"
+                    <label
+                      for="email"
+                      class="text-xs font-semibold text-onv"
+                      data-i18n="email"
                       >Email</label
                     >
                     <input
@@ -124,6 +148,7 @@
                       name="email"
                       type="email"
                       autocomplete="email"
+                      aria-describedby="emailErr"
                       class="px-3 py-2.5 bg-low rounded-lg text-sm focus:outline-none focus:ring-1 focus:ring-sec"
                     />
                     <span
@@ -136,6 +161,7 @@
                     <label
                       for="department"
                       class="text-xs font-semibold text-onv"
+                      data-i18n="department"
                       >Department</label
                     >
                     <input
@@ -149,6 +175,7 @@
                     <label
                       for="universityId"
                       class="text-xs font-semibold text-onv"
+                      data-i18n="universityId"
                       >University ID</label
                     >
                     <input
@@ -165,6 +192,7 @@
                     <label
                       for="profilePassword"
                       class="text-xs font-semibold text-onv"
+                      data-i18n="profilePasswordLabel"
                     >
                       Current password (required to change email)
                     </label>
@@ -181,8 +209,9 @@
                       type="submit"
                       class="inline-flex items-center gap-1 px-4 py-2 rounded-lg bg-pri text-onpri text-sm font-semibold hover:opacity-90 disabled:opacity-60"
                     >
-                      <span class="material-symbols-outlined">check</span
-                      ><span>Save Profile</span>
+                      <span class="material-symbols-outlined" aria-hidden="true"
+                        >check</span
+                      ><span data-i18n="saveProfile">Save Profile</span>
                     </button>
                   </div>
                 </form>
@@ -192,8 +221,12 @@
                 <h2
                   class="text-xl font-semibold text-pri flex items-center gap-1"
                 >
-                  <span class="material-symbols-outlined text-sec">lock</span>
-                  <span>Change Password</span>
+                  <span
+                    class="material-symbols-outlined text-sec"
+                    aria-hidden="true"
+                    >lock</span
+                  >
+                  <span data-i18n="security">Change Password</span>
                 </h2>
 
                 <div
@@ -202,7 +235,9 @@
                   role="alert"
                   aria-live="assertive"
                 >
-                  <span class="material-symbols-outlined">error</span>
+                  <span class="material-symbols-outlined" aria-hidden="true"
+                    >error</span
+                  >
                   <span id="pwErrorText"></span>
                 </div>
 
@@ -215,6 +250,7 @@
                     <label
                       for="currentPassword"
                       class="text-xs font-semibold text-onv"
+                      data-i18n="currentPw"
                       >Current password</label
                     >
                     <input
@@ -229,6 +265,7 @@
                     <label
                       for="newPassword"
                       class="text-xs font-semibold text-onv"
+                      data-i18n="newPw"
                       >New password</label
                     >
                     <input
@@ -237,6 +274,7 @@
                       type="password"
                       autocomplete="new-password"
                       minlength="10"
+                      data-i18n-placeholder="newPwPlaceholder"
                       placeholder="10+ chars, letters & numbers"
                       class="px-3 py-2.5 bg-low rounded-lg text-sm focus:outline-none focus:ring-1 focus:ring-sec"
                     />
@@ -245,6 +283,7 @@
                     <label
                       for="confirmPassword"
                       class="text-xs font-semibold text-onv"
+                      data-i18n="confirmPw"
                       >Confirm new password</label
                     >
                     <input
@@ -261,8 +300,9 @@
                       type="submit"
                       class="inline-flex items-center gap-1 px-4 py-2 rounded-lg bg-pri text-onpri text-sm font-semibold hover:opacity-90 disabled:opacity-60"
                     >
-                      <span class="material-symbols-outlined">key</span
-                      ><span>Update Password</span>
+                      <span class="material-symbols-outlined" aria-hidden="true"
+                        >key</span
+                      ><span data-i18n="updatePw">Update Password</span>
                     </button>
                   </div>
                 </form>
@@ -272,13 +312,20 @@
                 <h2
                   class="text-xl font-semibold text-pri flex items-center gap-1"
                 >
-                  <span class="material-symbols-outlined text-sec">tune</span>
-                  <span>Preferences</span>
+                  <span
+                    class="material-symbols-outlined text-sec"
+                    aria-hidden="true"
+                    >tune</span
+                  >
+                  <span data-i18n="prefs">Preferences</span>
                 </h2>
 
                 <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
                   <div class="flex flex-col gap-1">
-                    <label for="prefLang" class="text-xs font-semibold text-onv"
+                    <label
+                      for="prefLang"
+                      class="text-xs font-semibold text-onv"
+                      data-i18n="language"
                       >Language</label
                     >
                     <select
@@ -293,14 +340,17 @@
                     <label
                       for="prefTheme"
                       class="text-xs font-semibold text-onv"
+                      data-i18n="theme"
                       >Theme</label
                     >
                     <select
                       id="prefTheme"
                       class="bg-low rounded-lg px-3 py-2.5 text-sm font-semibold focus:outline-none"
                     >
-                      <option value="light">Light</option>
-                      <option value="dark">Dark</option>
+                      <option value="light" data-i18n="themeLight">
+                        Light
+                      </option>
+                      <option value="dark" data-i18n="themeDark">Dark</option>
                     </select>
                   </div>
                 </div>
@@ -311,10 +361,14 @@
                     class="flex items-center justify-between gap-4 cursor-pointer"
                   >
                     <span>
-                      <span class="block text-sm font-semibold text-pri"
+                      <span
+                        class="block text-sm font-semibold text-pri"
+                        data-i18n="leaderboard"
                         >Show me on the leaderboard</span
                       >
-                      <span class="block text-xs text-onv"
+                      <span
+                        class="block text-xs text-onv"
+                        data-i18n="leaderboardSub"
                         >Allow classmates in your courses to see your
                         achievement points.</span
                       >
@@ -332,10 +386,12 @@
                 <h2
                   class="text-xl font-semibold text-pri flex items-center gap-1"
                 >
-                  <span class="material-symbols-outlined text-sec"
+                  <span
+                    class="material-symbols-outlined text-sec"
+                    aria-hidden="true"
                     >notifications</span
                   >
-                  <span>Notifications</span>
+                  <span data-i18n="notifs">Notifications</span>
                 </h2>
 
                 <div id="notifList" class="flex flex-col divide-y divide-high">
@@ -343,10 +399,12 @@
                     class="flex items-center justify-between gap-4 py-3 cursor-pointer"
                   >
                     <span>
-                      <span class="block text-sm font-semibold text-pri"
+                      <span
+                        class="block text-sm font-semibold text-pri"
+                        data-i18n="nEmail"
                         >Email notifications</span
                       >
-                      <span class="block text-xs text-onv"
+                      <span class="block text-xs text-onv" data-i18n="nEmailSub"
                         >Receive important updates by email.</span
                       >
                     </span>
@@ -361,10 +419,14 @@
                     class="flex items-center justify-between gap-4 py-3 cursor-pointer"
                   >
                     <span>
-                      <span class="block text-sm font-semibold text-pri"
+                      <span
+                        class="block text-sm font-semibold text-pri"
+                        data-i18n="nDeadlines"
                         >Deadline reminders</span
                       >
-                      <span class="block text-xs text-onv"
+                      <span
+                        class="block text-xs text-onv"
+                        data-i18n="nDeadlinesSub"
                         >Get reminded before assignments and exams.</span
                       >
                     </span>
@@ -379,11 +441,15 @@
                     class="flex items-center justify-between gap-4 py-3 cursor-pointer"
                   >
                     <span>
-                      <span class="block text-sm font-semibold text-pri"
+                      <span
+                        class="block text-sm font-semibold text-pri"
+                        data-i18n="nAlerts"
                         >Early warning alerts</span
                       >
                       <span class="block text-xs text-onv">
-                        <span>Workload, grade and risk alerts.</span>
+                        <span data-i18n="nAlertsSub"
+                          >Workload, grade and risk alerts.</span
+                        >
                       </span>
                     </span>
                     <input
@@ -396,11 +462,15 @@
                     class="flex items-center justify-between gap-4 py-3 cursor-pointer"
                   >
                     <span>
-                      <span class="block text-sm font-semibold text-pri"
+                      <span
+                        class="block text-sm font-semibold text-pri"
+                        data-i18n="nReports"
                         >Weekly summary</span
                       >
                       <span class="block text-xs text-onv">
-                        <span>A weekly digest of your activity.</span>
+                        <span data-i18n="nReportsSub"
+                          >A weekly digest of your activity.</span
+                        >
                       </span>
                     </span>
                     <input
@@ -416,17 +486,24 @@
             <div class="xl:col-span-4 flex flex-col gap-6">
               <div class="bg-card p-5 rounded-xl flex flex-col gap-3">
                 <h3 class="font-semibold text-pri flex items-center gap-1">
-                  <span class="material-symbols-outlined text-sec">info</span>
-                  <span>Account</span>
+                  <span
+                    class="material-symbols-outlined text-sec"
+                    aria-hidden="true"
+                    >info</span
+                  >
+                  <span data-i18n="account">Account</span>
                 </h3>
                 <dl class="flex flex-col gap-2 text-sm">
                   <div class="flex justify-between items-center gap-3">
-                    <dt class="text-onv">Email status</dt>
+                    <dt class="text-onv" data-i18n="emailStatus">
+                      Email status
+                    </dt>
                     <dd class="flex items-center gap-2">
                       <span
                         id="emailVerifyBadge"
                         aria-live="polite"
                         class="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-semibold bg-high text-onv"
+                        data-i18n="notVerified"
                       >
                         Not verified
                       </span>
@@ -434,21 +511,22 @@
                         id="resendVerifyBtn"
                         type="button"
                         class="px-2.5 py-1 rounded-lg bg-pri text-onpri text-xs font-semibold hover:opacity-90 disabled:opacity-60"
+                        data-i18n="resend"
                       >
                         Resend
                       </button>
                     </dd>
                   </div>
                   <div class="flex justify-between gap-3">
-                    <dt class="text-onv">Role</dt>
+                    <dt class="text-onv" data-i18n="role">Role</dt>
                     <dd id="accRole" class="font-semibold text-pri"></dd>
                   </div>
                   <div class="flex justify-between gap-3">
-                    <dt class="text-onv">Member since</dt>
+                    <dt class="text-onv" data-i18n="member">Member since</dt>
                     <dd id="accSince" class="font-semibold text-pri"></dd>
                   </div>
                   <div class="flex justify-between gap-3">
-                    <dt class="text-onv">Last login</dt>
+                    <dt class="text-onv" data-i18n="lastLogin">Last login</dt>
                     <dd id="accLast" class="font-semibold text-pri"></dd>
                   </div>
                 </dl>
@@ -456,10 +534,14 @@
 
               <div class="bg-card p-5 rounded-xl flex flex-col gap-3">
                 <h3 class="font-semibold text-pri flex items-center gap-1">
-                  <span class="material-symbols-outlined text-sec">logout</span>
-                  <span>Session</span>
+                  <span
+                    class="material-symbols-outlined text-sec"
+                    aria-hidden="true"
+                    >logout</span
+                  >
+                  <span data-i18n="session">Session</span>
                 </h3>
-                <p class="text-xs text-onv">
+                <p class="text-xs text-onv" data-i18n="sessionSub">
                   Sign out of Smart QA on this device.
                 </p>
                 <button
@@ -467,8 +549,9 @@
                   type="button"
                   class="inline-flex items-center justify-center gap-1 px-4 py-2 rounded-lg bg-high text-pri text-sm font-semibold hover:opacity-80"
                 >
-                  <span class="material-symbols-outlined">logout</span
-                  ><span>Log out</span>
+                  <span class="material-symbols-outlined" aria-hidden="true"
+                    >logout</span
+                  ><span data-i18n="logout">Log out</span>
                 </button>
               </div>
 
@@ -476,10 +559,12 @@
                 class="bg-card p-5 rounded-xl flex flex-col gap-3 border border-err/40"
               >
                 <h3 class="font-semibold text-err flex items-center gap-1">
-                  <span class="material-symbols-outlined">warning</span>
-                  <span>Danger Zone</span>
+                  <span class="material-symbols-outlined" aria-hidden="true"
+                    >warning</span
+                  >
+                  <span data-i18n="danger">Danger Zone</span>
                 </h3>
-                <p class="text-xs text-onv">
+                <p class="text-xs text-onv" data-i18n="dangerSub">
                   Deleting your account permanently removes your data. This
                   cannot be undone.
                 </p>
@@ -488,8 +573,9 @@
                   type="button"
                   class="inline-flex items-center justify-center gap-1 px-4 py-2 rounded-lg bg-errc text-err text-sm font-semibold hover:opacity-80"
                 >
-                  <span class="material-symbols-outlined">delete_forever</span
-                  ><span>Delete Account</span>
+                  <span class="material-symbols-outlined" aria-hidden="true"
+                    >delete_forever</span
+                  ><span data-i18n="deleteAcc">Delete Account</span>
                 </button>
               </div>
             </div>
@@ -509,7 +595,11 @@
         class="bg-card rounded-xl w-full max-w-md p-6 flex flex-col gap-3 shadow-xl"
       >
         <div class="flex justify-between items-center">
-          <h3 id="deleteTitle" class="text-lg font-semibold text-err">
+          <h3
+            id="deleteTitle"
+            class="text-lg font-semibold text-err"
+            data-i18n="deleteTitle"
+          >
             Delete account?
           </h3>
           <button
@@ -518,10 +608,12 @@
             class="p-1 rounded-lg hover:bg-high"
             aria-label="Close"
           >
-            <span class="material-symbols-outlined">close</span>
+            <span class="material-symbols-outlined" aria-hidden="true"
+              >close</span
+            >
           </button>
         </div>
-        <p class="text-sm text-onv">
+        <p class="text-sm text-onv" data-i18n="deleteMsg">
           Enter your password to confirm. This action cannot be undone.
         </p>
         <input
@@ -529,6 +621,7 @@
           type="password"
           autocomplete="current-password"
           aria-label="Password to confirm account deletion"
+          data-i18n-placeholder="passwordPlaceholder"
           placeholder="Password"
           class="px-3 py-2 bg-low rounded-lg text-sm focus:outline-none focus:ring-1 focus:ring-sec"
         />
@@ -537,6 +630,7 @@
             id="deleteCancel"
             type="button"
             class="px-4 py-2 rounded-lg bg-high text-pri text-sm font-semibold hover:opacity-80"
+            data-i18n="cancel"
           >
             Cancel
           </button>
@@ -544,6 +638,7 @@
             id="deleteConfirm"
             type="button"
             class="px-4 py-2 rounded-lg bg-err text-white text-sm font-semibold hover:opacity-90"
+            data-i18n="deleteAcc"
           >
             Delete Account
           </button>

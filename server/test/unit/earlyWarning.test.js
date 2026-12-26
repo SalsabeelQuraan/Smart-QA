@@ -11,17 +11,17 @@ const assignment = { id: 2, title: 'Assignment 3', type: 'assignment', due_at: '
 const quiz = { id: 0, title: 'Quiz 2', type: 'quiz', due_at: '2026-09-25', weight: 5 };
 
 test('a small assessment in an empty course gives no warning', () => {
-    const r = previewAssessment({ course: course, list: [], draft: quiz, cross: [], inputs: inputs });
+    const r = previewAssessment({ course, list: [], draft: quiz, cross: [], inputs });
     assert.deepEqual(r.warnings, []);
     assert.equal(r.suggestion, null);
     assert.equal(r.before.value, 0);
     assert.ok(r.after.value > r.before.value);
-    assert.equal(typeof r.risk.before, 'number');
-    assert.equal(typeof r.risk.after, 'number');
+    assert.ok(Number.isFinite(r.risk.before));
+    assert.ok(Number.isFinite(r.risk.after));
 });
 
 test('adding a quiz to an already heavy week warns and suggests a better date', () => {
-    const r = previewAssessment({ course: course, list: [exam, assignment], draft: quiz, cross: [], inputs: inputs });
+    const r = previewAssessment({ course, list: [exam, assignment], draft: quiz, cross: [], inputs });
     const titles = r.warnings.map((w) => w.title).join(' | ');
 
     assert.match(titles, /Week 4 would be overloaded/);
@@ -41,11 +41,11 @@ test('adding a quiz to an already heavy week warns and suggests a better date', 
 
 test('assessments of other courses on the same days add a warning', () => {
     const one = previewAssessment({
-        course: course,
+        course,
         list: [],
         draft: quiz,
         cross: [{ code: 'CS350', type: 'exam' }],
-        inputs: inputs,
+        inputs,
     });
     assert.equal(one.warnings.length, 1);
     assert.equal(one.warnings[0].severity, 'medium');
@@ -53,23 +53,37 @@ test('assessments of other courses on the same days add a warning', () => {
     assert.equal(one.suggestion, null);
 
     const two = previewAssessment({
-        course: course,
+        course,
         list: [],
         draft: quiz,
         cross: [
             { code: 'CS350', type: 'exam' },
             { code: 'CS320', type: 'quiz' },
         ],
-        inputs: inputs,
+        inputs,
     });
     assert.equal(two.warnings[0].severity, 'high');
 });
 
 test('the result always has the same shape', () => {
-    const r = previewAssessment({ course: course, list: [], draft: quiz, cross: [], inputs: inputs });
-    ['warnings', 'before', 'after', 'risk', 'suggestion'].forEach((k) => assert.ok(k in r, k));
-    ['value', 'band', 'peak'].forEach((k) => {
+    const r = previewAssessment({ course, list: [], draft: quiz, cross: [], inputs });
+    for (const k of ['warnings', 'before', 'after', 'risk', 'suggestion']) {
+        assert.ok(k in r, k);
+    }
+    for (const k of ['value', 'band', 'peak']) {
         assert.ok(k in r.before, k);
         assert.ok(k in r.after, k);
-    });
+    }
+});
+
+test('handles missing optional fields safely', () => {
+    assert.doesNotThrow(() =>
+        previewAssessment({
+            course: {},
+            list: [],
+            draft: { title: 'Draft', type: 'quiz', weight: 5 },
+            cross: [],
+            inputs: {},
+        }),
+    );
 });

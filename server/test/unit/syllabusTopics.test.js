@@ -21,14 +21,20 @@ test('ruleBasedTopics reads "Week N: topic" lines in several styles', () => {
         r.map((t) => t.week),
         [1, 2, 3, 4],
     );
-    r.forEach((t) => assert.deepEqual(t.keywords, []));
+    assert.ok(r.every((t) => Array.isArray(t.keywords) && t.keywords.length === 0));
 });
 
 test('ruleBasedTopics ignores bad weeks, duplicates and very short names', () => {
     const text = ['Week 17: Out of range topic', 'Week 1: Same topic', 'Week 2: same TOPIC', 'Week 3: ab'].join('\n');
     const r = ruleBasedTopics(text);
     assert.equal(r.length, 1);
+    assert.equal(r[0].name, 'Same topic');
     assert.equal(r[0].week, 1);
+});
+
+test('ruleBasedTopics handles empty or non-string input safely', () => {
+    assert.deepEqual(ruleBasedTopics(''), []);
+    assert.deepEqual(ruleBasedTopics(null), []);
 });
 
 test('ruleBasedTopics works with Windows line endings', () => {
@@ -42,12 +48,16 @@ test('ruleBasedTopics understands an Arabic week label', () => {
 });
 
 test('ruleBasedTopics returns at most 40 topics', () => {
-    const lines = Array.from({ length: 50 }, (_, i) => 'Week ' + ((i % 16) + 1) + ': Topic number ' + i);
+    const lines = Array.from({ length: 50 }, (_, i) => `Week ${(i % 16) + 1}: Topic number ${i}`);
     assert.equal(ruleBasedTopics(lines.join('\n')).length, 40);
 });
 
-test('extractSyllabusTopics falls back to the rules when AI is off', { skip: !!(config.ai.key && config.ai.enabled) }, async () => {
-    const r = await extractSyllabusTopics('Week 1: Intro to SQL');
-    assert.equal(r.length, 1);
-    assert.equal(r[0].name, 'Intro to SQL');
-});
+test(
+    'extractSyllabusTopics falls back to the rules when AI is off',
+    { skip: !!(config.ai && config.ai.key && config.ai.enabled) },
+    async () => {
+        const r = await extractSyllabusTopics('Week 1: Intro to SQL');
+        assert.equal(r.length, 1);
+        assert.equal(r[0].name, 'Intro to SQL');
+    },
+);

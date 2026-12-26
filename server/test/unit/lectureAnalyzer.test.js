@@ -6,9 +6,10 @@ const { buildLectureSet, tokens, classify } = require('../../services/lectureAna
 test('tokens: removes stop words and short words', () => {
     assert.deepEqual(tokens('the and for'), []);
     assert.deepEqual(tokens(''), []);
+    assert.deepEqual(tokens(null), []);
     const t = tokens('The Database Systems');
     assert.equal(t.length, 2);
-    assert.equal(t.indexOf('the'), -1);
+    assert.equal(t.includes('the'), false);
 });
 
 test('tokens: English plurals are reduced', () => {
@@ -18,7 +19,10 @@ test('tokens: English plurals are reduced', () => {
 
 test('tokens: Arabic words and the "al" prefix', () => {
     assert.equal(tokens('قواعد البيانات').length, 2);
-    assert.equal(tokens('البيانات')[0], tokens('بيانات')[0]);
+    const withAl = tokens('البيانات');
+    const withoutAl = tokens('بيانات');
+    assert.ok(withAl.length > 0 && withoutAl.length > 0);
+    assert.equal(withAl[0], withoutAl[0]);
 });
 
 test('classify: picks the Bloom level from verbs', () => {
@@ -67,14 +71,13 @@ function makeInput(extra) {
             ],
         },
     ];
-    return Object.assign({ course: course, docs: docs, assessed: new Set(['CLO1']), aiTopics: null }, extra || {});
+    return Object.assign({ course, docs, assessed: new Set(['CLO1']), aiTopics: null }, extra || {});
 }
 
 test('buildLectureSet: topic coverage and status', () => {
     const set = buildLectureSet(makeInput());
     assert.equal(set.slides, 3);
-    const byName = {};
-    set.topics.forEach((t) => (byName[t.name] = t));
+    const byName = Object.fromEntries(set.topics.map((t) => [t.name, t]));
     assert.equal(byName['Normalization'].status, 'covered');
     assert.equal(byName['Normalization'].coverage, 100);
     assert.equal(byName['Normalization'].taughtWeek, 2);
@@ -86,8 +89,7 @@ test('buildLectureSet: topic coverage and status', () => {
 
 test('buildLectureSet: CLO taught / assessed flags', () => {
     const set = buildLectureSet(makeInput());
-    const c = {};
-    set.clos.forEach((x) => (c[x.code] = x));
+    const c = Object.fromEntries(set.clos.map((x) => [x.code, x]));
     assert.equal(c.CLO1.slides, 2);
     assert.equal(c.CLO1.assessed, true);
     assert.equal(c.CLO2.slides, 1);
@@ -107,7 +109,7 @@ test('buildLectureSet: sections, weekly load, content mix', () => {
     assert.ok(s.readability >= 0 && s.readability <= 100);
 
     assert.equal(set.weeklyLoad.length, 16);
-    set.weeklyLoad.forEach((v) => assert.ok(v >= 0 && v <= 100));
+    assert.ok(set.weeklyLoad.every((v) => v >= 0 && v <= 100));
 
     const ex = set.mix.find((m) => m.type === 'Examples');
     assert.equal(ex.count, 1);
@@ -124,9 +126,9 @@ test('buildLectureSet: suitability numbers', () => {
 
 test('buildLectureSet: recommendations', () => {
     const titles = buildLectureSet(makeInput()).recommendations.map((r) => r.title);
-    assert.ok(titles.indexOf('Content is recall-heavy') >= 0);
-    assert.ok(titles.indexOf('No analysis-level content') >= 0);
-    assert.ok(titles.indexOf('Material may be too little for the term') >= 0);
+    assert.ok(titles.includes('Content is recall-heavy'));
+    assert.ok(titles.includes('No analysis-level content'));
+    assert.ok(titles.includes('Material may be too little for the term'));
 });
 
 test('buildLectureSet: AI topic result overrides the rule-based one', () => {
@@ -140,12 +142,12 @@ test('buildLectureSet: no lecture files -> everything is missing, no recommendat
     const set = buildLectureSet(makeInput({ docs: [] }));
     assert.equal(set.slides, 0);
     assert.equal(set.recommendations.length, 0);
-    set.topics.forEach((t) => assert.equal(t.status, 'missing'));
+    assert.ok(set.topics.every((t) => t.status === 'missing'));
 });
 
 test('buildLectureSet: explicit level and sessions per week are respected', () => {
     const course = { code: 'CS101', level: 4, sessions_per_week: 7, topics: [], clos: [] };
-    const s = buildLectureSet({ course: course, docs: [], assessed: new Set() }).suitability;
+    const s = buildLectureSet({ course, docs: [], assessed: new Set() }).suitability;
     assert.equal(s.level, 4);
     assert.equal(s.sessionsPerWeek, 7);
     assert.equal(s.sessions, 112);
@@ -154,7 +156,7 @@ test('buildLectureSet: explicit level and sessions per week are respected', () =
 
 test('buildLectureSet: level comes from the course code when not set', () => {
     const lvl = (code) =>
-        buildLectureSet({ course: { code: code, level: null, topics: [], clos: [] }, docs: [], assessed: new Set() }).suitability.level;
+        buildLectureSet({ course: { code, level: null, topics: [], clos: [] }, docs: [], assessed: new Set() }).suitability.level;
     assert.equal(lvl('CS450'), 4);
     assert.equal(lvl('ABC'), 2);
 });

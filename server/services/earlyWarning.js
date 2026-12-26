@@ -1,11 +1,14 @@
 /* Smart QA - server/services/earlyWarning.js
    Simulates a NEW assessment before it is saved and returns warnings + a better date. */
+const config = require('../config');
 const { computeAli } = require('./academicLoad');
 const { predictFailRisk } = require('./riskPrediction');
 
 const WEEKS = 16;
 const DAY = 86400000;
-const WINDOW_48H_MS = 48 * 3600000;
+const CLOSE_HOURS = (config.ali && config.ali.closeHours) || 48;
+const WINDOW_MS = CLOSE_HOURS * 3600000;
+const OVERLOAD_THRESHOLD = (config.ali && config.ali.overloadThreshold) || 75;
 
 function previewAssessment(o) {
     const opts = o || {};
@@ -26,7 +29,7 @@ function previewAssessment(o) {
     const week = hasWeek ? rawWeek : -1;
     const warnings = [];
 
-    if (hasWeek && after.weeks[week] >= 75) {
+    if (hasWeek && after.weeks[week] >= OVERLOAD_THRESHOLD) {
         warnings.push({
             severity: 'high',
             title: 'Week ' + (week + 1) + ' would be overloaded',
@@ -43,13 +46,16 @@ function previewAssessment(o) {
     if (after.closePairs > before.closePairs) {
         const near = hasValidDue
             ? list
-                  .filter((x) => Math.abs(new Date(x.due_at).getTime() - dueTime) <= WINDOW_48H_MS)
+                  .filter((x) => {
+                      const t = new Date(x && x.due_at).getTime();
+                      return Number.isFinite(t) && Math.abs(t - dueTime) <= WINDOW_MS;
+                  })
                   .map((x) => x.title)
                   .filter(Boolean)
             : [];
         warnings.push({
             severity: 'high',
-            title: 'Less than 48 hours from another assessment',
+            title: 'Less than ' + CLOSE_HOURS + ' hours from another assessment',
             text: near.join(', ') || 'Another assessment in this course.',
         });
     }
@@ -58,7 +64,7 @@ function previewAssessment(o) {
         warnings.push({
             severity: cross.length >= 2 ? 'high' : 'medium',
             title: 'Your students also have ' + cross.length + ' assessment(s) in other courses',
-            text: cross.map((x) => x.code + ' ' + x.type).join(', ') + ' within 48 hours.',
+            text: cross.map((x) => x.code + ' ' + x.type).join(', ') + ' within ' + CLOSE_HOURS + ' hours.',
         });
     }
 
@@ -83,15 +89,15 @@ function previewAssessment(o) {
 
     let suggestion = null;
     if (warnings.length && hasValidDue) {
-        [-14, -7, 7, 14].forEach((d) => {
+        for (const d of [-14, -7, 7, 14]) {
             const t = new Date(dueTime + d * DAY);
             const wk = Math.floor((t.getTime() - start.getTime()) / (7 * DAY));
-            if (wk < 0 || wk >= WEEKS) return;
+            if (wk < 0 || wk >= WEEKS) continue;
             const a = computeAli([...list, Object.assign({}, draft, { due_at: t })], course.term_start);
             if (a.value < after.value && (!suggestion || a.value < suggestion.ali)) {
                 suggestion = { dueAt: t.toISOString().slice(0, 10), week: wk + 1, ali: a.value, peak: a.peak };
             }
-        });
+        }
     }
 
     return {

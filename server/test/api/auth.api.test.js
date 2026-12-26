@@ -5,7 +5,13 @@ const assert = require('node:assert/strict');
 const crypto = require('node:crypto');
 const { call, needServer } = require('../helpers');
 
-const DOMAIN = process.env.ALLOWED_EMAIL_DOMAIN || 'smartqa.test';
+const rawDomain = process.env.ALLOWED_EMAIL_DOMAIN || 'smartqa.test';
+const DOMAIN =
+    rawDomain
+        .split(',')
+        .map((d) => d.trim().toLowerCase().replace(/^@+/, ''))
+        .find(Boolean) || 'smartqa.test';
+
 const stamp = `${Date.now()}_${crypto.randomBytes(3).toString('hex')}`;
 const EMAIL = ('Auto.Test' + stamp + '@' + DOMAIN).toLowerCase();
 const PW1 = 'TestPass12345';
@@ -32,9 +38,13 @@ test('Auth API', async (t) => {
 
     t.after(async () => {
         for (const pw of [PW1, PW2]) {
-            const l = await call('POST', '/api/auth/login', { body: { email: EMAIL, password: pw } });
-            if (l.status === 200 && l.cookie) {
-                await call('DELETE', '/api/auth/account', { cookie: l.cookie, body: { password: pw } });
+            try {
+                const l = await call('POST', '/api/auth/login', { body: { email: EMAIL, password: pw } });
+                if (l.status === 200 && l.cookie) {
+                    await call('DELETE', '/api/auth/account', { cookie: l.cookie, body: { password: pw } });
+                }
+            } catch (_) {
+                // ignore cleanup errors
             }
         }
     });
@@ -127,15 +137,15 @@ test('Auth API', async (t) => {
     });
 
     await t.test('password change: validation, then success, then old password stops working', async () => {
-        const path = '/api/auth/password';
-        const wrong = await call('PUT', path, { cookie, body: { currentPassword: 'Nope123456', newPassword: PW2 } });
+        const authPath = '/api/auth/password';
+        const wrong = await call('PUT', authPath, { cookie, body: { currentPassword: 'Nope123456', newPassword: PW2 } });
         assert.equal(wrong.status, 400);
-        const weak = await call('PUT', path, { cookie, body: { currentPassword: PW1, newPassword: 'weak' } });
+        const weak = await call('PUT', authPath, { cookie, body: { currentPassword: PW1, newPassword: 'weak' } });
         assert.equal(weak.status, 400);
-        const same = await call('PUT', path, { cookie, body: { currentPassword: PW1, newPassword: PW1 } });
+        const same = await call('PUT', authPath, { cookie, body: { currentPassword: PW1, newPassword: PW1 } });
         assert.equal(same.status, 400);
 
-        const ok = await call('PUT', path, { cookie, body: { currentPassword: PW1, newPassword: PW2 } });
+        const ok = await call('PUT', authPath, { cookie, body: { currentPassword: PW1, newPassword: PW2 } });
         assert.equal(ok.status, 200);
         assert.ok(ok.cookie, 'a fresh session cookie is expected');
         cookie = ok.cookie;

@@ -6,14 +6,6 @@ const assert = require('node:assert/strict');
 const { analyzeExamCsv } = require('../../services/examImport');
 const { tokens } = require('../../services/lectureAnalyzer');
 
-// ---------------------------------------------------------------
-// Helper: builds a valid CSV text.
-//   questions : number of questions (Q1, Q2, ...)
-//   count     : number of students
-//   max       : maximum score of every question
-//   score     : function (studentIndex, questionIndex) -> score
-//   extraRows : optional meta rows (clo, bloom, type, time, text...) placed after "max"
-// ---------------------------------------------------------------
 function buildCsv(opts) {
     opts = opts || {};
     const q = opts.questions || 2;
@@ -109,9 +101,9 @@ test('analyzes a valid CSV', () => {
     assert.equal(r.questions[0].difficulty, 0.5);
     assert.equal(r.questions[1].difficulty, 0.5);
 
-    r.questions.forEach((q) => {
+    for (const q of r.questions) {
         assert.ok(q.discrimination >= -1 && q.discrimination <= 1);
-    });
+    }
 
     assert.equal(typeof r.reliability, 'number');
     assert.ok(r.reliability >= -1 && r.reliability <= 1);
@@ -121,7 +113,7 @@ test('uses the "max" row to turn scores into percentages', () => {
     const csv = buildCsv({ questions: 1, count: 6, max: 4, score: () => 2 });
     const r = analyzeExamCsv(csv, []);
     assert.equal(r.questions[0].difficulty, 0.5);
-    r.scores.forEach((s) => assert.equal(s, 50));
+    assert.ok(r.scores.every((s) => s === 50));
 });
 
 test('an empty score cell counts as 0', () => {
@@ -171,8 +163,10 @@ test('reads the bloom row (any letter case) and marks missing ones as Unspecifie
 test('guesses a Bloom level from the question text when there is no bloom row', () => {
     const csv = buildCsv({ questions: 2, extraRows: ['text,Explain normalization,Define a primary key'] });
     const r = analyzeExamCsv(csv, []);
-    const levels = ['Remember', 'Understand', 'Apply', 'Analyze', 'Evaluate', 'Create'];
-    r.questions.forEach((q) => assert.ok(levels.indexOf(q.bloom) >= 0));
+    const levels = new Set(['Remember', 'Understand', 'Apply', 'Analyze', 'Evaluate', 'Create']);
+    for (const q of r.questions) {
+        assert.ok(levels.has(q.bloom));
+    }
     assert.equal(r.questions[0].text, 'Explain normalization');
 });
 

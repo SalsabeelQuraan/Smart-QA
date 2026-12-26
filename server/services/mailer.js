@@ -5,16 +5,24 @@ const config = require('../config');
 
 let transport;
 
+function sanitizeHeader(value) {
+    return String(value || '')
+        .replace(/[\r\n]+/g, ' ')
+        .trim();
+}
+
 function getTransport() {
     if (transport !== undefined) return transport;
-    const m = config.mail;
+    const m = config.mail || {};
+    const port = Number(m.port) || 587;
+
     if (m.dryRun) {
         transport = nodemailer.createTransport({ jsonTransport: true });
     } else if (m.host) {
         transport = nodemailer.createTransport({
             host: m.host,
-            port: m.port,
-            secure: m.port === 465,
+            port,
+            secure: port === 465,
             connectionTimeout: 10000,
             socketTimeout: 15000,
             auth: m.user ? { user: m.user, pass: m.pass } : undefined,
@@ -33,13 +41,25 @@ async function sendMail(opts) {
         err.code = 'MAIL_OFF';
         throw err;
     }
+
+    const to = sanitizeHeader(mailOpts.to);
+    if (!to) {
+        throw new Error('Recipient email ("to") is required.');
+    }
+
+    const from = sanitizeHeader((config.mail && config.mail.from) || '');
+    const subject = sanitizeHeader(mailOpts.subject);
+
     const info = await t.sendMail({
-        from: config.mail.from,
-        to: mailOpts.to,
-        subject: mailOpts.subject,
-        text: mailOpts.text,
+        from: from || undefined,
+        to,
+        subject,
+        text: String(mailOpts.text == null ? '' : mailOpts.text),
     });
-    if (config.mail.dryRun) console.log('[mail dry run]', info.message);
+
+    if (config.mail && config.mail.dryRun) {
+        console.log('[mail dry run]', info.message);
+    }
     return info;
 }
 

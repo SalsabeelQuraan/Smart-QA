@@ -378,14 +378,6 @@ CREATE TABLE IF NOT EXISTS reminders_sent (
 
 ALTER TABLE risk_students ALTER COLUMN attendance DROP DEFAULT;
 ALTER TABLE risk_students DROP COLUMN IF EXISTS notified;
-ALTER TABLE assessments ADD COLUMN IF NOT EXISTS original_due_at TIMESTAMPTZ;
-ALTER TABLE risk_students ADD COLUMN IF NOT EXISTS last_notified_at TIMESTAMPTZ;
-ALTER TABLE risk_students ADD COLUMN IF NOT EXISTS last_auto_alert_at TIMESTAMPTZ;
-ALTER TABLE planner_tasks ADD COLUMN IF NOT EXISTS done_at TIMESTAMPTZ;
-ALTER TABLE course_assessments ADD COLUMN IF NOT EXISTS original_due_at TIMESTAMPTZ;
-ALTER TABLE course_assessments ADD COLUMN IF NOT EXISTS room TEXT;
-ALTER TABLE users ADD COLUMN IF NOT EXISTS last_digest_at TIMESTAMPTZ;
-ALTER TABLE student_announcements ADD COLUMN IF NOT EXISTS course_id INT REFERENCES courses(id) ON DELETE CASCADE;
 
 CREATE INDEX IF NOT EXISTS idx_documents_prof ON documents (professor_id, uploaded_at DESC);
 CREATE INDEX IF NOT EXISTS idx_documents_course ON documents (course_id);
@@ -414,7 +406,7 @@ CREATE INDEX IF NOT EXISTS idx_badges_student ON student_badges (student_id);
 CREATE INDEX IF NOT EXISTS idx_resources_course ON resources (course);
 CREATE INDEX IF NOT EXISTS idx_resources_course_id ON resources (course_id);
 CREATE INDEX IF NOT EXISTS idx_tasks_student ON planner_tasks (student_id, date);
-CREATE INDEX IF NOT EXISTS idx_focus_student ON focus_sessions (student_id, finished_at);
+CREATE INDEX IF NOT EXISTS idx_focus_student ON focus_sessions (student_id, finished_at DESC);
 CREATE INDEX IF NOT EXISTS idx_announce_student ON student_announcements (student_id, created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_att_records_student ON attendance_records (student_id);
 CREATE INDEX IF NOT EXISTS idx_community_course ON community_posts (course_code, created_at DESC);
@@ -428,6 +420,7 @@ CREATE INDEX IF NOT EXISTS idx_verifications_expires ON email_verifications (exp
 CREATE INDEX IF NOT EXISTS idx_professor_invites_expires ON professor_invites (expires_at);
 CREATE INDEX IF NOT EXISTS idx_revoked_expires ON revoked_tokens (expires_at);
 CREATE INDEX IF NOT EXISTS idx_audit_created ON audit_log (created_at);
+CREATE INDEX IF NOT EXISTS idx_audit_user_created ON audit_log (user_id, created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_announce_course ON student_announcements (course_id);
 CREATE INDEX IF NOT EXISTS idx_ai_daily_quota_quota_date ON ai_daily_quota (quota_date);
 CREATE INDEX IF NOT EXISTS idx_ai_daily_quota_user_id ON ai_daily_quota (user_id);

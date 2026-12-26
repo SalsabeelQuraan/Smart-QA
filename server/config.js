@@ -28,6 +28,13 @@ function int(value, fallback) {
     return Number.isNaN(n) ? fallback : n;
 }
 
+function splitCsvDomains(raw) {
+    return String(raw || '')
+        .split(',')
+        .map((d) => d.trim().toLowerCase().replace(/^@+/, ''))
+        .filter(Boolean);
+}
+
 function sslOptions() {
     const isCloudEnv = Boolean(process.env.DATABASE_URL) && process.env.NODE_ENV === 'production';
     const sslEnabled = process.env.PGSSL === 'true' || isCloudEnv;
@@ -52,11 +59,19 @@ function sslOptions() {
     return opts;
 }
 
+function deepFreeze(obj) {
+    if (!obj || typeof obj !== 'object') return obj;
+    for (const key of Object.keys(obj)) {
+        deepFreeze(obj[key]);
+    }
+    return Object.freeze(obj);
+}
+
 const highAliBand = int(process.env.ALI_BAND_HIGH, 75);
 
 const config = {
-    env: env,
-    isProd: isProd,
+    env,
+    isProd,
     port: int(process.env.PORT, 3000),
 
     db: {
@@ -151,11 +166,8 @@ const config = {
             .split(',')
             .map((e) => e.trim().toLowerCase())
             .filter(Boolean),
-        professorDomains: (process.env.PROFESSOR_EMAIL_DOMAINS || '')
-            .split(',')
-            .map((d) => d.trim().toLowerCase().replace(/^@+/, ''))
-            .filter(Boolean),
-        emailDomain: (process.env.ALLOWED_EMAIL_DOMAIN || '').trim().toLowerCase().replace(/^@+/, ''),
+        professorDomains: splitCsvDomains(process.env.PROFESSOR_EMAIL_DOMAINS),
+        emailDomains: splitCsvDomains(process.env.ALLOWED_EMAIL_DOMAIN),
     },
 
     appUrl: process.env.APP_URL || '',
@@ -198,6 +210,9 @@ if (config.db.ssl && config.db.ssl.rejectUnauthorized === false) {
 if (isProd && !config.mail.host && !config.mail.dryRun) {
     warnings.push('SMTP_HOST is not set in production. Verification emails will not be sent and students will not be able to enroll.');
 }
+if (isProd && (!config.appUrl || /localhost|127\.0\.0\.1/i.test(config.appUrl))) {
+    warnings.push('APP_URL is missing or points to localhost in production.');
+}
 
 if (problems.length && isProd) {
     throw new Error('Configuration error:\n - ' + problems.join('\n - '));
@@ -206,4 +221,4 @@ if (problems.length || warnings.length) {
     console.warn('[config] Warning:\n - ' + problems.concat(warnings).join('\n - '));
 }
 
-module.exports = Object.freeze(config);
+module.exports = deepFreeze(config);

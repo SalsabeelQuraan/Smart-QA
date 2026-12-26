@@ -324,15 +324,12 @@
     }
     var badge = $("termBadge");
     if (badge) {
-      badge.textContent =
-        state.data.term +
-        (state.data.week
-          ? " · " +
-            t("dashboard.termWeek", {
-              term: "",
-              week: state.data.week,
-            }).replace(/^ · /, "")
-          : "");
+      var parts = [];
+      if (state.data.term) parts.push(state.data.term);
+      if (state.data.week) {
+        parts.push(t("dashboard.weekPrefix", { week: state.data.week }));
+      }
+      badge.textContent = parts.join(" · ");
     }
     var meta = $("meta");
     if (meta) {
@@ -369,6 +366,7 @@
     var soon = up.filter(function (d) {
       return daysUntil(d.due) <= 7;
     }).length;
+    var gpaTone = gpa == null ? "" : gpa >= 85 ? "good" : gpa < 70 ? "bad" : "";
 
     el.innerHTML =
       kpi(
@@ -378,7 +376,7 @@
         gpa != null
           ? t("dashboard.kpiGradeSub", { grade: gradeLetter(gpa) })
           : t("dashboard.kpiNoGrades"),
-        gpa >= 85 ? "good" : gpa != null && gpa < 70 ? "bad" : "",
+        gpaTone,
       ) +
       kpi(
         "schedule",
@@ -485,10 +483,10 @@
     var values = trendValues();
     if (svg) {
       var S = window.qa.size(svg, 800, 200),
-        W = S.W,
-        H = S.H,
+        W = Math.max(80, S.W),
+        H = Math.max(60, S.H),
         pad = 14;
-      var step = (W - pad * 2) / (CONFIG.weeks - 1);
+      var step = (W - pad * 2) / Math.max(1, CONFIG.weeks - 1);
       function pt(v, i) {
         return [
           pad + i * step,
@@ -915,7 +913,7 @@
           refresh(false);
         });
       })
-      .then(function () {
+      .finally(function () {
         if (seq === refreshSeq && btn) btn.disabled = false;
       });
   }
@@ -938,10 +936,10 @@
 
     window.addEventListener("qa:prefs", async function (e) {
       var nextLang = e && e.detail && e.detail.lang;
-      if (nextLang && i18n && typeof i18n.setLang === "function") {
-        await i18n.setLang(nextLang);
-        if (state.data) renderAll();
-      }
+      if (!nextLang || !i18n || typeof i18n.setLang !== "function") return;
+      var seq = ++refreshSeq;
+      await i18n.setLang(nextLang);
+      if (seq === refreshSeq && state.data) renderAll();
     });
 
     refresh(false);

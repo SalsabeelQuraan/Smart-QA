@@ -77,6 +77,15 @@ function parseDayLocal(val) {
     return new Date(y, m - 1, d);
 }
 
+function isSafeHttpUrl(raw) {
+    try {
+        const u = new URL(String(raw || '').trim());
+        return u.protocol === 'http:' || u.protocol === 'https:';
+    } catch (_) {
+        return false;
+    }
+}
+
 async function getEnrollmentByParam(uid, param) {
     if (!param) return null;
     return one(
@@ -625,7 +634,7 @@ router.get(
         const r = await ownedResource(req.user.id, req.params.id);
         if (!r) return fail(res, 404, 'Resource not found.', 'RESOURCE_NOT_FOUND');
         if (r.url) {
-            if (!/^https?:\/\//i.test(r.url)) return fail(res, 400, 'Invalid resource URL.', 'INVALID_RESOURCE_URL');
+            if (!isSafeHttpUrl(r.url)) return fail(res, 400, 'Invalid resource URL.', 'INVALID_RESOURCE_URL');
             return res.redirect(r.url);
         }
         if (!r.file_path) return fail(res, 404, 'This resource has no file.', 'RESOURCE_FILE_MISSING');
@@ -805,14 +814,12 @@ router.post(
                     throw dup;
                 }
 
-                if (ins.rowCount > 0) {
-                    await client.query(
-                        `INSERT INTO assessments (student_id, enrollment_id, title, type, due_at, status, weight, duration, est_hours, topics, course_assessment_id, room)
+                await client.query(
+                    `INSERT INTO assessments (student_id, enrollment_id, title, type, due_at, status, weight, duration, est_hours, topics, course_assessment_id, room)
                      SELECT $1::int, $2::int, ca.title, ca.type, ca.due_at, 'upcoming', ca.weight, ca.duration, ca.est_hours, '[]', ca.id, ca.room
                      FROM course_assessments ca WHERE ca.course_id = $3`,
-                        [req.user.id, ins.rows[0].id, course.id],
-                    );
-                }
+                    [req.user.id, ins.rows[0].id, course.id],
+                );
 
                 await client.query('UPDATE courses SET students = (SELECT COUNT(*) FROM enrollments WHERE course_id = $1) WHERE id = $1', [
                     course.id,
@@ -923,7 +930,7 @@ router.post(
         const courseId = enrollment.course_id;
 
         if (!title) return fail(res, 400, 'Please enter a title.', 'MISSING_POST_TITLE');
-        if (url && !/^https?:\/\//i.test(url)) return fail(res, 400, 'The link must start with http:// or https://', 'INVALID_URL');
+        if (url && !isSafeHttpUrl(url)) return fail(res, 400, 'The link must start with http:// or https://', 'INVALID_URL');
         if (kind === 'share' && !url && !body) {
             return fail(res, 400, 'Add a link or a note to share.', 'MISSING_SHARE_CONTENT');
         }

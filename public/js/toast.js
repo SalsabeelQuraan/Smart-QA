@@ -22,7 +22,10 @@
   "use strict";
 
   var DEFAULT_MS = 2800;
+  var ERROR_MS = 4200;
   var timer = null;
+  var queued = null;
+  var queueScheduled = false;
 
   var TYPES = {
     info: { bg: "", color: "", icon: "" },
@@ -76,6 +79,7 @@
 
   function hide() {
     clearTimeout(timer);
+    queued = null;
     var el = document.getElementById("toast");
     if (el) {
       el.classList.add("opacity-0");
@@ -85,26 +89,34 @@
 
   function show(message, options) {
     if (message == null || message === "") return;
-    if (typeof options === "number") options = { duration: options };
-    options = options || {};
+    var opts =
+      typeof options === "number" ? { duration: options } : options || {};
 
     var el = getEl();
     if (!el) {
-      document.addEventListener(
-        "DOMContentLoaded",
-        function () {
-          show(message, options);
-        },
-        { once: true },
-      );
+      queued = { message: message, options: opts };
+      if (!queueScheduled) {
+        queueScheduled = true;
+        document.addEventListener(
+          "DOMContentLoaded",
+          function () {
+            queueScheduled = false;
+            var pending = queued;
+            queued = null;
+            if (pending) show(pending.message, pending.options);
+          },
+          { once: true },
+        );
+      }
       return;
     }
 
-    var type = TYPES[options.type] ? options.type : "info";
+    var type = TYPES[opts.type] ? opts.type : "info";
     var style = TYPES[type];
-    var finalText = resolveMessage(message, options.params);
+    var finalText = resolveMessage(message, opts.params);
 
     syncCenterAxis(el);
+    el.setAttribute("data-toast-type", type);
     el.setAttribute("role", type === "error" ? "alert" : "status");
     el.setAttribute("aria-live", type === "error" ? "assertive" : "polite");
 
@@ -129,7 +141,8 @@
     el.classList.remove("opacity-0");
 
     clearTimeout(timer);
-    var ms = options.duration != null ? Number(options.duration) : DEFAULT_MS;
+    var rawMs = opts.duration != null ? Number(opts.duration) : DEFAULT_MS;
+    var ms = Number.isFinite(rawMs) && rawMs >= 0 ? rawMs : DEFAULT_MS;
     if (ms > 0) timer = setTimeout(hide, ms);
   }
 
@@ -146,7 +159,7 @@
       m,
       Object.assign({}, o, {
         type: "error",
-        duration: o && o.duration != null ? o.duration : 4200,
+        duration: o && o.duration != null ? o.duration : ERROR_MS,
       }),
     );
   };

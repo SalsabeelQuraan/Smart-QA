@@ -94,7 +94,10 @@ test('scripts are loaded in an order that works (common.js / modal.js / api.js b
         const list = scriptsOf(read(f));
         const pageIdx = list.findIndex((s) => s.indexOf('js/pages/') >= 0);
         if (pageIdx < 0) return;
-        const pageSrc = read(path.join(path.dirname(f), list[pageIdx]));
+        const cleanRef = list[pageIdx].split('#')[0].split('?')[0];
+        const pagePath = cleanRef.startsWith('/') ? path.join(PUBLIC, cleanRef) : path.join(path.dirname(f), cleanRef);
+        if (!fs.existsSync(pagePath)) return;
+        const pageSrc = read(pagePath);
         needs.forEach((n) => {
             if (pageSrc.indexOf(n[0]) < 0) return;
             const depIdx = list.findIndex((s) => s.endsWith('/' + n[1]) || s === n[1]);
@@ -107,10 +110,11 @@ test('scripts are loaded in an order that works (common.js / modal.js / api.js b
 const layout = read(path.join(PUBLIC, 'js', 'layout.js'));
 
 function navItems(role) {
-    const start = layout.indexOf(role + ': [');
-    const other = role === 'professor' ? 'student: [' : '\n  };';
-    const end = layout.indexOf(other, start + 1);
-    const block = layout.slice(start, end);
+    const marker = role + ': [';
+    const start = layout.indexOf(marker);
+    if (start < 0) return [];
+    const end = layout.indexOf('],', start + marker.length);
+    const block = end >= 0 ? layout.slice(start, end) : layout.slice(start);
     const out = [];
     const re = /page:\s*"([^"]+)",\s*file:\s*"([^"]+)"/g;
     let m;

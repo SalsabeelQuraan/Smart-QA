@@ -17,7 +17,9 @@ test('normalizeType understands the common names', () => {
         Problem: 'Problem',
         code: 'Problem',
     };
-    Object.keys(cases).forEach((k) => assert.equal(normalizeType(k), cases[k], k));
+    for (const [k, expected] of Object.entries(cases)) {
+        assert.equal(normalizeType(k), expected, k);
+    }
     assert.equal(normalizeType(''), null);
     assert.equal(normalizeType('xyz'), null);
     assert.equal(normalizeType(null), null);
@@ -37,11 +39,11 @@ test('ambiguityOf: clean question has no flags', () => {
 
 test('ambiguityOf: each rule', () => {
     assert.deepEqual(ambiguityOf('Name the key'), ['very short statement']);
-    assert.ok(ambiguityOf('Which of these is not allowed except for keys').indexOf('double negative wording') >= 0);
-    assert.ok(ambiguityOf('Which option is correct? A) x B) y C) all of the above').indexOf('"all/none of the above" option') >= 0);
+    assert.ok(ambiguityOf('Which of these is not allowed except for keys').includes('double negative wording'));
+    assert.ok(ambiguityOf('Which option is correct? A) x B) y C) all of the above').includes('"all/none of the above" option'));
     assert.ok(ambiguityOf('Many students usually forget the foreign key').some((s) => /vague words/.test(s)));
-    assert.ok(ambiguityOf('What is a key? Why is it needed?').indexOf('asks more than one question') >= 0);
-    assert.ok(ambiguityOf('word '.repeat(46)).indexOf('very long statement') >= 0);
+    assert.ok(ambiguityOf('What is a key? Why is it needed?').includes('asks more than one question'));
+    assert.ok(ambiguityOf('word '.repeat(46)).includes('very long statement'));
 });
 
 test('enrichExam: type from the file wins, otherwise it is guessed', () => {
@@ -90,6 +92,7 @@ test('enrichExam: timeCheck', () => {
     const short = enrichExam(mk(), {}, { duration: 2 }).timeCheck;
     assert.equal(short.status, 'short');
     assert.equal(short.neededMin, 3);
+    assert.doesNotThrow(() => enrichExam(mk(), {}, { duration: 0 }));
 });
 
 test('enrichExam: uses a default time per question type when avgTime is missing', () => {

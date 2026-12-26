@@ -15,6 +15,7 @@ const { buildLectureSet } = require('../services/lectureAnalyzer');
 const WEEKS = 16;
 const UPLOAD_DIR = config.uploads.dir;
 const ALLOWED_EXT = config.uploads.allowedExt;
+const MAX_TOPIC_UNITS = 300;
 
 function ensureUploadDir(dirPath) {
     try {
@@ -48,22 +49,28 @@ const MAGIC = {
 };
 
 function looksRight(file) {
+    if (!file || !file.path) return false;
     const ext = path.extname(file.originalname).toLowerCase();
+    const expected = MAGIC[ext];
+    if (!expected || !expected.length) return false;
+
     const head = Buffer.alloc(8);
     const fd = fs.openSync(file.path, 'r');
+    let bytesRead = 0;
     try {
-        fs.readSync(fd, head, 0, 8, 0);
+        bytesRead = fs.readSync(fd, head, 0, 8, 0);
     } finally {
         fs.closeSync(fd);
     }
-    return (MAGIC[ext] || []).some((m) => head.subarray(0, m.length).equals(m));
+    const slice = head.subarray(0, bytesRead);
+    return expected.some((m) => slice.length >= m.length && slice.subarray(0, m.length).equals(m));
 }
 
 const upload = multer({
     storage: multer.diskStorage({
         destination: UPLOAD_DIR,
         filename: (req, file, cb) =>
-            cb(null, Date.now() + '-' + Math.round(Math.random() * 1e6) + path.extname(file.originalname).toLowerCase()),
+            cb(null, Date.now() + '-' + crypto.randomBytes(6).toString('hex') + path.extname(file.originalname).toLowerCase()),
     }),
     limits: { fileSize: config.uploads.maxBytes },
     fileFilter: (req, file, cb) => cb(null, ALLOWED_EXT.indexOf(path.extname(file.originalname).toLowerCase()) >= 0),
@@ -174,8 +181,14 @@ async function rebuildLectureSet(uid, courseId, opts) {
             aiTopics = cached.list;
         } else {
             const all = [];
-            docs.forEach((d) => (d.units || []).forEach((u) => all.push({ t: u.t })));
-            aiTopics = await extractSyllabusTopics(() => reviewTopics(all, topics, uid));
+            for (const d of docs) {
+                for (const u of d.units || []) {
+                    if (all.length >= MAX_TOPIC_UNITS) break;
+                    all.push({ t: u.t });
+                }
+                if (all.length >= MAX_TOPIC_UNITS) break;
+            }
+            aiTopics = await aiLimit(() => reviewTopics(all, topics, uid));
         }
         if (aiTopics) aiCache = { hash: hash, list: aiTopics };
     }

@@ -107,8 +107,9 @@ test('Course life cycle', async (t) => {
         });
         assert.equal(r.status, 200);
         ['warnings', 'before', 'after', 'risk', 'suggestion'].forEach((k) => assert.ok(k in r.data, k));
-        const list = await call('GET', P + '/courses/' + courseId + '/assessments', { cookie: prof });
-        assert.equal(list.data.assessments.length, 1);
+        const listRes = await call('GET', P + '/courses/' + courseId + '/assessments', { cookie: prof });
+        assert.equal(listRes.status, 200);
+        assert.equal(listRes.data.assessments.length, 1);
     });
 
     await t.test('student joins with the code (wrong code, empty code, double join)', async () => {
@@ -119,7 +120,9 @@ test('Course life cycle', async (t) => {
     });
 
     await t.test('the student sees the course and the assessment as a deadline', async () => {
-        const d = (await call('GET', S + '/courses?term=' + encodeURIComponent(TERM), { cookie: student })).data;
+        const res = await call('GET', S + '/courses?term=' + encodeURIComponent(TERM), { cookie: student });
+        assert.equal(res.status, 200);
+        const d = res.data;
         const c = d.courses.find((x) => x.code === CODE);
         assert.ok(c, 'course not found for the student');
         enrollmentId = c.id;
@@ -134,7 +137,9 @@ test('Course life cycle', async (t) => {
     });
 
     await t.test('the professor enters a grade and the student sees it', async () => {
-        const g = (await call('GET', P + '/courses/' + courseId + '/grades', { cookie: prof })).data;
+        const gRes = await call('GET', P + '/courses/' + courseId + '/grades', { cookie: prof });
+        assert.equal(gRes.status, 200);
+        const g = gRes.data;
         assert.equal(g.assessments.length, 1);
         const me = g.students.find((s) => s.universityId === '20231001') || g.students[0];
         assert.ok(me, 'the seed student is not enrolled');
@@ -147,11 +152,13 @@ test('Course life cycle', async (t) => {
         assert.equal(ok.status, 200);
         assert.equal(ok.data.updated, 1);
 
-        const back = (await call('GET', P + '/courses/' + courseId + '/grades', { cookie: prof })).data;
-        assert.ok(back.scores.some((s) => s.studentId === studentUserId && s.score === 85));
+        const backRes = await call('GET', P + '/courses/' + courseId + '/grades', { cookie: prof });
+        assert.equal(backRes.status, 200);
+        assert.ok(backRes.data.scores.some((s) => s.studentId === studentUserId && s.score === 85));
 
-        const sg = (await call('GET', S + '/grades?term=' + encodeURIComponent(TERM), { cookie: student })).data;
-        const course = sg.courses.find((x) => x.code === CODE);
+        const sgRes = await call('GET', S + '/grades?term=' + encodeURIComponent(TERM), { cookie: student });
+        assert.equal(sgRes.status, 200);
+        const course = sgRes.data.courses.find((x) => x.code === CODE);
         const comp = course.components.find((x) => x.name === 'Quiz 1');
         assert.equal(comp.score, 85);
         assert.equal(comp.weight, 20);
@@ -163,13 +170,15 @@ test('Course life cycle', async (t) => {
         const ok = await call('PUT', url, { cookie: prof, body: { date: iso(0), records: [{ studentId: studentUserId, present: true }] } });
         assert.equal(ok.status, 200);
 
-        const day = (await call('GET', url + '?date=' + iso(0), { cookie: prof })).data;
-        assert.equal(day.sessions, 1);
-        assert.equal(day.students[0].present, true);
+        const dayRes = await call('GET', url + '?date=' + iso(0), { cookie: prof });
+        assert.equal(dayRes.status, 200);
+        assert.equal(dayRes.data.sessions, 1);
+        assert.equal(dayRes.data.students[0].present, true);
 
-        const sum = (await call('GET', url + '/summary', { cookie: prof })).data;
-        assert.equal(sum.totalSessions, 1);
-        assert.equal(sum.students[0].rate, 100);
+        const sumRes = await call('GET', url + '/summary', { cookie: prof });
+        assert.equal(sumRes.status, 200);
+        assert.equal(sumRes.data.totalSessions, 1);
+        assert.equal(sumRes.data.students[0].rate, 100);
     });
 
     await t.test('announcement reaches the student', async () => {
@@ -179,8 +188,9 @@ test('Course life cycle', async (t) => {
         assert.equal(ok.status, 201);
         assert.equal(ok.data.sent, 1);
 
-        const d = (await call('GET', S + '/courses?term=' + encodeURIComponent(TERM), { cookie: student })).data;
-        assert.ok(d.announcements.some((a) => a.title === 'Hello class'));
+        const dRes = await call('GET', S + '/courses?term=' + encodeURIComponent(TERM), { cookie: student });
+        assert.equal(dRes.status, 200);
+        assert.ok(dRes.data.announcements.some((a) => a.title === 'Hello class'));
     });
 
     await t.test('import an exam from CSV, analyze it again, delete it', async () => {
@@ -197,8 +207,9 @@ test('Course life cycle', async (t) => {
         assert.equal(ok.status, 201);
         examId = ok.data.id;
 
-        const list = (await call('GET', P + '/exams?course=' + courseId, { cookie: prof })).data.exams;
-        const exam = list.find((e) => String(e.id) === String(examId));
+        const listRes = await call('GET', P + '/exams?course=' + courseId, { cookie: prof });
+        assert.equal(listRes.status, 200);
+        const exam = listRes.data.exams.find((e) => String(e.id) === String(examId));
         assert.equal(exam.title, 'Auto Midterm');
         assert.equal(exam.students, 8);
         assert.equal(exam.questions.length, 2);
@@ -218,9 +229,10 @@ test('Course life cycle', async (t) => {
             body: { title: 'Quiz 1 (edited)', type: 'quiz', dueAt: iso(14), weight: 25, clos: ['CLO1'] },
         });
         assert.equal(edit.status, 200);
-        const list = (await call('GET', P + '/courses/' + courseId + '/assessments', { cookie: prof })).data.assessments;
-        assert.equal(list[0].title, 'Quiz 1 (edited)');
-        assert.equal(Number(list[0].weight), 25);
+        const listRes = await call('GET', P + '/courses/' + courseId + '/assessments', { cookie: prof });
+        assert.equal(listRes.status, 200);
+        assert.equal(listRes.data.assessments[0].title, 'Quiz 1 (edited)');
+        assert.equal(Number(listRes.data.assessments[0].weight), 25);
 
         assert.equal((await call('DELETE', url, { cookie: prof })).status, 200);
         assert.equal((await call('DELETE', url, { cookie: prof })).status, 404);
@@ -228,8 +240,9 @@ test('Course life cycle', async (t) => {
 
     await t.test('the student leaves, the professor deletes the course', async () => {
         assert.equal((await call('DELETE', S + '/enroll/' + enrollmentId, { cookie: student })).status, 200);
-        const g = (await call('GET', P + '/courses/' + courseId + '/grades', { cookie: prof })).data;
-        assert.equal(g.students.length, 0);
+        const gRes = await call('GET', P + '/courses/' + courseId + '/grades', { cookie: prof });
+        assert.equal(gRes.status, 200);
+        assert.equal(gRes.data.students.length, 0);
 
         assert.equal((await call('DELETE', P + '/courses/' + courseId, { cookie: prof })).status, 200);
         assert.equal((await call('GET', P + '/courses/' + courseId + '/grades', { cookie: prof })).status, 404);

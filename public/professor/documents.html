@@ -34,13 +34,17 @@
       class="fixed start-0 top-0 h-full w-72 bg-card border-e border-high z-50 flex flex-col justify-between overflow-y-auto"
     ></aside>
 
-    <div class="ps-72">
+    <div class="lg:ps-72">
       <header
         id="topbar"
-        class="fixed top-0 start-72 end-0 h-16 bg-surface/85 backdrop-blur-xl border-b border-high z-40 px-6 flex items-center justify-between gap-3"
+        class="fixed top-0 start-0 lg:start-72 end-0 h-16 bg-surface/85 backdrop-blur-xl border-b border-high z-40 px-6 flex items-center justify-between gap-3"
       ></header>
 
-      <main class="dash pt-16 min-h-screen bg-low px-6 pb-6">
+      <main
+        id="main"
+        tabindex="-1"
+        class="dash pt-16 min-h-screen bg-low px-6 pb-6"
+      >
         <div class="flex flex-col gap-6 pt-6">
           <section
             class="flex flex-col lg:flex-row lg:items-center justify-between gap-4 bg-card p-6 rounded-xl"
@@ -52,13 +56,14 @@
                 quality analysis.
               </p>
             </div>
-            <div class="flex gap-2">
+            <div class="flex flex-wrap gap-2">
               <button
                 type="button"
                 id="analyzeAll"
                 class="inline-flex items-center gap-1 px-4 py-2 rounded-lg bg-high text-pri text-sm font-semibold hover:opacity-80"
               >
-                <span class="material-symbols-outlined">auto_awesome</span
+                <span class="material-symbols-outlined" aria-hidden="true"
+                  >auto_awesome</span
                 ><span>Analyze Pending</span>
               </button>
               <button
@@ -66,7 +71,8 @@
                 id="uploadBtn"
                 class="inline-flex items-center gap-1 px-4 py-2 rounded-lg bg-pri text-onpri text-sm font-semibold hover:opacity-90"
               >
-                <span class="material-symbols-outlined">upload_file</span
+                <span class="material-symbols-outlined" aria-hidden="true"
+                  >upload_file</span
                 ><span>Upload Document</span>
               </button>
             </div>
@@ -74,6 +80,7 @@
 
           <section
             id="docStats"
+            aria-label="Document metrics"
             class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3"
           ></section>
 
@@ -83,7 +90,9 @@
                 <h2
                   class="text-xl font-semibold text-pri flex items-center gap-1"
                 >
-                  <span class="material-symbols-outlined text-sec"
+                  <span
+                    class="material-symbols-outlined text-sec"
+                    aria-hidden="true"
                     >cloud_upload</span
                   >
                   <span>Upload Center</span>
@@ -95,6 +104,7 @@
                 >
                   <span
                     class="material-symbols-outlined text-sec"
+                    aria-hidden="true"
                     style="font-size: 40px"
                     >upload_file</span
                   >
@@ -152,7 +162,11 @@
                     <option value="16">Week 16</option>
                   </select>
                 </div>
-                <div id="uploadQueue" class="flex flex-col gap-2"></div>
+                <div
+                  id="uploadQueue"
+                  aria-live="polite"
+                  class="flex flex-col gap-2"
+                ></div>
               </div>
 
               <section class="bg-card p-6 rounded-xl flex flex-col gap-4">
@@ -160,7 +174,9 @@
                   <h2
                     class="text-xl font-semibold text-pri flex items-center gap-1"
                   >
-                    <span class="material-symbols-outlined text-sec"
+                    <span
+                      class="material-symbols-outlined text-sec"
+                      aria-hidden="true"
                       >folder_open</span
                     >
                     <span>Document Library</span>
@@ -212,14 +228,20 @@
                     <tbody id="docRows" class="divide-y divide-high"></tbody>
                   </table>
                 </div>
-                <div id="tfoot" class="text-xs text-onv"></div>
+                <div
+                  id="tfoot"
+                  aria-live="polite"
+                  class="text-xs text-onv"
+                ></div>
               </section>
             </div>
 
             <div class="xl:col-span-4 flex flex-col gap-6">
               <div class="bg-card p-5 rounded-xl flex flex-col gap-3">
                 <h3 class="font-semibold text-pri flex items-center gap-1">
-                  <span class="material-symbols-outlined text-sec"
+                  <span
+                    class="material-symbols-outlined text-sec"
+                    aria-hidden="true"
                     >description</span
                   >
                   <span>Document Details</span>
@@ -237,7 +259,9 @@
 
               <div class="bg-card p-5 rounded-xl flex flex-col gap-3">
                 <h3 class="font-semibold text-pri flex items-center gap-1">
-                  <span class="material-symbols-outlined text-sec"
+                  <span
+                    class="material-symbols-outlined text-sec"
+                    aria-hidden="true"
                     >donut_small</span
                   >
                   <span>Coverage by Type</span>
@@ -247,7 +271,9 @@
 
               <div class="bg-card p-5 rounded-xl flex flex-col gap-3">
                 <h3 class="font-semibold text-pri flex items-center gap-1">
-                  <span class="material-symbols-outlined text-err"
+                  <span
+                    class="material-symbols-outlined text-err"
+                    aria-hidden="true"
                     >crisis_alert</span
                   >
                   <span>Document Issues</span>

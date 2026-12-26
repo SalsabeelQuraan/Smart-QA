@@ -1,4 +1,5 @@
 // Smart QA - server/tailwind.config.js
+/** @type {import('tailwindcss').Config} */
 module.exports = {
     darkMode: 'class',
     content: ['../public/**/*.html', '../public/js/**/*.js'],

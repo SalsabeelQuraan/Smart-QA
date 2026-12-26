@@ -7,10 +7,11 @@ const path = require('node:path');
 const vm = require('node:vm');
 
 const file = path.join(__dirname, '..', '..', '..', 'public', 'js', 'common.js');
+const SRC = fs.readFileSync(file, 'utf8');
 
 function loadQa() {
     const win = { addEventListener() {} };
-    vm.runInNewContext(fs.readFileSync(file, 'utf8'), { window: win }, { filename: 'common.js' });
+    vm.runInNewContext(SRC, { window: win }, { filename: 'common.js' });
     return win.qa;
 }
 const qa = loadQa();
@@ -36,11 +37,13 @@ test('round', () => {
     assert.equal(qa.round(1.239, 1), 1.2);
     assert.equal(qa.round(2.5), 3);
     assert.equal(qa.round('x'), 0);
+    assert.equal(qa.round(Number.NaN), 0);
 });
 
 test('esc escapes every HTML special character', () => {
     assert.equal(qa.esc('<b>"x" & \'y\'</b>'), '&lt;b&gt;&quot;x&quot; &amp; &#39;y&#39;&lt;/b&gt;');
     assert.equal(qa.esc(null), '');
+    assert.equal(qa.esc(undefined), '');
     assert.equal(qa.esc(0), '0');
 });
 
@@ -71,7 +74,7 @@ test('donut draws one slice per positive item', () => {
     const svg = { innerHTML: '' };
     qa.donut(svg, [
         { value: 1, color: 'sec' },
-        { value: 3, color: 'violet-500', title: '<b>' },
+        { value: 3, color: 'violet-500', title: '<b> & "q"' },
         { value: -2, color: 'err' },
     ]);
     assert.ok(svg.innerHTML.indexOf('text-sec') >= 0);
@@ -80,7 +83,7 @@ test('donut draws one slice per positive item', () => {
     assert.ok(svg.innerHTML.indexOf('stroke-dasharray="25.00 75.00"') >= 0);
     assert.ok(svg.innerHTML.indexOf('stroke-dasharray="75.00 25.00"') >= 0);
     assert.ok(svg.innerHTML.indexOf('stroke-dashoffset="-25.00"') >= 0);
-    assert.ok(svg.innerHTML.indexOf('&lt;b&gt;') >= 0);
+    assert.ok(svg.innerHTML.indexOf('&lt;b&gt; &amp; &quot;q&quot;') >= 0);
 });
 
 test('donut with no data draws only the grey ring, and a missing svg is ignored', () => {

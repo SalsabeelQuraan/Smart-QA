@@ -35,6 +35,7 @@
   };
 
   var i18n = null;
+  var prefsSeq = 0;
   var state = { data: null, course: "all", tab: "all", demo: false };
 
   function $(id) {
@@ -844,8 +845,8 @@
 
     if (svg) {
       var S = window.qa.size(svg, 800, 200),
-        W = S.W,
-        H = S.H,
+        W = Math.max(80, S.W),
+        H = Math.max(60, S.H),
         pad = 16;
       if (list.length < 1) {
         svg.innerHTML =
@@ -1191,7 +1192,9 @@
   }
 
   function icsDate(d) {
-    return new Date(d)
+    var date = d instanceof Date ? d : new Date(d);
+    if (isNaN(date.getTime())) return "";
+    return date
       .toISOString()
       .replace(/[-:]/g, "")
       .replace(/\.\d{3}/, "");
@@ -1267,6 +1270,17 @@
       URL.revokeObjectURL(url);
     }, 1000);
     notify(t("exams.exportedToast", { count: exportedCount }));
+  }
+
+  function loadAndRender() {
+    return load()
+      .then(function (d) {
+        state.data = d;
+        renderAll();
+      })
+      .catch(function (err) {
+        window.api.showLoadError(err, loadAndRender);
+      });
   }
 
   async function init() {
@@ -1346,20 +1360,13 @@
 
     window.addEventListener("qa:prefs", async function (e) {
       var nextLang = e && e.detail && e.detail.lang;
-      if (nextLang && i18n && typeof i18n.setLang === "function") {
-        await i18n.setLang(nextLang);
-        if (state.data) renderAll();
-      }
+      if (!nextLang || !i18n || typeof i18n.setLang !== "function") return;
+      var seq = ++prefsSeq;
+      await i18n.setLang(nextLang);
+      if (seq === prefsSeq && state.data) renderAll();
     });
 
-    load()
-      .then(function (d) {
-        state.data = d;
-        renderAll();
-      })
-      .catch(function (err) {
-        window.api.showLoadError(err);
-      });
+    loadAndRender();
   }
 
   document.addEventListener("DOMContentLoaded", init);

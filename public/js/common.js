@@ -32,10 +32,12 @@
   }
 
   function size(svg, defW, defH) {
-    if (!svg) return { W: defW || 0, H: defH || 0 };
+    var fallbackW = Number.isFinite(Number(defW)) ? Number(defW) : 0;
+    var fallbackH = Number.isFinite(Number(defH)) ? Number(defH) : 0;
+    if (!svg) return { W: fallbackW, H: fallbackH };
     var r = svg.getBoundingClientRect();
-    var W = Math.round(r.width) || defW;
-    var H = Math.round(r.height) || defH;
+    var W = Math.round(r.width) || fallbackW;
+    var H = Math.round(r.height) || fallbackH;
     svg.setAttribute("viewBox", "0 0 " + W + " " + H);
     svg.setAttribute("preserveAspectRatio", "xMidYMid meet");
     return { W: W, H: H };
@@ -90,14 +92,17 @@
     if (!key) return "text-sec";
     if (DONUT_COLORS[key]) return DONUT_COLORS[key];
     var candidate = /^text-/.test(key) ? key : "text-" + key;
-    return /^[a-zA-Z0-9\-/.]+$/.test(candidate) ? candidate : "text-sec";
+    return /^[a-zA-Z0-9\-]+(\/[0-9]+)?$/.test(candidate)
+      ? candidate
+      : "text-sec";
   }
 
   function donut(svg, items) {
     if (!svg) return;
-    var hasViewBox =
-      typeof svg.getAttribute === "function" && !!svg.getAttribute("viewBox");
-    if (!hasViewBox && typeof svg.setAttribute === "function") {
+    if (svg.classList && typeof svg.classList.remove === "function") {
+      svg.classList.remove("rotate-90", "-rotate-90");
+    }
+    if (typeof svg.setAttribute === "function") {
       svg.setAttribute("viewBox", "0 0 36 36");
     }
     var list = Array.isArray(items) ? items : [];
@@ -125,6 +130,7 @@
       safeItems.forEach(function (i) {
         if (i.value <= 0) return;
         var pct = (i.value / total) * 100;
+        var rem = Math.max(0, 100 - pct);
         var cls = donutColorClass(i.color);
         var titleTag = i.title ? "<title>" + esc(i.title) + "</title>" : "";
         html +=
@@ -133,7 +139,7 @@
           '" stroke-width="4" stroke-dasharray="' +
           pct.toFixed(2) +
           " " +
-          (100 - pct).toFixed(2) +
+          rem.toFixed(2) +
           '" stroke-dashoffset="' +
           (-acc).toFixed(2) +
           '">' +

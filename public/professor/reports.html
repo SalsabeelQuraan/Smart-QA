@@ -34,20 +34,24 @@
       class="fixed start-0 top-0 h-full w-72 bg-card border-e border-high z-50 flex flex-col justify-between overflow-y-auto"
     ></aside>
 
-    <div class="ps-72">
+    <div class="lg:ps-72">
       <header
         id="topbar"
-        class="fixed top-0 start-72 end-0 h-16 bg-surface/85 backdrop-blur-xl border-b border-high z-40 px-6 flex items-center justify-between gap-3"
+        class="fixed top-0 start-0 lg:start-72 end-0 h-16 bg-surface/85 backdrop-blur-xl border-b border-high z-40 px-6 flex items-center justify-between gap-3"
       ></header>
 
-      <main class="dash pt-16 min-h-screen bg-low px-6 pb-6">
+      <main
+        id="main"
+        tabindex="-1"
+        class="dash pt-16 min-h-screen bg-low px-6 pb-6"
+      >
         <div class="flex flex-col gap-6 pt-6">
           <section
             class="flex flex-col lg:flex-row lg:items-center justify-between gap-4 bg-card p-6 rounded-xl"
           >
             <div>
               <h1 class="text-3xl font-bold text-pri">Reports</h1>
-              <p id="meta" class="text-sm text-onv mt-1">
+              <p id="meta" aria-live="polite" class="text-sm text-onv mt-1">
                 Generate, schedule and download quality assurance reports for
                 accreditation and review.
               </p>
@@ -58,7 +62,8 @@
                 id="scheduleBtn"
                 class="inline-flex items-center gap-1 px-4 py-2 rounded-lg bg-high text-pri text-sm font-semibold hover:opacity-80"
               >
-                <span class="material-symbols-outlined">schedule</span
+                <span class="material-symbols-outlined" aria-hidden="true"
+                  >schedule</span
                 ><span>Schedule Report</span>
               </button>
               <button
@@ -66,7 +71,8 @@
                 id="newReport"
                 class="inline-flex items-center gap-1 px-4 py-2 rounded-lg bg-pri text-onpri text-sm font-semibold hover:opacity-90"
               >
-                <span class="material-symbols-outlined">add_chart</span
+                <span class="material-symbols-outlined" aria-hidden="true"
+                  >add_chart</span
                 ><span>New Report</span>
               </button>
             </div>
@@ -74,6 +80,7 @@
 
           <section
             id="kpis"
+            aria-label="Key report metrics"
             class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3"
           ></section>
 
@@ -83,7 +90,9 @@
                 <h2
                   class="text-xl font-semibold text-pri flex items-center gap-1"
                 >
-                  <span class="material-symbols-outlined text-sec"
+                  <span
+                    class="material-symbols-outlined text-sec"
+                    aria-hidden="true"
                     >dashboard_customize</span
                   >
                   <span>Report Templates</span>
@@ -99,7 +108,9 @@
                   <h2
                     class="text-xl font-semibold text-pri flex items-center gap-1"
                   >
-                    <span class="material-symbols-outlined text-sec"
+                    <span
+                      class="material-symbols-outlined text-sec"
+                      aria-hidden="true"
                       >folder_open</span
                     >
                     <span>Generated Reports</span>
@@ -153,14 +164,22 @@
                     <tbody id="repRows" class="divide-y divide-high"></tbody>
                   </table>
                 </div>
-                <div id="tfoot" class="text-xs text-onv"></div>
+                <div
+                  id="tfoot"
+                  aria-live="polite"
+                  class="text-xs text-onv"
+                ></div>
               </section>
             </div>
 
             <div class="xl:col-span-4 flex flex-col gap-6">
               <div class="bg-card p-5 rounded-xl flex flex-col gap-3">
                 <h3 class="font-semibold text-pri flex items-center gap-1">
-                  <span class="material-symbols-outlined text-sec">tune</span>
+                  <span
+                    class="material-symbols-outlined text-sec"
+                    aria-hidden="true"
+                    >tune</span
+                  >
                   <span>Report Builder</span>
                 </h3>
                 <select
@@ -202,7 +221,8 @@
                   id="generate"
                   class="inline-flex items-center justify-center gap-1 px-4 py-2 rounded-lg bg-pri text-onpri text-sm font-semibold hover:opacity-90"
                 >
-                  <span class="material-symbols-outlined">play_circle</span
+                  <span class="material-symbols-outlined" aria-hidden="true"
+                    >play_circle</span
                   ><span>Generate Report</span>
                 </button>
               </div>
@@ -210,7 +230,9 @@
               <div class="bg-card p-5 rounded-xl flex flex-col gap-3">
                 <div class="flex justify-between items-center">
                   <h3 class="font-semibold text-pri flex items-center gap-1">
-                    <span class="material-symbols-outlined text-sec"
+                    <span
+                      class="material-symbols-outlined text-sec"
+                      aria-hidden="true"
                       >event_repeat</span
                     >
                     <span>Scheduled Reports</span>
@@ -230,7 +252,9 @@
 
               <div class="bg-card p-5 rounded-xl flex flex-col gap-3">
                 <h3 class="font-semibold text-pri flex items-center gap-1">
-                  <span class="material-symbols-outlined text-sec"
+                  <span
+                    class="material-symbols-outlined text-sec"
+                    aria-hidden="true"
                     >verified</span
                   >
                   <span>Accreditation Readiness</span>

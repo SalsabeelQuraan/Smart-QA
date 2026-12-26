@@ -100,6 +100,7 @@ test('clearAuthCookie clears the session cookie', () => {
     const res = fakeRes();
     clearAuthCookie(res);
     assert.equal(res.cleared[0].name, 'qa_session');
+    assert.ok(res.cleared[0].opts);
 });
 
 test('requireRole: 401 without a user, 403 for the wrong role, next() for the right one', () => {
@@ -109,10 +110,12 @@ test('requireRole: 401 without a user, 403 for the wrong role, next() for the ri
     const r1 = fakeRes();
     guard({}, r1, () => called++);
     assert.equal(r1.code, 401);
+    assert.ok(r1.body && typeof r1.body.message === 'string');
 
     const r2 = fakeRes();
     guard({ user: { role: 'student' } }, r2, () => called++);
     assert.equal(r2.code, 403);
+    assert.ok(r2.body && typeof r2.body.message === 'string');
 
     const r3 = fakeRes();
     guard({ user: { role: 'professor' } }, r3, () => called++);
@@ -130,6 +133,7 @@ test('requireVerifiedEmail blocks unverified users', () => {
     const r1 = fakeRes();
     requireVerifiedEmail({ user: { email_verified_at: null } }, r1, () => called++);
     assert.equal(r1.code, 403);
+    assert.ok(r1.body && typeof r1.body.message === 'string');
 
     requireVerifiedEmail({ user: { email_verified_at: new Date() } }, fakeRes(), () => called++);
     assert.equal(called, 1);
@@ -137,4 +141,5 @@ test('requireVerifiedEmail blocks unverified users', () => {
     const r2 = fakeRes();
     requireVerifiedEmail({}, r2, () => called++);
     assert.equal(r2.code, 401);
+    assert.ok(r2.body && typeof r2.body.message === 'string');
 });

@@ -965,7 +965,12 @@
     "msgFail": "Something went wrong. Please try again.",
     "msgDeleted": "Account deleted.",
     "never": "Never",
-    "member2": "Member"
+    "member2": "Member",
+    "profilePasswordLabel": "Current password (required to change email)",
+    "newPwPlaceholder": "10+ chars, letters & numbers",
+    "themeLight": "Light",
+    "themeDark": "Dark",
+    "passwordPlaceholder": "Password"
   },
   "achievements": {
     "pageTitle": "Smart QA — Achievements",

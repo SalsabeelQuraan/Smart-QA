@@ -36,13 +36,17 @@
       class="fixed start-0 top-0 h-full w-72 bg-card border-e border-high z-50 flex flex-col justify-between overflow-y-auto"
     ></aside>
 
-    <div class="ps-72">
+    <div class="lg:ps-72">
       <header
         id="topbar"
-        class="fixed top-0 start-72 end-0 h-16 bg-surface/85 backdrop-blur-xl border-b border-high z-40 px-6 flex items-center justify-between gap-3"
+        class="fixed top-0 start-0 lg:start-72 end-0 h-16 bg-surface/85 backdrop-blur-xl border-b border-high z-40 px-6 flex items-center justify-between gap-3"
       ></header>
 
-      <main class="dash pt-16 min-h-screen bg-low px-6 pb-6">
+      <main
+        id="main"
+        tabindex="-1"
+        class="dash pt-16 min-h-screen bg-low px-6 pb-6"
+      >
         <div class="flex flex-col gap-6 pt-6">
           <section
             class="flex flex-col lg:flex-row lg:items-center justify-between gap-4 bg-card p-6 rounded-xl"
@@ -55,7 +59,11 @@
                   class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-high text-onv text-[11px] font-semibold"
                 ></span>
               </div>
-              <div id="meta" class="text-sm text-onv mt-1"></div>
+              <div
+                id="meta"
+                aria-live="polite"
+                class="text-sm text-onv mt-1"
+              ></div>
             </div>
             <div class="flex flex-wrap gap-2">
               <select
@@ -68,37 +76,48 @@
                 id="addCourse"
                 class="inline-flex items-center gap-1 px-4 py-2 rounded-lg bg-high text-pri text-sm font-semibold hover:opacity-80"
               >
-                <span class="material-symbols-outlined">add</span
-                ><span>Add Course</span>
+                <span class="material-symbols-outlined" aria-hidden="true"
+                  >add</span
+                >
+                <span>Add Course</span>
               </button>
               <button
                 type="button"
                 id="export"
                 class="inline-flex items-center gap-1 px-4 py-2 rounded-lg bg-high text-pri text-sm font-semibold hover:opacity-80"
               >
-                <span class="material-symbols-outlined">download</span
-                ><span>Print / Save as PDF</span>
+                <span class="material-symbols-outlined" aria-hidden="true"
+                  >download</span
+                >
+                <span>Print / Save as PDF</span>
               </button>
               <button
                 type="button"
                 id="syncBtn"
                 class="inline-flex items-center gap-1 px-4 py-2 rounded-lg bg-pri text-onpri text-sm font-semibold hover:opacity-90"
               >
-                <span class="material-symbols-outlined">sync</span
-                ><span>Refresh Data</span>
+                <span class="material-symbols-outlined" aria-hidden="true"
+                  >sync</span
+                >
+                <span>Refresh Data</span>
               </button>
             </div>
           </section>
 
           <section
             id="kpis"
+            aria-label="Key metrics"
             class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3"
           ></section>
 
           <section class="bg-card p-6 rounded-xl flex flex-col gap-4">
             <h2 class="text-xl font-semibold text-pri flex items-center gap-1">
-              <span class="material-symbols-outlined text-sec">menu_book</span
-              >Courses
+              <span
+                class="material-symbols-outlined text-sec"
+                aria-hidden="true"
+                >menu_book</span
+              >
+              <span>Courses</span>
             </h2>
             <div
               id="courseCards"
@@ -114,7 +133,9 @@
                     <h2
                       class="text-xl font-semibold text-pri flex items-center gap-1"
                     >
-                      <span class="material-symbols-outlined text-sec"
+                      <span
+                        class="material-symbols-outlined text-sec"
+                        aria-hidden="true"
                         >calendar_view_week</span
                       >
                       <span>Semester Workload Intensity (Weeks 1–16)</span>
@@ -149,14 +170,16 @@
                     style="grid-template-columns: 48px repeat(16, 1fr)"
                   ></div>
                 </div>
-                <div id="heatWarn"></div>
+                <div id="heatWarn" aria-live="polite"></div>
               </div>
 
               <div class="bg-card p-6 rounded-xl flex flex-col gap-4">
                 <h2
                   class="text-xl font-semibold text-pri flex items-center gap-1"
                 >
-                  <span class="material-symbols-outlined text-sec"
+                  <span
+                    class="material-symbols-outlined text-sec"
+                    aria-hidden="true"
                     >show_chart</span
                   >
                   <span>Semester Stress &amp; Cognitive Curve</span>
@@ -201,9 +224,12 @@
 
               <div class="bg-card p-5 rounded-xl flex flex-col gap-3">
                 <h3 class="font-semibold text-pri flex items-center gap-1">
-                  <span class="material-symbols-outlined text-sec"
+                  <span
+                    class="material-symbols-outlined text-sec"
+                    aria-hidden="true"
                     >checklist_rtl</span
-                  >CLO Alignment Audit
+                  >
+                  <span>CLO Alignment Audit</span>
                 </h3>
                 <div id="clos" class="flex flex-col gap-3"></div>
               </div>
@@ -211,9 +237,12 @@
               <div class="bg-card p-5 rounded-xl flex flex-col gap-3">
                 <div class="flex justify-between items-center">
                   <h3 class="font-semibold text-pri flex items-center gap-1">
-                    <span class="material-symbols-outlined text-err"
+                    <span
+                      class="material-symbols-outlined text-err"
+                      aria-hidden="true"
                       >crisis_alert</span
-                    >Early QA Alerts
+                    >
+                    <span>Early QA Alerts</span>
                   </h3>
                   <span
                     id="alertCount"

@@ -64,20 +64,36 @@
     }
   }
 
-  function trimAiCache() {
+  function trimAiCache(targetMax) {
+    var max = targetMax == null ? AI_CACHE_MAX : targetMax;
     var keys = Object.keys(aiCache);
-    if (keys.length <= AI_CACHE_MAX) return;
-    var drop = keys.length - AI_CACHE_MAX;
+    if (keys.length <= max) return;
+    var drop = keys.length - max;
     for (var i = 0; i < drop; i++) {
       delete aiCache[keys[i]];
     }
   }
 
   function aiSave() {
-    trimAiCache();
+    trimAiCache(AI_CACHE_MAX);
+    var serialized = "";
     try {
-      localStorage.setItem(AI_KEY, JSON.stringify(aiCache));
-    } catch (e) {}
+      serialized = JSON.stringify(aiCache);
+    } catch (e) {
+      return;
+    }
+    if (global.qaStore && typeof global.qaStore.write === "function") {
+      global.qaStore.write(AI_KEY, serialized);
+      return;
+    }
+    try {
+      localStorage.setItem(AI_KEY, serialized);
+    } catch (e) {
+      trimAiCache(Math.floor(AI_CACHE_MAX / 2));
+      try {
+        localStorage.setItem(AI_KEY, JSON.stringify(aiCache));
+      } catch (e2) {}
+    }
   }
 
   loadAiCache();
@@ -252,13 +268,17 @@
           },
         );
       }),
-    ).then(function () {
-      compiledPatterns = buildPatternMatchers(
-        locales.en.patterns,
-        locales.ar.patterns,
-      );
-      return locales;
-    });
+    )
+      .then(function () {
+        compiledPatterns = buildPatternMatchers(
+          locales.en.patterns,
+          locales.ar.patterns,
+        );
+        return locales;
+      })
+      .catch(function () {
+        return locales;
+      });
 
     return localesLoadedPromise;
   }
@@ -448,7 +468,7 @@
   }
 
   var observer = new MutationObserver(function (list) {
-    if (lang !== "ar") return;
+    if (lang !== "ar" || aiFlushing) return;
     observer.disconnect();
     list.forEach(function (m) {
       if (m.type === "childList") {
@@ -456,7 +476,9 @@
           walk(n, true);
         });
       } else if (m.type === "characterData") {
-        walk(m.target, true);
+        if (!isExcludedElement(m.target.parentElement)) {
+          textNode(m.target, true);
+        }
       }
     });
     observe();

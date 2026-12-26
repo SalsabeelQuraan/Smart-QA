@@ -34,13 +34,17 @@
       class="fixed start-0 top-0 h-full w-72 bg-card border-e border-high z-50 flex flex-col justify-between overflow-y-auto"
     ></aside>
 
-    <div class="ps-72">
+    <div class="lg:ps-72">
       <header
         id="topbar"
-        class="fixed top-0 start-72 end-0 h-16 bg-surface/85 backdrop-blur-xl border-b border-high z-40 px-6 flex items-center justify-between gap-3"
+        class="fixed top-0 start-0 lg:start-72 end-0 h-16 bg-surface/85 backdrop-blur-xl border-b border-high z-40 px-6 flex items-center justify-between gap-3"
       ></header>
 
-      <main class="dash pt-16 min-h-screen bg-low px-6 pb-6">
+      <main
+        id="main"
+        tabindex="-1"
+        class="dash pt-16 min-h-screen bg-low px-6 pb-6"
+      >
         <div class="flex flex-col gap-6 pt-6">
           <section
             class="flex flex-col lg:flex-row lg:items-center justify-between gap-4 bg-card p-6 rounded-xl"
@@ -55,7 +59,11 @@
                   class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-high text-onv text-[11px] font-semibold"
                 ></span>
               </div>
-              <div id="meta" class="text-sm text-onv mt-1"></div>
+              <div
+                id="meta"
+                aria-live="polite"
+                class="text-sm text-onv mt-1"
+              ></div>
             </div>
             <div class="flex flex-wrap gap-2">
               <select
@@ -68,14 +76,17 @@
                 id="reanalyze"
                 class="inline-flex items-center gap-1 px-4 py-2 rounded-lg bg-sec text-onpri text-sm font-semibold hover:opacity-90"
               >
-                <span class="material-symbols-outlined">refresh</span>Re-analyze
+                <span class="material-symbols-outlined" aria-hidden="true"
+                  >refresh</span
+                ><span>Re-analyze</span>
               </button>
               <button
                 type="button"
                 id="deleteExam"
                 class="inline-flex items-center gap-1 px-4 py-2 rounded-lg bg-errc text-err text-sm font-semibold hover:opacity-80"
               >
-                <span class="material-symbols-outlined">delete</span
+                <span class="material-symbols-outlined" aria-hidden="true"
+                  >delete</span
                 ><span>Delete Exam</span>
               </button>
               <button
@@ -83,7 +94,8 @@
                 id="export"
                 class="inline-flex items-center gap-1 px-4 py-2 rounded-lg bg-high text-pri text-sm font-semibold hover:opacity-80"
               >
-                <span class="material-symbols-outlined">download</span
+                <span class="material-symbols-outlined" aria-hidden="true"
+                  >download</span
                 ><span>Export CSV</span>
               </button>
             </div>
@@ -91,6 +103,7 @@
 
           <section
             id="kpis"
+            aria-label="Key exam metrics"
             class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3"
           ></section>
 
@@ -102,7 +115,9 @@
                     <h2
                       class="text-xl font-semibold text-pri flex items-center gap-1"
                     >
-                      <span class="material-symbols-outlined text-sec"
+                      <span
+                        class="material-symbols-outlined text-sec"
+                        aria-hidden="true"
                         >bar_chart</span
                       >
                       <span>Score Distribution</span>
@@ -130,7 +145,9 @@
                 <h2
                   class="text-xl font-semibold text-pri flex items-center gap-1"
                 >
-                  <span class="material-symbols-outlined text-sec"
+                  <span
+                    class="material-symbols-outlined text-sec"
+                    aria-hidden="true"
                     >scatter_plot</span
                   >
                   <span>Difficulty vs. Discrimination</span>
@@ -167,7 +184,9 @@
                   <h2
                     class="text-xl font-semibold text-pri flex items-center gap-1"
                   >
-                    <span class="material-symbols-outlined text-sec"
+                    <span
+                      class="material-symbols-outlined text-sec"
+                      aria-hidden="true"
                       >table_chart</span
                     >
                     <span>Question-Level Analysis</span>
@@ -212,7 +231,11 @@
                     <tbody id="qRows" class="divide-y divide-high"></tbody>
                   </table>
                 </div>
-                <div id="tfoot" class="text-xs text-onv"></div>
+                <div
+                  id="tfoot"
+                  aria-live="polite"
+                  class="text-xs text-onv"
+                ></div>
               </section>
             </div>
 
@@ -224,7 +247,9 @@
 
               <div class="bg-card p-5 rounded-xl flex flex-col gap-3">
                 <h3 class="font-semibold text-pri flex items-center gap-1">
-                  <span class="material-symbols-outlined text-sec"
+                  <span
+                    class="material-symbols-outlined text-sec"
+                    aria-hidden="true"
                     >psychology</span
                   >
                   <span>Bloom's Taxonomy Balance</span>
@@ -234,7 +259,9 @@
 
               <div class="bg-card p-5 rounded-xl flex flex-col gap-3">
                 <h3 class="font-semibold text-pri flex items-center gap-1">
-                  <span class="material-symbols-outlined text-sec"
+                  <span
+                    class="material-symbols-outlined text-sec"
+                    aria-hidden="true"
                     >checklist_rtl</span
                   >
                   <span>CLO Coverage</span>
@@ -244,19 +271,27 @@
 
               <div class="bg-card p-5 rounded-xl flex flex-col gap-3">
                 <h3 class="font-semibold text-pri flex items-center gap-1">
-                  <span class="material-symbols-outlined text-sec"
+                  <span
+                    class="material-symbols-outlined text-sec"
+                    aria-hidden="true"
                     >fact_check</span
                   >
                   <span>Distractor Analysis</span>
                 </h3>
-                <p id="distractorQ" class="text-xs text-onv"></p>
+                <p
+                  id="distractorQ"
+                  aria-live="polite"
+                  class="text-xs text-onv"
+                ></p>
                 <div id="distractors" class="flex flex-col gap-2"></div>
               </div>
 
               <div class="bg-card p-5 rounded-xl flex flex-col gap-3">
                 <div class="flex justify-between items-center">
                   <h3 class="font-semibold text-pri flex items-center gap-1">
-                    <span class="material-symbols-outlined text-err"
+                    <span
+                      class="material-symbols-outlined text-err"
+                      aria-hidden="true"
                       >crisis_alert</span
                     >
                     <span>Quality Flags</span>

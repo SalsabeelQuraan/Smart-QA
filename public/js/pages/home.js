@@ -59,15 +59,25 @@
           } catch (e) {}
         };
 
-  function applyTheme(theme) {
+  function applyTheme(theme, isManual) {
     var dark = theme === "dark";
     document.documentElement.classList.toggle("dark", dark);
+    if (isManual) {
+      document.documentElement.setAttribute("data-theme-manual", "1");
+    }
     var ic = $("themeIc");
     if (ic) ic.textContent = dark ? "light_mode" : "dark_mode";
   }
 
   function initTheme() {
-    applyTheme(read(THEME_KEY) === "dark" ? "dark" : "light");
+    var saved = read(THEME_KEY);
+    var prefersDark =
+      window.matchMedia &&
+      window.matchMedia("(prefers-color-scheme: dark)").matches;
+    applyTheme(
+      saved === "dark" || (saved == null && prefersDark) ? "dark" : "light",
+      saved === "dark" || saved === "light",
+    );
     var btn = $("theme");
     if (!btn) return;
     btn.addEventListener("click", function () {
@@ -75,7 +85,7 @@
         ? "light"
         : "dark";
       write(THEME_KEY, next);
-      applyTheme(next);
+      applyTheme(next, true);
     });
   }
 
@@ -89,8 +99,7 @@
     var nodes = document.querySelectorAll("[data-i18n]");
     for (var i = 0; i < nodes.length; i++) {
       var el = nodes[i];
-      if (el.hasAttribute("data-count") && el.dataset.animated === "true")
-        continue;
+      if (el.hasAttribute("data-count") && el.dataset.animated) continue;
       var key = el.getAttribute("data-i18n");
       if (dict[key] !== undefined) el.textContent = dict[key];
     }
@@ -152,6 +161,14 @@
         syncExpanded();
       });
     }
+
+    document.addEventListener("keydown", function (e) {
+      if (e.key === "Escape" && !menu.classList.contains("hidden")) {
+        menu.classList.add("hidden");
+        syncExpanded();
+        btn.focus();
+      }
+    });
   }
 
   function animateCount(el) {
@@ -160,14 +177,18 @@
 
     var duration = 1200;
     var start = null;
-    el.dataset.animated = "true";
+    el.dataset.animated = "running";
 
     function step(ts) {
       if (start === null) start = ts;
       var progress = Math.min((ts - start) / duration, 1);
       var eased = 1 - Math.pow(1 - progress, 3);
       el.textContent = String(Math.round(target * eased));
-      if (progress < 1) requestAnimationFrame(step);
+      if (progress < 1) {
+        requestAnimationFrame(step);
+      } else {
+        el.dataset.animated = "done";
+      }
     }
     el.textContent = "0";
     requestAnimationFrame(step);
@@ -180,7 +201,16 @@
     var reduce =
       window.matchMedia &&
       window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    if (reduce || !("IntersectionObserver" in window)) return;
+    if (reduce || !("IntersectionObserver" in window)) {
+      counters.forEach(function (el) {
+        var target = parseInt(el.getAttribute("data-count"), 10);
+        if (!isNaN(target)) {
+          el.textContent = String(target);
+          el.dataset.animated = "done";
+        }
+      });
+      return;
+    }
 
     var observer = new IntersectionObserver(
       function (entries) {

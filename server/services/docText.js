@@ -4,32 +4,44 @@ const path = require('path');
 const { fork } = require('child_process');
 const { officeLimit } = require('../limit');
 
+const WORKER_TIMEOUT_MS = 30000;
+
 function parseInWorker(file, ext) {
     return officeLimit(
         () =>
             new Promise((resolve, reject) => {
                 let settled = false;
-                const finishResolve = (val) => {
-                    if (settled) return;
-                    settled = true;
-                    clearTimeout(timer);
-                    resolve(val);
-                };
-                const finishReject = (err) => {
-                    if (settled) return;
-                    settled = true;
-                    clearTimeout(timer);
-                    reject(err);
-                };
-
                 const child = fork(path.join(__dirname, 'parseWorker.js'), [], {
                     execArgv: ['--max-old-space-size=256'],
                 });
 
+                const cleanup = () => {
+                    clearTimeout(timer);
+                    child.removeAllListeners();
+                    if (!child.killed) {
+                        try {
+                            child.kill('SIGKILL');
+                        } catch (_) {}
+                    }
+                };
+
+                const finishResolve = (val) => {
+                    if (settled) return;
+                    settled = true;
+                    cleanup();
+                    resolve(val);
+                };
+
+                const finishReject = (err) => {
+                    if (settled) return;
+                    settled = true;
+                    cleanup();
+                    reject(err);
+                };
+
                 const timer = setTimeout(() => {
-                    child.kill('SIGKILL');
                     finishReject(new Error('the file took too long to read.'));
-                }, 30000);
+                }, WORKER_TIMEOUT_MS);
 
                 child.once('message', (m) => {
                     if (m && m.ok) finishResolve(m);
@@ -42,7 +54,16 @@ function parseInWorker(file, ext) {
                     finishReject(new Error(`the file could not be read (${signal || code || 'exit'}).`));
                 });
 
-                child.send({ file: file, ext: ext });
+                if (!child.connected) {
+                    finishReject(new Error('worker disconnected before receiving file.'));
+                    return;
+                }
+
+                try {
+                    child.send({ file, ext });
+                } catch (err) {
+                    finishReject(err);
+                }
             }),
     );
 }

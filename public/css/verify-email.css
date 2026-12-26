@@ -1,5 +1,11 @@
 /* Smart QA - public/css/verify-email.css */
 
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
 body {
   font-family:
     "IBM Plex Sans",
@@ -30,6 +36,14 @@ body {
   text-align: center;
 }
 
+.card h1 {
+  font-family: "Manrope", "IBM Plex Sans Arabic", system-ui, sans-serif;
+  color: #0f3d3e;
+  font-size: 20px;
+  margin: 0 0 10px;
+  unicode-bidi: plaintext;
+}
+
 button {
   font-family: "Manrope", "IBM Plex Sans Arabic", system-ui, sans-serif;
   background: #0f3d3e;
@@ -53,6 +67,7 @@ button:disabled {
   font-size: 13px;
   color: #4a5f60;
   min-height: 20px;
+  unicode-bidi: plaintext;
 }
 
 .err {
@@ -69,38 +84,89 @@ a {
   font-size: 13px;
   color: #0e7490;
   text-decoration: none;
+  unicode-bidi: plaintext;
+}
+
+a:hover {
+  text-decoration: underline;
+}
+
+button:focus-visible,
+a:focus-visible {
+  outline: 2px solid #0e7490;
+  outline-offset: 2px;
+}
+
+html.dark body {
+  background: #0b1617;
+  color: #e3eeee;
+}
+
+html.dark .card {
+  background: #122528;
+  border-color: #1f3a3e;
+  box-shadow: none;
+}
+
+html.dark .card h1 {
+  color: #e6f4f3;
+}
+
+html.dark button {
+  background: #e6f4f3;
+  color: #081c1e;
+}
+
+html.dark .msg {
+  color: #9db5b6;
+}
+
+html.dark a {
+  color: #5ec4d8;
+}
+
+html.dark .err {
+  color: #fc8181;
+}
+
+html.dark .ok {
+  color: #34d399;
 }
 
 @media (prefers-color-scheme: dark) {
-  body {
+  html:not([data-theme-manual]) body {
     background: #0b1617;
     color: #e3eeee;
   }
 
-  .card {
+  html:not([data-theme-manual]) .card {
     background: #122528;
     border-color: #1f3a3e;
     box-shadow: none;
   }
 
-  button {
+  html:not([data-theme-manual]) .card h1 {
+    color: #e6f4f3;
+  }
+
+  html:not([data-theme-manual]) button {
     background: #e6f4f3;
     color: #081c1e;
   }
 
-  .msg {
+  html:not([data-theme-manual]) .msg {
     color: #9db5b6;
   }
 
-  a {
+  html:not([data-theme-manual]) a {
     color: #5ec4d8;
   }
 
-  .err {
+  html:not([data-theme-manual]) .err {
     color: #fc8181;
   }
 
-  .ok {
+  html:not([data-theme-manual]) .ok {
     color: #34d399;
   }
 }

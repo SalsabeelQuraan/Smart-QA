@@ -4,6 +4,7 @@ const crypto = require('crypto');
 const pool = require('../db');
 const { askClaude } = require('./aiReview');
 
+const CHUNK_SIZE = 50;
 const sha = (s) => crypto.createHash('sha1').update(String(s)).digest('hex');
 const placeholders = (s) => (String(s).match(/\{\d+\}/g) || []).sort().join(',');
 
@@ -50,10 +51,10 @@ async function translateBatch(strings, userId) {
 
     const out = {};
     const have = new Set();
-    found.rows.forEach((r) => {
+    for (const r of found.rows) {
         out[r.source] = r.target;
         have.add(r.hash);
-    });
+    }
 
     const missing = [];
     const missingHashes = [];
@@ -69,21 +70,25 @@ async function translateBatch(strings, userId) {
 
     if (!missing.length) return out;
 
-    const translated = await askAi(missing, userId);
-    if (!translated) return out;
-
     const insHashes = [];
     const insSources = [];
     const insTargets = [];
 
-    for (let i = 0; i < missing.length; i++) {
-        const src = missing[i];
-        const tgt = String(translated[i] || '').trim();
-        if (!tgt || placeholders(src) !== placeholders(tgt)) continue;
-        insHashes.push(missingHashes[i]);
-        insSources.push(src);
-        insTargets.push(tgt);
-        out[src] = tgt;
+    for (let offset = 0; offset < missing.length; offset += CHUNK_SIZE) {
+        const chunk = missing.slice(offset, offset + CHUNK_SIZE);
+        const translated = await askAi(chunk, userId);
+        if (!translated) continue;
+
+        for (let i = 0; i < chunk.length; i++) {
+            const src = chunk[i];
+            const tgt = String(translated[i] || '').trim();
+            if (!tgt || placeholders(src) !== placeholders(tgt)) continue;
+            const idx = offset + i;
+            insHashes.push(missingHashes[idx]);
+            insSources.push(src);
+            insTargets.push(tgt);
+            out[src] = tgt;
+        }
     }
 
     if (insHashes.length) {

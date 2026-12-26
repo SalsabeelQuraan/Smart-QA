@@ -38,6 +38,7 @@
         <a href="index.html" class="flex items-center gap-2">
           <span
             class="material-symbols-outlined text-sec"
+            aria-hidden="true"
             style="font-size: 32px"
             >verified</span
           >
@@ -65,7 +66,8 @@
             id="lang"
             class="flex items-center gap-1 px-3 py-1.5 rounded-lg bg-card hover:bg-high text-sm font-semibold"
           >
-            <span class="material-symbols-outlined">translate</span
+            <span class="material-symbols-outlined" aria-hidden="true"
+              >translate</span
             ><span id="langTxt">العربية / RTL</span>
           </button>
           <button
@@ -74,7 +76,10 @@
             class="p-1.5 rounded-lg bg-card hover:bg-high"
             aria-label="Toggle theme"
           >
-            <span id="themeIc" class="material-symbols-outlined"
+            <span
+              id="themeIc"
+              class="material-symbols-outlined"
+              aria-hidden="true"
               >dark_mode</span
             >
           </button>
@@ -98,7 +103,9 @@
             aria-expanded="false"
             aria-controls="mobileMenu"
           >
-            <span class="material-symbols-outlined">menu</span>
+            <span class="material-symbols-outlined" aria-hidden="true"
+              >menu</span
+            >
           </button>
         </div>
       </div>
@@ -113,7 +120,7 @@
       </div>
     </header>
 
-    <main class="pt-16">
+    <main id="main" tabindex="-1" class="pt-16">
       <section class="bg-low">
         <div
           class="max-w-6xl mx-auto px-6 py-20 grid grid-cols-1 lg:grid-cols-2 gap-12 items-center"
@@ -122,7 +129,10 @@
             <span
               class="inline-flex items-center gap-1 self-start px-3 py-1 rounded-full bg-high text-onv text-xs font-semibold"
             >
-              <span class="w-2 h-2 rounded-full bg-sec"></span
+              <span
+                class="w-2 h-2 rounded-full bg-sec"
+                aria-hidden="true"
+              ></span
               ><span data-i18n="badge">ABET-ready academic governance</span>
             </span>
             <h1
@@ -141,14 +151,16 @@
                 href="register.html"
                 class="inline-flex items-center gap-1 px-6 py-3 rounded-lg bg-pri text-onpri font-semibold hover:opacity-90"
               >
-                <span class="material-symbols-outlined">rocket_launch</span
+                <span class="material-symbols-outlined" aria-hidden="true"
+                  >rocket_launch</span
                 ><span data-i18n="ctaStart">Create free account</span>
               </a>
               <a
                 href="#how"
                 class="inline-flex items-center gap-1 px-6 py-3 rounded-lg bg-high text-pri font-semibold hover:opacity-80"
               >
-                <span class="material-symbols-outlined">play_circle</span
+                <span class="material-symbols-outlined" aria-hidden="true"
+                  >play_circle</span
                 ><span data-i18n="ctaHow">See how it works</span>
               </a>
             </div>
@@ -195,7 +207,9 @@
               ><span class="h-6 rounded bg-sec/30"></span>
             </div>
             <div class="flex gap-2 p-3 rounded-lg bg-errc text-err text-sm">
-              <span class="material-symbols-outlined">warning</span>
+              <span class="material-symbols-outlined" aria-hidden="true"
+                >warning</span
+              >
               <div>
                 <b>Week 8 congestion</b>
                 <p class="text-xs">
@@ -207,7 +221,9 @@
               class="flex items-center justify-between p-3 rounded-lg bg-low text-sm"
             >
               <span class="flex items-center gap-2 font-semibold text-pri"
-                ><span class="material-symbols-outlined text-sec"
+                ><span
+                  class="material-symbols-outlined text-sec"
+                  aria-hidden="true"
                   >auto_awesome</span
                 >Move Assignment 3 to Week 9</span
               >
@@ -217,7 +233,10 @@
         </div>
       </section>
 
-      <section class="bg-card border-y border-high">
+      <section
+        aria-label="Platform statistics"
+        class="bg-card border-y border-high"
+      >
         <div
           id="stats"
           class="max-w-6xl mx-auto px-6 py-8 grid grid-cols-2 md:grid-cols-4 gap-6 text-center"
@@ -268,6 +287,7 @@
           >
             <span
               class="material-symbols-outlined text-sec"
+              aria-hidden="true"
               style="font-size: 32px"
               >calendar_view_week</span
             >
@@ -284,6 +304,7 @@
           >
             <span
               class="material-symbols-outlined text-sec"
+              aria-hidden="true"
               style="font-size: 32px"
               >checklist_rtl</span
             >
@@ -300,6 +321,7 @@
           >
             <span
               class="material-symbols-outlined text-sec"
+              aria-hidden="true"
               style="font-size: 32px"
               >assignment_turned_in</span
             >
@@ -316,6 +338,7 @@
           >
             <span
               class="material-symbols-outlined text-sec"
+              aria-hidden="true"
               style="font-size: 32px"
               >co_present</span
             >
@@ -332,6 +355,7 @@
           >
             <span
               class="material-symbols-outlined text-sec"
+              aria-hidden="true"
               style="font-size: 32px"
               >warning</span
             >
@@ -348,6 +372,7 @@
           >
             <span
               class="material-symbols-outlined text-sec"
+              aria-hidden="true"
               style="font-size: 32px"
               >auto_awesome</span
             >
@@ -431,6 +456,7 @@
           <div class="bg-card p-8 rounded-xl flex flex-col gap-4">
             <span
               class="material-symbols-outlined text-sec"
+              aria-hidden="true"
               style="font-size: 40px"
               >school</span
             >
@@ -439,21 +465,27 @@
             </h3>
             <ul class="flex flex-col gap-2 text-sm text-onv">
               <li class="flex gap-2">
-                <span class="material-symbols-outlined text-sec"
+                <span
+                  class="material-symbols-outlined text-sec"
+                  aria-hidden="true"
                   >check_circle</span
                 ><span data-i18n="p1"
                   >Quality dashboard for every course and term</span
                 >
               </li>
               <li class="flex gap-2">
-                <span class="material-symbols-outlined text-sec"
+                <span
+                  class="material-symbols-outlined text-sec"
+                  aria-hidden="true"
                   >check_circle</span
                 ><span data-i18n="p2"
                   >Exam, lecture and CLO analysis in one place</span
                 >
               </li>
               <li class="flex gap-2">
-                <span class="material-symbols-outlined text-sec"
+                <span
+                  class="material-symbols-outlined text-sec"
+                  aria-hidden="true"
                   >check_circle</span
                 ><span data-i18n="p3">Accreditation-ready PDF reports</span>
               </li>
@@ -468,6 +500,7 @@
           <div class="bg-card p-8 rounded-xl flex flex-col gap-4">
             <span
               class="material-symbols-outlined text-sec"
+              aria-hidden="true"
               style="font-size: 40px"
               >person</span
             >
@@ -476,21 +509,27 @@
             </h3>
             <ul class="flex flex-col gap-2 text-sm text-onv">
               <li class="flex gap-2">
-                <span class="material-symbols-outlined text-sec"
+                <span
+                  class="material-symbols-outlined text-sec"
+                  aria-hidden="true"
                   >check_circle</span
                 ><span data-i18n="st1"
                   >See your real workload across all courses</span
                 >
               </li>
               <li class="flex gap-2">
-                <span class="material-symbols-outlined text-sec"
+                <span
+                  class="material-symbols-outlined text-sec"
+                  aria-hidden="true"
                   >check_circle</span
                 ><span data-i18n="st2"
                   >Plan study sessions and track deadlines</span
                 >
               </li>
               <li class="flex gap-2">
-                <span class="material-symbols-outlined text-sec"
+                <span
+                  class="material-symbols-outlined text-sec"
+                  aria-hidden="true"
                   >check_circle</span
                 ><span data-i18n="st3"
                   >Follow your grades and earn achievements</span
@@ -513,7 +552,9 @@
         class="max-w-6xl mx-auto px-6 py-8 flex flex-col md:flex-row justify-between items-center gap-3 text-sm text-onv"
       >
         <div class="flex items-center gap-2">
-          <span class="material-symbols-outlined text-sec">verified</span>
+          <span class="material-symbols-outlined text-sec" aria-hidden="true"
+            >verified</span
+          >
           <span class="font-semibold text-pri">Smart QA</span>
           <span data-i18n="footSub">Academic Governance</span>
         </div>

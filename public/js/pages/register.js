@@ -83,6 +83,7 @@
     if (typeof window.showToast === "function") return window.showToast(msg);
     var el = $("toast");
     if (!el) return;
+    el.setAttribute("aria-live", "polite");
     el.textContent = msg;
     el.classList.remove("opacity-0");
     clearTimeout(notify._t);
@@ -172,7 +173,7 @@
         .catch(function (err) {
           notify((err && err.message) || t("common.networkError"));
         })
-        .then(function () {
+        .finally(function () {
           btn.disabled = false;
         });
     });
@@ -262,6 +263,7 @@
   }
 
   function setRole(role) {
+    if (role !== "professor" && role !== "student") return;
     var radio = document.querySelector(
       'input[name="role"][value="' + role + '"]',
     );
@@ -533,6 +535,7 @@
     for (var i = 0; i < radios.length; i++) {
       radios[i].addEventListener("change", function () {
         setFieldError("universityIdErr", "");
+        setFormError("");
         syncInvite();
       });
     }

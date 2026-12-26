@@ -5,6 +5,7 @@ const pool = require('../db');
 const config = require('../config');
 
 const WEEKS = 16;
+const MS_PER_WEEK = 7 * 86400000;
 const S = config.scoring;
 const PASS_MARK = config.grading.passMark;
 const MIN_GROUP = config.grading.minGroup;
@@ -13,60 +14,84 @@ const sum = (a) => a.reduce((s, v) => s + Number(v || 0), 0);
 const mean = (a) => (a.length ? sum(a) / a.length : 0);
 const clamp = (n, lo, hi) => Math.max(lo, Math.min(hi, n));
 
+function toMs(val) {
+    if (!val) return NaN;
+    const ms = val instanceof Date ? val.getTime() : new Date(val).getTime();
+    return Number.isFinite(ms) ? ms : NaN;
+}
+
+function weekIndex(dueAt, termStartMs) {
+    const dueMs = toMs(dueAt);
+    if (!Number.isFinite(dueMs) || !Number.isFinite(termStartMs)) return -1;
+    const w = Math.floor((dueMs - termStartMs) / MS_PER_WEEK);
+    return w >= 0 && w < WEEKS ? w : -1;
+}
+
 function assessmentHours(a) {
     if (!a) return 0;
-    if (a.est_hours != null && a.est_hours !== '' && !isNaN(Number(a.est_hours))) {
+    if (a.est_hours != null && a.est_hours !== '' && Number.isFinite(Number(a.est_hours))) {
         return Math.max(0, Number(a.est_hours));
     }
     return S.hours[a.type] || 2;
 }
 
 function addHoursByWeek(hours, dueAt, termStart, baseHours, multiplier = 1) {
-    if (!dueAt) return;
-    const start = new Date(termStart);
-    const w = Math.floor((new Date(dueAt) - start) / (7 * 86400000));
-    if (w < 0 || w >= WEEKS) return;
-    const h = baseHours * multiplier;
-    if (h <= 0) return;
+    if (!Array.isArray(hours) || hours.length < WEEKS) return;
+    const w = weekIndex(dueAt, toMs(termStart));
+    if (w < 0) return;
+    const h = Number(baseHours) * Number(multiplier);
+    if (!Number.isFinite(h) || h <= 0) return;
     hours[w] += h;
 }
 
 function buildWeeks(list, termStart, weightFn) {
-    const start = new Date(termStart);
+    const startMs = toMs(termStart);
     const hours = new Array(WEEKS).fill(0);
-    (list || []).forEach((a) => {
-        if (!a || !a.due_at) return;
-        const w = Math.floor((new Date(a.due_at) - start) / (7 * 86400000));
-        if (w < 0 || w >= WEEKS) return;
-        const k = weightFn ? weightFn(a) : 1;
-        const h = assessmentHours(a) * k;
+    if (!Number.isFinite(startMs)) {
+        return { weekHours: hours, index: hours.slice() };
+    }
+    const share = clamp(Number(S.examRevisionShare) || 0, 0, 1);
+
+    for (const a of list || []) {
+        if (!a || !a.due_at) continue;
+        const w = weekIndex(a.due_at, startMs);
+        if (w < 0) continue;
+        const k = weightFn ? Number(weightFn(a)) : 1;
+        const h = assessmentHours(a) * (Number.isFinite(k) ? k : 1);
+        if (!Number.isFinite(h) || h <= 0) continue;
         if (a.type === 'exam' && w > 0) {
-            hours[w] += h * (1 - S.examRevisionShare);
-            hours[w - 1] += h * S.examRevisionShare;
+            hours[w] += h * (1 - share);
+            hours[w - 1] += h * share;
         } else {
             hours[w] += h;
         }
-    });
+    }
     const weekHours = hours.map((h) => Math.round(h * 10) / 10);
     const index = weekHours.map((h) => (h > 0 ? Math.min(100, Math.round(S.workloadBase + h * S.workloadPerHour)) : 0));
-    return { weekHours: weekHours, index: index };
+    return { weekHours, index };
 }
 
 function buildStudentCourseWeeks(studentAssessments, termStart) {
+    const startMs = toMs(termStart);
     const hours = new Array(WEEKS).fill(0);
-    const start = new Date(termStart);
-    (studentAssessments || []).forEach((a) => {
-        if (!a || !a.due_at) return;
-        const w = Math.floor((new Date(a.due_at) - start) / (7 * 86400000));
-        if (w < 0 || w >= WEEKS) return;
+    if (!Number.isFinite(startMs)) {
+        return { weekHours: hours, perWeek: 0 };
+    }
+    const share = clamp(Number(S.examRevisionShare) || 0, 0, 1);
+
+    for (const a of studentAssessments || []) {
+        if (!a || !a.due_at) continue;
+        const w = weekIndex(a.due_at, startMs);
+        if (w < 0) continue;
         const h = assessmentHours(a);
+        if (!Number.isFinite(h) || h <= 0) continue;
         if (a.type === 'exam' && w > 0) {
-            hours[w] += h * (1 - S.examRevisionShare);
-            hours[w - 1] += h * S.examRevisionShare;
+            hours[w] += h * (1 - share);
+            hours[w - 1] += h * share;
         } else {
             hours[w] += h;
         }
-    });
+    }
     const weekHours = hours.map((h) => Math.round(h * 10) / 10);
     const active = weekHours.filter((h) => h > 0);
     const perWeek = active.length ? Math.round(mean(active) * 10) / 10 : 0;
@@ -77,7 +102,7 @@ function computeLectureScore(docRows) {
     const scores = (docRows || [])
         .map((d) => {
             const s = d && d.summary ? d.summary.score : null;
-            return s != null && !isNaN(Number(s)) ? clamp(Number(s), 0, 100) : null;
+            return s != null && s !== '' && Number.isFinite(Number(s)) ? clamp(Number(s), 0, 100) : null;
         })
         .filter((v) => v != null);
     return scores.length ? Math.round(mean(scores)) : null;
@@ -101,11 +126,12 @@ async function recomputeCourse(courseId) {
     }
 
     const { weekHours: courseWeekHours, index } = buildWeeks(list, course.term_start);
-    const clos = (course.clos || []).map((c) => {
-        const target = 100 / (course.clos.length || 1);
+    const courseClos = Array.isArray(course.clos) ? course.clos : [];
+    const clos = courseClos.map((c) => {
+        const target = 100 / (courseClos.length || 1);
         const weight = list.reduce((s, a) => {
-            const linked = a.clos || [];
-            if (linked.indexOf(c.code) < 0) return s;
+            const linked = Array.isArray(a.clos) ? a.clos : [];
+            if (!linked.includes(c.code)) return s;
             return s + (Number(a.weight) || 0) / linked.length;
         }, 0);
         return Object.assign({}, c, { pct: list.length ? Math.min(100, Math.round((weight / target) * 100)) : 0 });
@@ -139,11 +165,12 @@ async function recomputeCourse(courseId) {
           ).rows
         : [];
 
-    const byEnrollment = {};
-    studentAssessments.forEach((a) => {
-        if (!byEnrollment[a.enrollment_id]) byEnrollment[a.enrollment_id] = [];
-        byEnrollment[a.enrollment_id].push(a);
-    });
+    const byEnrollment = new Map();
+    for (const a of studentAssessments) {
+        const arr = byEnrollment.get(a.enrollment_id);
+        if (arr) arr.push(a);
+        else byEnrollment.set(a.enrollment_id, [a]);
+    }
 
     const emptyWeeks = new Array(WEEKS).fill(0);
     const fallbackActive = courseWeekHours.filter((h) => h > 0);
@@ -153,8 +180,8 @@ async function recomputeCourse(courseId) {
     const enrWorkloads = [];
     const enrHoursPerWeek = [];
 
-    enrollments.forEach((e) => {
-        const items = byEnrollment[e.id] || [];
+    for (const e of enrollments) {
+        const items = byEnrollment.get(e.id) || [];
         enrIds.push(e.id);
         if (!list.length) {
             enrWorkloads.push(JSON.stringify(emptyWeeks));
@@ -167,7 +194,7 @@ async function recomputeCourse(courseId) {
             enrWorkloads.push(JSON.stringify(courseWeekHours));
             enrHoursPerWeek.push(fallbackPerWeek);
         }
-    });
+    }
 
     await pool.tx(async (client) => {
         await client.query('UPDATE courses SET workload = $1, clos = $2, quality = $3 WHERE id = $4', [
@@ -215,7 +242,7 @@ async function recomputeGrades(courseId) {
     if (!course) return;
     const cas = (await pool.query('SELECT * FROM course_assessments WHERE course_id = $1 ORDER BY due_at', [courseId])).rows;
     if (!cas.length) {
-        await pool.query(`UPDATE enrollments SET  clos = '[]'::jsonb, trend = 0, class_avg = NULL WHERE course_id = $1`, [courseId]);
+        await pool.query(`UPDATE enrollments SET clos = '[]'::jsonb, trend = 0, class_avg = NULL WHERE course_id = $1`, [courseId]);
         await pool.query('DELETE FROM risk_students WHERE course_id = $1 AND user_id IS NOT NULL', [courseId]);
         return;
     }
@@ -243,10 +270,10 @@ async function recomputeGrades(courseId) {
             [courseId],
         )
     ).rows;
-    const attOf = {};
-    attRows.forEach((r) => {
-        attOf[r.student_id] = r.total ? Math.round((r.present / r.total) * 100) : null;
-    });
+    const attOf = new Map();
+    for (const r of attRows) {
+        attOf.set(r.student_id, r.total ? Math.round((r.present / r.total) * 100) : null);
+    }
 
     const perStudent = ens.length
         ? (
@@ -258,37 +285,33 @@ async function recomputeGrades(courseId) {
               )
           ).rows
         : [];
-    const hoursOf = {};
-    perStudent.forEach((r) => {
-        hoursOf[r.student_id] = Number(r.h);
-    });
+    const hoursOf = new Map();
+    for (const r of perStudent) {
+        const h = Number(r.h);
+        hoursOf.set(r.student_id, Number.isFinite(h) ? h : 0);
+    }
 
-    const caById = {};
-    cas.forEach((ca) => {
-        caById[ca.id] = ca;
-    });
-
-    const mineByEnrollment = {};
-    mine.forEach((a) => {
-        if (!mineByEnrollment[a.enrollment_id]) mineByEnrollment[a.enrollment_id] = [];
-        mineByEnrollment[a.enrollment_id].push(a);
-    });
+    const caById = new Map(cas.map((ca) => [ca.id, ca]));
+    const mineByEnrollment = new Map();
+    for (const a of mine) {
+        const arr = mineByEnrollment.get(a.enrollment_id);
+        if (arr) arr.push(a);
+        else mineByEnrollment.set(a.enrollment_id, [a]);
+    }
 
     const upcomingUpdates = [];
     const results = [];
+    const courseClos = Array.isArray(course.clos) ? course.clos : [];
 
     for (const e of ens) {
-        const rowsFor = mineByEnrollment[e.id] || [];
-        const byCa = {};
-        rowsFor.forEach((a) => {
-            byCa[a.course_assessment_id] = a;
-        });
+        const rowsFor = mineByEnrollment.get(e.id) || [];
+        const byCa = new Map(rowsFor.map((a) => [a.course_assessment_id, a]));
 
         const components = cas.map((ca) => {
-            const a = byCa[ca.id];
+            const a = byCa.get(ca.id);
             return { name: ca.title, weight: Number(ca.weight), score: a && a.score != null ? Number(a.score) : null };
         });
-        const graded = components.filter((c) => c.score != null);
+        const graded = components.filter((c) => c.score != null && Number.isFinite(c.score));
         const gw = sum(graded.map((c) => c.weight));
         const pct = gw ? sum(graded.map((c) => c.weight * c.score)) / gw : null;
 
@@ -297,40 +320,39 @@ async function recomputeGrades(courseId) {
             trend = Math.round(graded[graded.length - 1].score - mean(graded.slice(0, -1).map((c) => c.score)));
         }
 
-        const clos = (course.clos || [])
+        const clos = courseClos
             .map((c) => {
-                let w = 0,
-                    s = 0;
-                cas.forEach((ca) => {
-                    const a = byCa[ca.id];
-                    if ((ca.clos || []).indexOf(c.code) >= 0 && a && a.score != null) {
+                let w = 0;
+                let s = 0;
+                for (const ca of cas) {
+                    const a = byCa.get(ca.id);
+                    const caClos = Array.isArray(ca.clos) ? ca.clos : [];
+                    if (caClos.includes(c.code) && a && a.score != null && Number.isFinite(Number(a.score))) {
                         w += Number(ca.weight);
                         s += Number(ca.weight) * Number(a.score);
                     }
-                });
+                }
                 return w ? Object.assign({}, c, { pct: Math.round(s / w) }) : null;
             })
             .filter(Boolean);
 
-        const cloByCode = {};
-        clos.forEach((c) => {
-            cloByCode[c.code] = c;
-        });
+        const cloByCode = new Map(clos.map((c) => [c.code, c]));
 
         for (const a of rowsFor) {
             if (a.status === 'done') continue;
-            const ca = caById[a.course_assessment_id];
-            const topics = ((ca && ca.clos) || [])
+            const ca = caById.get(a.course_assessment_id);
+            const caClos = ca && Array.isArray(ca.clos) ? ca.clos : [];
+            const topics = caClos
                 .map((code) => {
-                    const m = cloByCode[code];
+                    const m = cloByCode.get(code);
                     return m ? { name: code + (m.text ? ': ' + m.text : ''), mastery: m.pct } : null;
                 })
                 .filter(Boolean);
             const readiness = topics.length ? Math.round(mean(topics.map((t) => t.mastery))) : pct != null ? Math.round(pct) : null;
-            upcomingUpdates.push({ id: a.id, topics: JSON.stringify(topics), readiness: readiness });
+            upcomingUpdates.push({ id: a.id, topics: JSON.stringify(topics), readiness });
         }
 
-        results.push({ e: e, components: components, clos: clos, trend: trend, pct: pct });
+        results.push({ e, components, clos, trend, pct });
     }
 
     const pcts = results.filter((r) => r.pct != null).map((r) => r.pct);
@@ -360,19 +382,19 @@ async function recomputeGrades(courseId) {
         enrClassAvgs.push(classAvg);
 
         if (r.pct == null) continue;
-        const workload = Math.round((hoursOf[r.e.student_id] || 0) * 10) / 10;
-        const attendance = attOf[r.e.student_id] != null ? attOf[r.e.student_id] : null;
+        const workload = Math.round((hoursOf.get(r.e.student_id) || 0) * 10) / 10;
+        const attendance = attOf.has(r.e.student_id) ? attOf.get(r.e.student_id) : null;
         const base =
             (100 - r.pct) * R.grade +
             Math.max(0, -r.trend) * R.drop +
             (attendance != null ? Math.max(0, R.attendanceTarget - attendance) * R.attendance : 0);
         const risk = clamp(Math.round(base), 0, 100);
-        const final = r.pct < PASS_MARK ? Math.max(risk, 70) : risk;
+        const finalRisk = r.pct < PASS_MARK ? Math.max(risk, 70) : risk;
 
         riskUserIds.push(r.e.student_id);
         riskNames.push(r.e.user_name);
         riskStudentIds.push(r.e.university_id || '');
-        riskScores.push(final);
+        riskScores.push(finalRisk);
         riskGrades.push(Math.round(r.pct));
         riskAttendances.push(attendance);
         riskWorkloads.push(workload);

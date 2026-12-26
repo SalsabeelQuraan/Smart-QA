@@ -18,6 +18,7 @@
         "build:css": "tailwindcss -c tailwind.config.js -i styles/tailwind.input.css -o ../public/css/tailwind.css --minify",
         "watch:css": "tailwindcss -c tailwind.config.js -i styles/tailwind.input.css -o ../public/css/tailwind.css --watch",
         "format": "prettier --write \"../public/js/**/*.js\" \"routes/**/*.js\" \"services/**/*.js\" \"middleware/**/*.js\" app.js config.js db.js limit.js",
+        "format:check": "prettier --check \"../public/js/**/*.js\" \"routes/**/*.js\" \"services/**/*.js\" \"middleware/**/*.js\" app.js config.js db.js limit.js",
         "seed": "node scripts/seed.js"
     },
     "dependencies": {

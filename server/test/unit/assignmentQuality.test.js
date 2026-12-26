@@ -5,6 +5,8 @@ const { analyzeAssignment } = require('../../services/assignmentQuality');
 
 const hasIssue = (r, re) => r.issues.some((i) => re.test(i.text));
 
+const makeTasks = (count) => Array.from({ length: count }, (_, i) => `${i + 1}. Explain concept number ${i + 1} clearly`).join('\n');
+
 const GOOD = [
     'Assignment 3 - Databases',
     'Due: 2026-10-20',
@@ -31,10 +33,10 @@ test('counts the numbered tasks and finds the highest Bloom level', () => {
 
 test('detects skill tags from the task wording', () => {
     const r = analyzeAssignment(GOOD);
-    assert.ok(r.skills.tags.indexOf('Coding / technical') >= 0);
-    assert.ok(r.skills.tags.indexOf('Design') >= 0);
+    assert.ok(r.skills.tags.includes('Coding / technical'));
+    assert.ok(r.skills.tags.includes('Design'));
     const team = analyzeAssignment('1. Work in a team to build the prototype');
-    assert.ok(team.skills.tags.indexOf('Teamwork') >= 0);
+    assert.ok(team.skills.tags.includes('Teamwork'));
 });
 
 test('no rubric and no marks -> high severity issue (plus deadline and submission)', () => {
@@ -56,8 +58,7 @@ test('marks without a rubric -> medium issue only', () => {
 });
 
 test('too many tasks for the planned hours', () => {
-    const six = Array.from({ length: 6 }, (_, i) => i + 1 + '. Explain concept number ' + (i + 1) + ' clearly').join('\n');
-    const r = analyzeAssignment('Rubric: 5 marks each.\nDue Friday. Upload a PDF.\n' + six, { expectedHours: 2 });
+    const r = analyzeAssignment('Rubric: 5 marks each.\nDue Friday. Upload a PDF.\n' + makeTasks(6), { expectedHours: 2 });
     assert.ok(hasIssue(r, /6 tasks need about 9 h, but the course plans about 2 h/));
 });
 
@@ -67,20 +68,25 @@ test('too few tasks for the planned hours', () => {
 });
 
 test('a task count that matches the planned hours gives no time issue', () => {
-    const four = Array.from({ length: 4 }, (_, i) => i + 1 + '. Write the report section number ' + (i + 1)).join('\n');
+    const four = Array.from({ length: 4 }, (_, i) => `${i + 1}. Write the report section number ${i + 1}`).join('\n');
     const r = analyzeAssignment('Rubric: yes. Due Friday. Upload a PDF.\n' + four, { expectedHours: 6 });
     assert.equal(hasIssue(r, /need about|too small/), false);
 });
 
 test('3+ tasks that only test recall/understanding -> warning', () => {
-    const six = Array.from({ length: 6 }, (_, i) => i + 1 + '. Explain concept number ' + (i + 1) + ' clearly').join('\n');
-    const r = analyzeAssignment('Rubric: 5 marks each.\nDue Friday. Upload a PDF.\n' + six);
+    const r = analyzeAssignment('Rubric: 5 marks each.\nDue Friday. Upload a PDF.\n' + makeTasks(6));
     assert.ok(hasIssue(r, /only test recall or understanding/));
 });
 
 test('a text without numbered tasks is analyzed as one block', () => {
     const r = analyzeAssignment('Rubric: none. Due Monday. Upload PDF. Please read the chapter.');
     assert.equal(r.skills.tasks, 0);
-    const total = Object.keys(r.skills.bloom).reduce((s, k) => s + r.skills.bloom[k], 0);
+    const total = Object.values(r.skills.bloom).reduce((s, v) => s + v, 0);
     assert.equal(total, 1);
+});
+
+test('handles empty or non-string input safely', () => {
+    assert.doesNotThrow(() => analyzeAssignment(''));
+    assert.doesNotThrow(() => analyzeAssignment(null));
+    assert.doesNotThrow(() => analyzeAssignment('Rubric: yes. Due Friday. Upload PDF.\n' + makeTasks(2), { expectedHours: 0 }));
 });

@@ -12,10 +12,18 @@ test('cleanTopics trims, removes duplicates (any letter case) and empty names', 
     assert.deepEqual(r[0].keywords, ['a', 'b']);
 });
 
-test('cleanTopics: a week outside 1-16 becomes null and missing keywords become []', () => {
-    const r = cleanTopics([{ name: 'X', week: 99 }]);
+test('cleanTopics: weeks outside 1-16 become null, boundaries stay valid, missing keywords become []', () => {
+    const r = cleanTopics([
+        { name: 'High', week: 99 },
+        { name: 'Zero', week: 0 },
+        { name: 'Neg', week: -1 },
+        { name: 'Edge', week: 16 },
+    ]);
     assert.equal(r[0].week, null);
     assert.deepEqual(r[0].keywords, []);
+    assert.equal(r[1].week, null);
+    assert.equal(r[2].week, null);
+    assert.equal(r[3].week, 16);
 });
 
 test('cleanTopics limits keywords to 10 and topics to 40', () => {
@@ -28,9 +36,10 @@ test('cleanTopics limits keywords to 10 and topics to 40', () => {
 test('cleanTopics: anything that is not an array gives []', () => {
     assert.deepEqual(cleanTopics(null), []);
     assert.deepEqual(cleanTopics('abc'), []);
+    assert.deepEqual(cleanTopics({}), []);
 });
 
-const aiOn = !!(config.ai.key && config.ai.enabled);
+const aiOn = !!(config.ai && config.ai.key && config.ai.enabled);
 
 test('AI helpers return null when AI is off', { skip: aiOn }, async () => {
     assert.equal(await reviewDocument('text', 'lecture', []), null);

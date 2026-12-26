@@ -30,7 +30,10 @@
         class="hidden lg:flex flex-col justify-between p-12 bg-gradient-to-br from-slate-900 to-slate-700 text-white"
       >
         <a href="index.html" class="flex items-center gap-2">
-          <span class="material-symbols-outlined" style="font-size: 32px"
+          <span
+            class="material-symbols-outlined"
+            aria-hidden="true"
+            style="font-size: 32px"
             >verified</span
           >
           <span class="font-bold text-lg font-display">Smart QA</span>
@@ -48,15 +51,18 @@
           </p>
           <ul class="flex flex-col gap-2 text-sm text-slate-200">
             <li class="flex gap-2">
-              <span class="material-symbols-outlined">check_circle</span
+              <span class="material-symbols-outlined" aria-hidden="true"
+                >check_circle</span
               ><span data-i18n="b1">Workload heatmaps and early warnings</span>
             </li>
             <li class="flex gap-2">
-              <span class="material-symbols-outlined">check_circle</span
+              <span class="material-symbols-outlined" aria-hidden="true"
+                >check_circle</span
               ><span data-i18n="b2">CLO alignment and exam analysis</span>
             </li>
             <li class="flex gap-2">
-              <span class="material-symbols-outlined">check_circle</span
+              <span class="material-symbols-outlined" aria-hidden="true"
+                >check_circle</span
               ><span data-i18n="b3"
                 >Study planner, grades and achievements</span
               >
@@ -68,13 +74,14 @@
         </p>
       </aside>
 
-      <main class="flex flex-col bg-low">
+      <main id="main" tabindex="-1" class="flex flex-col bg-low">
         <div class="flex justify-between items-center p-6">
           <a
             href="index.html"
             class="flex items-center gap-1 text-sm font-semibold text-onv hover:text-pri"
           >
-            <span class="material-symbols-outlined flip-rtl">arrow_back</span
+            <span class="material-symbols-outlined flip-rtl" aria-hidden="true"
+              >arrow_back</span
             ><span data-i18n="back">Back to home</span>
           </a>
           <div class="flex items-center gap-2">
@@ -83,7 +90,8 @@
               type="button"
               class="flex items-center gap-1 px-3 py-1.5 rounded-lg bg-card hover:bg-high text-sm font-semibold"
             >
-              <span class="material-symbols-outlined">translate</span
+              <span class="material-symbols-outlined" aria-hidden="true"
+                >translate</span
               ><span id="langTxt">العربية / RTL</span>
             </button>
             <button
@@ -92,7 +100,10 @@
               class="p-1.5 rounded-lg bg-card hover:bg-high"
               aria-label="Toggle theme"
             >
-              <span id="themeIc" class="material-symbols-outlined"
+              <span
+                id="themeIc"
+                class="material-symbols-outlined"
+                aria-hidden="true"
                 >dark_mode</span
               >
             </button>
@@ -121,7 +132,9 @@
               role="alert"
               aria-live="assertive"
             >
-              <span class="material-symbols-outlined">error</span>
+              <span class="material-symbols-outlined" aria-hidden="true"
+                >error</span
+              >
               <span id="formErrorText"></span>
             </div>
 
@@ -145,7 +158,8 @@
                     <div
                       class="flex items-center justify-center gap-2 px-3 py-2.5 rounded-lg bg-low text-sm font-semibold text-onv border border-transparent peer-checked:border-sec peer-checked:text-pri peer-checked:bg-high peer-focus-visible:ring-1 peer-focus-visible:ring-sec"
                     >
-                      <span class="material-symbols-outlined">person</span
+                      <span class="material-symbols-outlined" aria-hidden="true"
+                        >person</span
                       ><span data-i18n="roleStudent">Student</span>
                     </div>
                   </label>
@@ -159,7 +173,8 @@
                     <div
                       class="flex items-center justify-center gap-2 px-3 py-2.5 rounded-lg bg-low text-sm font-semibold text-onv border border-transparent peer-checked:border-sec peer-checked:text-pri peer-checked:bg-high peer-focus-visible:ring-1 peer-focus-visible:ring-sec"
                     >
-                      <span class="material-symbols-outlined">school</span
+                      <span class="material-symbols-outlined" aria-hidden="true"
+                        >school</span
                       ><span data-i18n="roleProfessor">Professor</span>
                     </div>
                   </label>
@@ -176,13 +191,18 @@
                 <div
                   class="flex items-center gap-2 px-3 py-2.5 bg-low rounded-lg focus-within:ring-1 focus-within:ring-sec"
                 >
-                  <span class="material-symbols-outlined text-out">badge</span>
+                  <span
+                    class="material-symbols-outlined text-out"
+                    aria-hidden="true"
+                    >badge</span
+                  >
                   <input
                     id="name"
                     name="name"
                     type="text"
                     autocomplete="name"
                     required
+                    aria-describedby="nameErr"
                     data-i18n-placeholder="namePh"
                     placeholder="Your full name"
                     class="flex-1 bg-transparent text-sm focus:outline-none"
@@ -205,13 +225,18 @@
                 <div
                   class="flex items-center gap-2 px-3 py-2.5 bg-low rounded-lg focus-within:ring-1 focus-within:ring-sec"
                 >
-                  <span class="material-symbols-outlined text-out">mail</span>
+                  <span
+                    class="material-symbols-outlined text-out"
+                    aria-hidden="true"
+                    >mail</span
+                  >
                   <input
                     id="email"
                     name="email"
                     type="email"
                     autocomplete="email"
                     required
+                    aria-describedby="emailErr"
                     data-i18n-placeholder="emailPh"
                     placeholder="name@university.edu"
                     class="flex-1 bg-transparent text-sm focus:outline-none"
@@ -235,13 +260,16 @@
                   <div
                     class="flex items-center gap-2 px-3 py-2.5 bg-low rounded-lg focus-within:ring-1 focus-within:ring-sec"
                   >
-                    <span class="material-symbols-outlined text-out"
+                    <span
+                      class="material-symbols-outlined text-out"
+                      aria-hidden="true"
                       >apartment</span
                     >
                     <input
                       id="department"
                       name="department"
                       type="text"
+                      aria-describedby="departmentErr"
                       data-i18n-placeholder="departmentPh"
                       placeholder="e.g. Computer Science"
                       class="flex-1 min-w-0 bg-transparent text-sm focus:outline-none"
@@ -263,11 +291,16 @@
                   <div
                     class="flex items-center gap-2 px-3 py-2.5 bg-low rounded-lg focus-within:ring-1 focus-within:ring-sec"
                   >
-                    <span class="material-symbols-outlined text-out">pin</span>
+                    <span
+                      class="material-symbols-outlined text-out"
+                      aria-hidden="true"
+                      >pin</span
+                    >
                     <input
                       id="universityId"
                       name="universityId"
                       type="text"
+                      aria-describedby="universityIdErr"
                       data-i18n-placeholder="universityIdPh"
                       placeholder="e.g. 20231234"
                       class="flex-1 min-w-0 bg-transparent text-sm focus:outline-none"
@@ -293,7 +326,7 @@
                       type="text"
                       autocomplete="off"
                       data-i18n-placeholder="inviteCodePh"
-                      class="px-3 py-2.5 bg-low rounded-lg text-sm focus:outline-none focus:ring-1 focus-within:ring-sec"
+                      class="px-3 py-2.5 bg-low rounded-lg text-sm focus:outline-none focus:ring-1 focus:ring-sec"
                     />
                     <button
                       type="button"
@@ -316,7 +349,11 @@
                 <div
                   class="flex items-center gap-2 px-3 py-2.5 bg-low rounded-lg focus-within:ring-1 focus-within:ring-sec"
                 >
-                  <span class="material-symbols-outlined text-out">lock</span>
+                  <span
+                    class="material-symbols-outlined text-out"
+                    aria-hidden="true"
+                    >lock</span
+                  >
                   <input
                     id="password"
                     name="password"
@@ -324,6 +361,7 @@
                     autocomplete="new-password"
                     required
                     minlength="10"
+                    aria-describedby="passwordErr"
                     data-i18n-placeholder="passwordPh"
                     placeholder="At least 10 characters with letters & numbers"
                     class="flex-1 bg-transparent text-sm focus:outline-none"
@@ -338,6 +376,7 @@
                     <span
                       id="togglePwIc"
                       class="material-symbols-outlined text-out"
+                      aria-hidden="true"
                       >visibility</span
                     >
                   </button>
@@ -365,7 +404,9 @@
                 <div
                   class="flex items-center gap-2 px-3 py-2.5 bg-low rounded-lg focus-within:ring-1 focus-within:ring-sec"
                 >
-                  <span class="material-symbols-outlined text-out"
+                  <span
+                    class="material-symbols-outlined text-out"
+                    aria-hidden="true"
                     >lock_reset</span
                   >
                   <input
@@ -374,6 +415,7 @@
                     type="password"
                     autocomplete="new-password"
                     required
+                    aria-describedby="confirmErr"
                     data-i18n-placeholder="confirmPh"
                     placeholder="Repeat your password"
                     class="flex-1 bg-transparent text-sm focus:outline-none"
@@ -394,6 +436,7 @@
                     id="terms"
                     name="terms"
                     type="checkbox"
+                    aria-describedby="termsErr"
                     class="w-4 h-4 mt-0.5 accent-[rgb(var(--sec))]"
                   />
                   <span data-i18n="terms"
@@ -414,6 +457,7 @@
               >
                 <span
                   id="submitSpin"
+                  aria-hidden="true"
                   class="hidden material-symbols-outlined animate-spin"
                   >progress_activity</span
                 >

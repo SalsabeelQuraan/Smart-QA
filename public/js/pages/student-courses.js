@@ -1011,6 +1011,13 @@
 
       var rmBtn = e.target.closest("[data-rmcomp]");
       if (rmBtn) {
+        var containerEl = w.querySelector("[data-compcontainer]");
+        if (
+          containerEl &&
+          containerEl.querySelectorAll("[data-comprow]").length <= 1
+        ) {
+          return;
+        }
         var rEl = rmBtn.closest("[data-comprow]");
         if (rEl) rEl.remove();
       }
@@ -1338,11 +1345,13 @@
 
   function fetchAndRender(term) {
     var seq = ++termSeq;
+    var prevSelected = state.selected;
     return load(term).then(function (d) {
       if (seq !== termSeq) return;
       state.data = d;
       state.term = d.term || term || "";
-      state.selected = null;
+      state.selected =
+        prevSelected != null && findCourse(prevSelected) ? prevSelected : null;
       renderAll();
     });
   }
@@ -1415,7 +1424,7 @@
         window.modal.open(
           t("courses.leaveModalTitle"),
           '<p class="text-sm text-onv">' +
-            t("courses.leaveModalBody", { code: esc(c.code) }) +
+            esc(t("courses.leaveModalBody", { code: c.code })) +
             "</p>",
           function () {
             return window.api

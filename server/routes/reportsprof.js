@@ -61,6 +61,14 @@ function nextRun(freq) {
     return d;
 }
 
+function cleanSheetName(name) {
+    const cleaned = String(name || 'Sheet')
+        .replace(/[\\/?*[\]:]/g, ' ')
+        .replace(/\s+/g, ' ')
+        .trim();
+    return (cleaned || 'Sheet').slice(0, 31);
+}
+
 async function buildAndSaveReport(uid, cfg) {
     const label = await courseLabel(uid, cfg.courseId);
     const courseId = cfg.courseId === 'all' ? null : cfg.courseId;
@@ -873,6 +881,7 @@ async function htmlToPdf(html) {
     return officeLimit(async () => {
         const page = await (await getBrowser()).newPage();
         try {
+            page.setDefaultTimeout(30000);
             await page.setContent(html, { waitUntil: 'load' });
             return Buffer.from(
                 await page.pdf({
@@ -882,7 +891,7 @@ async function htmlToPdf(html) {
                 }),
             );
         } finally {
-            await page.close();
+            await page.close().catch(() => {});
         }
     });
 }
@@ -967,7 +976,7 @@ router.get(
         }
         const wb = new ExcelJS.Workbook();
         tables.forEach((t) => {
-            const ws = wb.addWorksheet(t.name.slice(0, 30));
+            const ws = wb.addWorksheet(cleanSheetName(t.name));
             if (ARABIC.test(JSON.stringify(t))) ws.views = [{ rightToLeft: true }];
             ws.addRow(t.head).font = { bold: true };
             t.rows.forEach((r) => ws.addRow(r));

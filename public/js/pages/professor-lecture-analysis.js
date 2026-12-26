@@ -75,6 +75,15 @@
     return isNaN(n) ? (fallback != null ? fallback : 0) : n;
   }
 
+  function maxOf(arr, fallback) {
+    var best = fallback != null ? fallback : 0;
+    for (var i = 0; i < arr.length; i++) {
+      var v = num(arr[i], 0);
+      if (v > best) best = v;
+    }
+    return best;
+  }
+
   function currentLang() {
     var attr = document.documentElement.getAttribute("lang");
     if (attr === "ar" || attr === "en") return attr;
@@ -656,7 +665,7 @@
         return topicStatus(t) === "missing";
       });
       warn.innerHTML = missing.length
-        ? '<div class="flex gap-2 p-3 rounded-lg bg-errc text-err text-sm"><span class="material-symbols-outlined">warning</span><div><b>' +
+        ? '<div class="flex gap-2 p-3 rounded-lg bg-errc text-err text-sm"><span class="material-symbols-outlined" aria-hidden="true">warning</span><div><b>' +
           esc(
             msg(
               missing.length > 1
@@ -688,8 +697,8 @@
       return num(v, 0);
     });
     var S = window.qa.size(svg, 800, 200);
-    var W = S.W;
-    var H = S.H;
+    var W = Math.max(80, S.W);
+    var H = Math.max(60, S.H);
     var pad = 14;
     var n = Math.max(2, CONFIG.weeks);
     var step = (W - pad * 2) / (n - 1);
@@ -759,7 +768,7 @@
 
     var stats = $("chartStats");
     if (stats) {
-      var peak = load.length ? Math.max.apply(null, load) : 0;
+      var peak = load.length ? maxOf(load, 0) : 0;
       var peakWeek = load.length ? load.indexOf(peak) + 1 : 0;
       var over = load.filter(function (v) {
         return v >= CONFIG.overloadThreshold;
@@ -879,7 +888,7 @@
             sugLbl +
             '" aria-label="' +
             sugLbl +
-            '"><span class="material-symbols-outlined">lightbulb</span></button></td></tr>'
+            '"><span class="material-symbols-outlined" aria-hidden="true">lightbulb</span></button></td></tr>'
           );
         })
         .join("");
@@ -974,13 +983,11 @@
         '<p class="text-sm text-onv">' + esc(msg("noCloData")) + "</p>";
       return;
     }
-    var maxSlides = Math.max.apply(
-      null,
-      list
-        .map(function (c) {
-          return num(c.slides, 0);
-        })
-        .concat([1]),
+    var maxSlides = maxOf(
+      list.map(function (c) {
+        return num(c.slides, 0);
+      }),
+      1,
     );
 
     el.innerHTML = list
@@ -1046,14 +1053,16 @@
         '<p class="text-sm text-onv">' + esc(msg("noSuitabilityData")) + "</p>";
       return;
     }
+    var range =
+      Array.isArray(s.range) && s.range.length >= 2 ? s.range : [0, 0];
     var html =
       row(lbl("courseLevel"), lbl("levelValue", [s.level])) +
       row(
         lbl("slidesPerSession"),
-        s.slidesPerSession + " " + lbl("idealRange", [s.range[0], s.range[1]]),
-        s.slidesPerSession > s.range[1]
+        s.slidesPerSession + " " + lbl("idealRange", [range[0], range[1]]),
+        s.slidesPerSession > range[1]
           ? "text-err"
-          : s.slidesPerSession < s.range[0]
+          : s.slidesPerSession < range[0]
             ? "text-amber-600"
             : "text-pri",
       ) +
@@ -1074,6 +1083,8 @@
         s.examplesPct < 10 ? "text-amber-600" : "text-pri",
       );
     if (d) {
+      var fonts = Array.isArray(d.fonts) ? d.fonts : [];
+      var fontCount = d.fontCount != null ? d.fontCount : fonts.length;
       html +=
         '<div class="h-px bg-high"></div>' +
         row(
@@ -1087,8 +1098,8 @@
         ) +
         row(
           lbl("fontsUsed"),
-          d.fontCount + (d.fonts.length ? " (" + d.fonts.join(", ") + ")" : ""),
-          d.fontCount > 2 ? "text-amber-600" : "text-pri",
+          fontCount + (fonts.length ? " (" + fonts.join(", ") + ")" : ""),
+          fontCount > 2 ? "text-amber-600" : "text-pri",
         ) +
         row(
           lbl("smallText"),
@@ -1124,7 +1135,7 @@
                 '<div class="flex gap-2 p-3 rounded-lg ' +
                 (high ? "bg-errc text-err" : "bg-amber-100 text-amber-900") +
                 ' text-sm">' +
-                '<span class="material-symbols-outlined">' +
+                '<span class="material-symbols-outlined" aria-hidden="true">' +
                 (high ? "error" : "warning") +
                 "</span>" +
                 "<div><b>" +
@@ -1199,7 +1210,7 @@
       '<div class="flex justify-between text-[11px]"><span class="px-2 py-0.5 rounded-full bg-white/15 font-semibold">' +
       esc(lbl("recommendation")) +
       "</span>" +
-      '<span class="material-symbols-outlined">auto_awesome</span></div>' +
+      '<span class="material-symbols-outlined" aria-hidden="true">auto_awesome</span></div>' +
       '<div class="text-lg font-semibold">' +
       esc(title) +
       "</div>" +
@@ -1290,8 +1301,9 @@
         var updated = (res && (res.lecture || res.set)) || res;
         var i = state.sets.indexOf(set);
         if (i >= 0 && updated && typeof updated === "object") {
+          if (updated.id == null) updated.id = set.id;
           state.sets[i] = updated;
-          state.id = updated.id || state.id;
+          state.id = updated.id;
         }
         notify(msg("analysisUpdated"));
       })
@@ -1341,15 +1353,17 @@
       window.api && typeof window.api.csvCell === "function"
         ? window.api.csvCell
         : fallbackCsvCell;
-    var csv = rows
-      .map(function (r) {
-        return r
-          .map(function (cell) {
-            return csvCell(cell);
-          })
-          .join(",");
-      })
-      .join("\n");
+    var csv =
+      "\uFEFF" +
+      rows
+        .map(function (r) {
+          return r
+            .map(function (cell) {
+              return csvCell(cell);
+            })
+            .join(",");
+        })
+        .join("\n");
 
     var blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
     var url = URL.createObjectURL(blob);
@@ -1412,7 +1426,7 @@
     });
 
     document.addEventListener("click", function (e) {
-      var secBtn = e.target.closest("[data-sec]");
+      var secBtn = e.target.closest("#secRows [data-sec]");
       if (!secBtn) return;
       showSectionSuggestions(secBtn.getAttribute("data-sec"));
     });

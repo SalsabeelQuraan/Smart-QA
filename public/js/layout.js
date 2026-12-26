@@ -121,6 +121,7 @@
     ar: {},
   };
   var localesPromise = null;
+  var prefsSyncSeq = 0;
 
   var ctx = {
     role: "student",
@@ -133,6 +134,30 @@
   };
 
   var els = {};
+
+  var store = window.qaStore || {
+    read: function (key, area) {
+      try {
+        if (area) return area.getItem(key);
+        return localStorage.getItem(key) || sessionStorage.getItem(key);
+      } catch (e) {
+        return null;
+      }
+    },
+    write: function (key, value, area) {
+      try {
+        (area || localStorage).setItem(key, value);
+      } catch (e) {}
+    },
+    remove: function (key, area) {
+      try {
+        (area || localStorage).removeItem(key);
+      } catch (e) {}
+    },
+  };
+  var read = store.read;
+  var write = store.write;
+  var remove = store.remove;
 
   function resolveLocaleUrl(code) {
     var path = LOCALE_PATHS[code] || LOCALE_PATHS.en;
@@ -186,10 +211,6 @@
     });
   }
 
-  var read = window.qaStore.read;
-  var write = window.qaStore.write;
-  var remove = window.qaStore.remove;
-
   function readUser() {
     var raw = read(CONFIG.userKey) || read(CONFIG.userKey, sessionStorage);
     if (!raw) return {};
@@ -223,6 +244,7 @@
 
   function syncPrefsToServer(lang, theme) {
     if (!(ctx.user && ctx.user.email)) return;
+    var seq = ++prefsSyncSeq;
     var existing = (ctx.user && ctx.user.preferences) || {};
     var body = {
       language: lang === "ar" ? "ar" : "en",
@@ -251,7 +273,9 @@
     }
 
     if (window.api && typeof window.api.put === "function") {
-      window.api.put(CONFIG.prefsEndpoint, body).catch(function () {});
+      window.api.put(CONFIG.prefsEndpoint, body).catch(function () {
+        if (seq !== prefsSyncSeq) return;
+      });
       return;
     }
 
@@ -263,7 +287,9 @@
       },
       credentials: "same-origin",
       body: JSON.stringify(body),
-    }).catch(function () {});
+    }).catch(function () {
+      if (seq !== prefsSyncSeq) return;
+    });
   }
 
   function isDark() {
@@ -698,7 +724,7 @@
     ctx.inRoleFolder = detectFolder();
     ctx.role = body.getAttribute("data-role") || ctx.user.role || "student";
     if (window.api && !window.api.demoEnabled()) {
-      if (!window.api.guard()) return;
+      if (typeof window.api.guard === "function" && !window.api.guard()) return;
     }
     if (!NAV[ctx.role]) ctx.role = "student";
     ctx.page = body.getAttribute("data-page") || "";

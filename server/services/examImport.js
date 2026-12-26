@@ -49,10 +49,13 @@ const round = (n, d) => {
     const p = Math.pow(10, d);
     return Math.round(n * p) / p;
 };
+const toNum = (s) => (s === '' ? 0 : Number(String(s).replace(',', '.')));
 
 function analyzeExamCsv(csv, courseClos, opts) {
-    opts = opts || {};
-    if (!csv || csv.length > 900000) throw new Error('The file is empty or larger than 900 KB.');
+    const safeOpts = opts && typeof opts === 'object' ? opts : {};
+    if (typeof csv !== 'string' || !csv.length || csv.length > 900000) {
+        throw new Error('The file is empty or larger than 900 KB.');
+    }
     const table = parseCsv(csv);
     if (table.length < 3) throw new Error('The file needs a header row, a "max" row and student rows.');
 
@@ -66,39 +69,43 @@ function analyzeExamCsv(csv, courseClos, opts) {
     const meta = {};
     const students = [];
     const studentRows = [];
-    table.slice(1).forEach((r) => {
+    for (const r of table.slice(1)) {
         const rawId = String(r[0] == null ? '' : r[0]).trim();
         const label = rawId.toLowerCase();
         const cells = [];
         for (let j = 0; j < k; j++) cells.push(String(r[j + 1] == null ? '' : r[j + 1]).trim());
-        if (META.indexOf(label) >= 0) meta[label] = cells;
-        else {
-            const parsed = cells.map((s) => (s === '' ? 0 : Number(s.replace(',', '.'))));
+        if (META.includes(label)) {
+            meta[label] = cells;
+        } else {
+            const parsed = cells.map(toNum);
             students.push(parsed);
             studentRows.push({ id: rawId, cells: parsed });
         }
-    });
+    }
 
     if (!meta.max) throw new Error('Add a row that starts with "max" with the maximum score of each question.');
-    const max = meta.max.map(Number);
-    if (max.some((m) => isNaN(m) || m <= 0)) throw new Error('The "max" row must contain numbers greater than 0.');
+    const max = meta.max.map(toNum);
+    if (max.some((m) => !Number.isFinite(m) || m <= 0)) {
+        throw new Error('The "max" row must contain numbers greater than 0.');
+    }
     if (students.length < 6) throw new Error('At least 6 students are needed for a meaningful analysis.');
     if (students.length > 300) throw new Error('At most 300 students are supported.');
 
     students.forEach((row, i) =>
         row.forEach((v, j) => {
-            if (isNaN(v) || v < 0 || v > max[j])
+            if (!Number.isFinite(v) || v < 0 || v > max[j]) {
                 throw new Error('Student row ' + (i + 1) + ', question ' + ids[j] + ': the score must be between 0 and ' + max[j] + '.');
+            }
         }),
     );
 
     const knownSet = new Set((courseClos || []).map((c) => String(c.code || '').toUpperCase()));
     if (meta.clo && knownSet.size) {
-        meta.clo.forEach((c) => {
+        for (const c of meta.clo) {
             if (c && !knownSet.has(String(c).toUpperCase())) {
                 throw new Error('Unknown CLO "' + c + '". Set the course CLOs first.');
             }
-        });
+        }
     }
 
     const n = students.length;
@@ -108,7 +115,7 @@ function analyzeExamCsv(csv, courseClos, opts) {
     const scores = totals.map((t) => round((t / maxTotal) * 100, 1));
 
     const order = totals.map((_, i) => i).sort((a, b) => totals[b] - totals[a]);
-    const g = Math.max(1, Math.round(n * 0.27));
+    const g = Math.max(1, Math.min(Math.floor(n / 2), Math.round(n * 0.27)));
     const upper = order.slice(0, g);
     const lower = order.slice(n - g);
     const prop = students.map((row) => row.map((v, j) => v / max[j]));
@@ -127,6 +134,7 @@ function analyzeExamCsv(csv, courseClos, opts) {
         if (bloomIdx < 0 && qText) {
             bloom = classify({ t: qText, w: (qText.match(/\S+/g) || []).length });
         }
+        const rawTime = meta.time && meta.time[j] ? toNum(meta.time[j]) : 0;
         return {
             id: id,
             text: qText || id,
@@ -134,7 +142,7 @@ function analyzeExamCsv(csv, courseClos, opts) {
             bloom: bloom,
             difficulty: round(mean(col), 2),
             discrimination: round(d, 2),
-            avgTime: meta.time && meta.time[j] ? Number(meta.time[j]) || 0 : 0,
+            avgTime: Number.isFinite(rawTime) && rawTime > 0 ? rawTime : 0,
         };
     });
 
@@ -143,16 +151,18 @@ function analyzeExamCsv(csv, courseClos, opts) {
     const alpha = k > 1 && totalVar > 0 ? round(Math.max(-1, Math.min(1, (k / (k - 1)) * (1 - itemVar / totalVar))), 2) : null;
 
     const enrichedMeta = Object.assign({}, meta, {
-        key: meta.key || opts.key || null,
+        key: meta.key || safeOpts.key || null,
     });
-    const extra = enrichExam(questions, enrichedMeta, opts);
+    const extra = enrichExam(questions, enrichedMeta, safeOpts);
+    const duration = Number.isFinite(Number(safeOpts.duration)) && Number(safeOpts.duration) > 0 ? Number(safeOpts.duration) : 0;
+
     return {
         students: n,
         reliability: alpha,
         scores: scores,
         roster: studentRows.map((s, i) => ({ id: s.id, pct: scores[i] })),
         questions: questions,
-        duration: opts.duration || 0,
+        duration: duration,
         timeCheck: extra.timeCheck,
         scopeChecked: extra.scoped,
     };

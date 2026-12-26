@@ -32,29 +32,35 @@ function ambiguityOf(text) {
     const words = (src.match(/\S+/g) || []).length;
     if (/\bnot\b/i.test(src) && /\b(?:except|never|no)\b/i.test(src)) out.push('double negative wording');
     if (/\b(?:all|none) of the above\b/i.test(src)) out.push('"all/none of the above" option');
-    if (/\b(?:some|several|many|usually|often|etc|appropriate)\b/i.test(src)) out.push('vague words (some, many, usually...)');
+    if (/\b(?:some|several|many|usually|often|etc\.?|appropriate)\b/i.test(src)) out.push('vague words (some, many, usually...)');
     if ((src.match(/\?/g) || []).length > 1) out.push('asks more than one question');
     if (words < 4) out.push('very short statement');
     if (words > 45) out.push('very long statement');
     return out;
 }
 
+function unitText(u) {
+    if (typeof u === 'string') return u;
+    return u && typeof u.t === 'string' ? u.t : '';
+}
+
 function enrichExam(questions, meta, opts) {
-    opts = opts || {};
-    meta = meta || {};
+    const safeOpts = opts && typeof opts === 'object' ? opts : {};
+    const safeMeta = meta && typeof meta === 'object' ? meta : {};
     const list = Array.isArray(questions) ? questions : [];
-    const hasText = !!meta.text;
+    const hasText = !!safeMeta.text;
 
     const slideWords = new Set();
-    if (hasText && Array.isArray(opts.units)) {
-        for (const u of opts.units) {
-            for (const k of tokens(u)) slideWords.add(k);
+    if (hasText && Array.isArray(safeOpts.units)) {
+        for (const u of safeOpts.units) {
+            for (const k of tokens(unitText(u))) slideWords.add(k);
         }
     }
     const scoped = hasText && slideWords.size > 0;
 
     list.forEach((q, j) => {
-        const fromFile = meta.type ? normalizeType(meta.type[j]) : null;
+        if (!q || typeof q !== 'object') return;
+        const fromFile = safeMeta.type ? normalizeType(safeMeta.type[j]) : null;
         q.type = fromFile || (hasText ? guessType(q.text) : 'Unspecified');
         q.typeSource = fromFile ? 'file' : 'guessed';
         q.ambiguity = hasText ? ambiguityOf(q.text) : [];
@@ -69,13 +75,17 @@ function enrichExam(questions, meta, opts) {
         }
     });
 
-    return { scoped: scoped, timeCheck: timeCheck(list, opts.duration) };
+    return { scoped, timeCheck: timeCheck(list, safeOpts.duration) };
 }
 
 function timeCheck(questions, durationMin) {
-    const dur = Number(durationMin) || 0;
-    if (dur <= 0) return null;
-    const needed = questions.reduce((s, q) => s + (q.avgTime ? Number(q.avgTime) / 60 : MIN_PER_TYPE[q.type] || 2), 0);
+    const dur = Number(durationMin);
+    if (!Number.isFinite(dur) || dur <= 0) return null;
+    const needed = (Array.isArray(questions) ? questions : []).reduce((s, q) => {
+        const avgSec = q && Number.isFinite(Number(q.avgTime)) && Number(q.avgTime) > 0 ? Number(q.avgTime) : 0;
+        const mins = avgSec ? avgSec / 60 : MIN_PER_TYPE[q && q.type] || 2;
+        return s + mins;
+    }, 0);
     const ratio = needed / dur;
     return {
         durationMin: dur,

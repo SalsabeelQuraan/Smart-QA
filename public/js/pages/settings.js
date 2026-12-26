@@ -113,6 +113,7 @@
     if (typeof window.showToast === "function") return window.showToast(msg);
     var el = $("toast");
     if (!el) return;
+    el.setAttribute("aria-live", "polite");
     el.textContent = msg;
     el.classList.remove("opacity-0");
     clearTimeout(notify._t);
@@ -373,7 +374,7 @@
         if (isNetworkError(err)) notify(t("common.networkError"));
         else notify((err && err.message) || t("settings.msgFail"));
       })
-      .then(function () {
+      .finally(function () {
         setBusy("resendVerifyBtn", false);
       });
   }
@@ -588,6 +589,8 @@
         saveUserLocally(state.user);
         resetProfilePassword();
         if (!silent) notify(t("settings.msgProfileSaved"));
+        renderProfile();
+        renderAccount();
       })
       .catch(function (err) {
         if (err && err.message === "unauthorized") throw err;
@@ -596,6 +599,8 @@
           saveUserLocally(state.user);
           resetProfilePassword();
           if (!silent) notify(t("settings.msgProfileLocal"));
+          renderProfile();
+          renderAccount();
           return;
         }
         if (err && err.status === 409) {
@@ -605,17 +610,9 @@
         }
         throw err;
       })
-      .then(
-        function () {
-          renderProfile();
-          renderAccount();
-          setBusy("saveProfile", false);
-        },
-        function (err) {
-          setBusy("saveProfile", false);
-          throw err;
-        },
-      );
+      .finally(function () {
+        setBusy("saveProfile", false);
+      });
   }
 
   function changePassword() {
@@ -644,7 +641,7 @@
       .catch(function (err) {
         setPwError(authErrorMessage(err));
       })
-      .then(function () {
+      .finally(function () {
         setBusy("savePassword", false);
       });
   }
@@ -705,7 +702,7 @@
           return;
         }
       })
-      .then(function () {
+      .finally(function () {
         setBusy("saveAll", false);
       });
   }
@@ -801,13 +798,12 @@
       changePassword();
     });
 
-    ["name", "email"].forEach(function (id) {
-      on(id, "input", function () {
-        setFieldError(id + "Err", "");
-      });
+    on("name", "input", function () {
+      setFieldError("nameErr", "");
     });
 
     on("email", "input", function () {
+      setFieldError("emailErr", "");
       var same =
         val("email").trim().toLowerCase() ===
         String((state.user && state.user.email) || "").toLowerCase();
@@ -872,7 +868,9 @@
       });
     }
     document.addEventListener("keydown", function (e) {
-      if (e.key === "Escape") closeDelete();
+      if (e.key === "Escape" && modal && !modal.classList.contains("hidden")) {
+        closeDelete();
+      }
     });
 
     load().catch(function () {});

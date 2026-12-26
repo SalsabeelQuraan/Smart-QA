@@ -68,6 +68,7 @@
   };
 
   var i18n = null;
+  var prefsSeq = 0;
   var state = {
     data: { courses: [], tasks: [] },
     weekStart: null,
@@ -149,10 +150,12 @@
   }
 
   function daysUntil(s) {
+    if (!s) return 0;
     return Math.round((parseDate(s) - today()) / CONFIG.msPerDay);
   }
 
   function fmtDate(s, withYear) {
+    if (!s) return "";
     var d = parseDate(s);
     if (isNaN(d.getTime())) return "";
     var opts = { day: "2-digit", month: "short" };
@@ -177,6 +180,7 @@
   }
 
   function inWeek(taskItem) {
+    if (!taskItem.date) return false;
     var d = parseDate(taskItem.date);
     return d >= state.weekStart && d < addDays(state.weekStart, 7);
   }
@@ -480,6 +484,7 @@
         return (
           (taskItem.type === "deadline" || taskItem.type === "exam") &&
           !taskItem.done &&
+          taskItem.date &&
           daysUntil(taskItem.date) >= 0
         );
       })
@@ -492,6 +497,7 @@
     return state.data.tasks.filter(function (taskItem) {
       return (
         !taskItem.done &&
+        taskItem.date &&
         daysUntil(taskItem.date) < 0 &&
         taskItem.type !== "exam"
       );
@@ -517,6 +523,25 @@
     return taskItem.type === "exam"
       ? CONFIG.defaultExamHours
       : CONFIG.defaultDeadlineHours;
+  }
+
+  function gapForTarget(taskItem) {
+    var planned = sum(
+      state.data.tasks
+        .filter(function (s) {
+          return (
+            s.type === "study" &&
+            !s.done &&
+            s.course === taskItem.course &&
+            s.date &&
+            parseDate(s.date) <= parseDate(taskItem.date)
+          );
+        })
+        .map(function (s) {
+          return s.hours;
+        }),
+    );
+    return requiredHoursForTarget(taskItem) - planned;
   }
 
   function renderHeader() {
@@ -724,6 +749,12 @@
     var sel = $("courseFilter");
     if (!sel) return;
     var cur = sel.value || "all";
+    var exists =
+      cur === "all" ||
+      state.data.courses.some(function (c) {
+        return c.code === cur;
+      });
+    if (!exists) cur = "all";
     sel.innerHTML =
       '<option value="all">' +
       esc(t("planner.allCourses")) +
@@ -982,25 +1013,16 @@
     var title, text;
     var late = overdue();
 
+    var needyGap = 0;
     var needy = up.filter(function (taskItem) {
       var n = daysUntil(taskItem.date);
       if (n > CONFIG.lookaheadDays) return false;
-      var planned = sum(
-        state.data.tasks
-          .filter(function (s) {
-            return (
-              s.type === "study" &&
-              !s.done &&
-              s.course === taskItem.course &&
-              parseDate(s.date) <= parseDate(taskItem.date)
-            );
-          })
-          .map(function (s) {
-            return s.hours;
-          }),
-      );
-      taskItem._gap = requiredHoursForTarget(taskItem) - planned;
-      return taskItem._gap > 0;
+      var gap = gapForTarget(taskItem);
+      if (gap > 0) {
+        needyGap = gap;
+        return true;
+      }
+      return false;
     })[0];
 
     if (late.length) {
@@ -1023,7 +1045,7 @@
       });
       text = t("planner.recoNeedyText", {
         when: when(daysUntil(needy.date)),
-        gap: window.qa.round(needy._gap, 1),
+        gap: window.qa.round(needyGap, 1),
       });
     } else if (up[0]) {
       title = t("planner.recoOnTrackTitle");
@@ -1369,21 +1391,7 @@
 
     var slots = [];
     targets.forEach(function (taskItem) {
-      var planned = sum(
-        state.data.tasks
-          .filter(function (s) {
-            return (
-              s.type === "study" &&
-              !s.done &&
-              s.course === taskItem.course &&
-              parseDate(s.date) <= parseDate(taskItem.date)
-            );
-          })
-          .map(function (s) {
-            return s.hours;
-          }),
-      );
-      var gap = requiredHoursForTarget(taskItem) - planned;
+      var gap = gapForTarget(taskItem);
       if (gap <= 0) return;
 
       var remaining = gap;
@@ -1442,6 +1450,14 @@
   function on(id, evt, fn) {
     var el = $(id);
     if (el) el.addEventListener(evt, fn);
+  }
+
+  function loadAndRender() {
+    return load()
+      .then(renderAll)
+      .catch(function (err) {
+        window.api.showLoadError(err, loadAndRender);
+      });
   }
 
   async function init() {
@@ -1525,19 +1541,22 @@
     on("timerStart", "click", toggleTimer);
     on("timerReset", "click", resetTimer);
 
-    window.addEventListener("qa:prefs", async function (e) {
-      var nextLang = e && e.detail && e.detail.lang;
-      if (nextLang && i18n && typeof i18n.setLang === "function") {
-        await i18n.setLang(nextLang);
-        renderAll();
+    window.addEventListener("beforeunload", function () {
+      if (state.timer.id) {
+        clearInterval(state.timer.id);
+        state.timer.id = null;
       }
     });
 
-    load()
-      .then(renderAll)
-      .catch(function (err) {
-        window.api.showLoadError(err);
-      });
+    window.addEventListener("qa:prefs", async function (e) {
+      var nextLang = e && e.detail && e.detail.lang;
+      if (!nextLang || !i18n || typeof i18n.setLang !== "function") return;
+      var seq = ++prefsSeq;
+      await i18n.setLang(nextLang);
+      if (seq === prefsSeq) renderAll();
+    });
+
+    loadAndRender();
   }
 
   document.addEventListener("DOMContentLoaded", init);

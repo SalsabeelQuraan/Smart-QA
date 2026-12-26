@@ -50,6 +50,19 @@
     return fallback;
   }
 
+  function peakOf(curve) {
+    var peak = 0;
+    var peakWeek = 1;
+    for (var i = 0; i < curve.length; i++) {
+      var v = Number(curve[i]) || 0;
+      if (v > peak) {
+        peak = v;
+        peakWeek = i + 1;
+      }
+    }
+    return { peak: peak, peakWeek: peakWeek };
+  }
+
   function sampleData() {
     var load = [22, 30, 38, 42, 48, 55, 62, 88, 52, 40, 46, 70, 78, 84, 58, 36];
     return {
@@ -127,7 +140,10 @@
         schedule: Array.isArray(c.schedule) ? c.schedule : [],
         students: Number(c.students || c.studentCount || 0),
         quality: Number(c.quality != null ? c.quality : c.qualityScore || 0),
-        workload: w.map(Number),
+        workload: w.map(function (v) {
+          var n = Number(v);
+          return isNaN(n) ? 0 : n;
+        }),
         topics: c.topics || [],
         clos: c.clos || [],
         joinCode: c.joinCode || "",
@@ -164,6 +180,15 @@
     if (state.course === "all") return all;
     return all.filter(function (c) {
       return String(c.id) === String(state.course);
+    });
+  }
+
+  function filteredAlerts() {
+    var list = (state.data && state.data.alerts) || [];
+    if (state.course === "all") return list;
+    return list.filter(function (a) {
+      var cid = a && (a.courseId != null ? a.courseId : a.course_id);
+      return cid == null || String(cid) === String(state.course);
     });
   }
 
@@ -246,7 +271,7 @@
     if (!el) return;
     var cs = selectedCourses();
     var curve = averageWorkload(cs);
-    var peak = curve.length ? Math.max.apply(null, curve) : 0;
+    var peak = peakOf(curve).peak;
     var quality = avg(
       cs.map(function (c) {
         return c.quality;
@@ -255,9 +280,15 @@
     var students = cs.reduce(function (s, c) {
       return s + c.students;
     }, 0);
-    var atRisk = cs.reduce(function (s, c) {
+    var sumAtRisk = cs.reduce(function (s, c) {
       return s + c.atRisk;
     }, 0);
+    var atRisk =
+      sumAtRisk > 0
+        ? sumAtRisk
+        : state.course === "all" && state.data
+          ? state.data.atRisk
+          : 0;
 
     el.innerHTML =
       kpi(
@@ -329,7 +360,7 @@
         if (v >= 75) hot.push(i + 1);
       });
       warn.innerHTML = hot.length
-        ? '<div class="flex gap-2 p-3 rounded-lg bg-errc text-err text-sm"><span class="material-symbols-outlined">warning</span>' +
+        ? '<div class="flex gap-2 p-3 rounded-lg bg-errc text-err text-sm"><span class="material-symbols-outlined" aria-hidden="true">warning</span>' +
           "<div><b>Overload in week" +
           (hot.length > 1 ? "s " : " ") +
           hot.join(", ") +
@@ -389,14 +420,13 @@
 
     var stats = $("chartStats");
     if (stats) {
-      var peak = curve.length ? Math.max.apply(null, curve) : 0;
-      var peakWeek = curve.length ? curve.indexOf(peak) + 1 : 1;
+      var pk = peakOf(curve);
       var mean = avg(curve);
       var heavy = curve.filter(function (v) {
         return v >= 75;
       }).length;
       stats.innerHTML = [
-        ["Peak", peak + " (W" + peakWeek + ")"],
+        ["Peak", pk.peak + " (W" + pk.peakWeek + ")"],
         ["Average", mean + ""],
         ["Overloaded weeks", heavy + ""],
       ]
@@ -579,7 +609,7 @@
   function renderAlerts() {
     var el = $("alerts");
     var count = $("alertCount");
-    var list = (state.data && state.data.alerts) || [];
+    var list = filteredAlerts();
     if (count) count.textContent = String(list.length);
     if (!el) return;
     if (!list.length) {
@@ -596,7 +626,7 @@
         return (
           '<div class="flex gap-2 p-3 rounded-lg ' +
           tone +
-          ' text-sm"><span class="material-symbols-outlined">' +
+          ' text-sm"><span class="material-symbols-outlined" aria-hidden="true">' +
           (a.severity === "high" ? "error" : "warning") +
           "</span><div><b data-user>" +
           esc(a.title) +
@@ -620,7 +650,7 @@
     var href = safeHref(r.href, "recommendations.html");
     el.innerHTML =
       '<div class="flex justify-between text-[11px]"><span class="px-2 py-0.5 rounded-full bg-white/15 font-semibold">Smart Recommendation</span>' +
-      '<span class="material-symbols-outlined">auto_awesome</span></div>' +
+      '<span class="material-symbols-outlined" aria-hidden="true">auto_awesome</span></div>' +
       '<div class="text-lg font-semibold" data-user>' +
       esc(r.title) +
       "</div>" +

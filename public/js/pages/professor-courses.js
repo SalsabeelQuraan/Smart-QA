@@ -58,26 +58,48 @@
     return parts[0].padStart(2, "0") + ":" + parts[1].padStart(2, "0");
   }
 
-  function parseScheduleText(text) {
-    return String(text || "")
+  function toMinutes(hm) {
+    var parts = String(hm || "").split(":");
+    if (parts.length !== 2) return -1;
+    var h = parseInt(parts[0], 10);
+    var m = parseInt(parts[1], 10);
+    if (isNaN(h) || isNaN(m) || h < 0 || h > 23 || m < 0 || m > 59) return -1;
+    return h * 60 + m;
+  }
+
+  function parseScheduleWithErrors(text) {
+    var schedule = [];
+    var invalid = [];
+    String(text || "")
       .split(/\r?\n|,/)
       .map(function (part) {
         return part.trim();
       })
       .filter(Boolean)
-      .map(function (item) {
+      .forEach(function (item) {
         var m = item.match(
           /^(sun|mon|tue|wed|thu|sunday|monday|tuesday|wednesday|thursday)\s+(\d{1,2}:\d{2})\s*[-–]\s*(\d{1,2}:\d{2})(?:\s+@?\s*(.+))?$/i,
         );
-        if (!m) return null;
-        return {
+        if (!m) {
+          invalid.push(item);
+          return;
+        }
+        var startFmt = padHm(m[2]);
+        var endFmt = padHm(m[3]);
+        var startMin = toMinutes(startFmt);
+        var endMin = toMinutes(endFmt);
+        if (startMin < 0 || endMin < 0 || endMin <= startMin) {
+          invalid.push(item);
+          return;
+        }
+        schedule.push({
           day: DAY_MAP[m[1].toLowerCase()],
-          start: padHm(m[2]),
-          end: padHm(m[3]),
+          start: startFmt,
+          end: endFmt,
           room: m[4] ? m[4].trim() : "",
-        };
-      })
-      .filter(Boolean);
+        });
+      });
+    return { schedule: schedule, invalid: invalid };
   }
 
   function formatScheduleText(sched) {
@@ -139,6 +161,16 @@
         if (!term) {
           return Promise.reject(new Error("Term is required."));
         }
+        var parsedSched = parseScheduleWithErrors(val(m, "schedule"));
+        if (parsedSched.invalid.length) {
+          return Promise.reject(
+            new Error(
+              "Invalid schedule format: " +
+                parsedSched.invalid.join(", ") +
+                ". Use e.g. Sun 09:00-10:30 with end time after start time.",
+            ),
+          );
+        }
         var credits = parseInt(val(m, "credits"), 10) || 3;
         return A.post("/api/professor/courses", {
           code: val(m, "code").trim(),
@@ -147,7 +179,7 @@
           termStart: val(m, "termStart"),
           credits: credits,
           room: val(m, "room").trim(),
-          schedule: parseScheduleText(val(m, "schedule")),
+          schedule: parsedSched.schedule,
         }).then(function (res) {
           refresh();
           setTimeout(function () {
@@ -222,13 +254,23 @@
         if (!term) {
           return Promise.reject(new Error("Term is required."));
         }
+        var parsedSched = parseScheduleWithErrors(val(m, "schedule"));
+        if (parsedSched.invalid.length) {
+          return Promise.reject(
+            new Error(
+              "Invalid schedule format: " +
+                parsedSched.invalid.join(", ") +
+                ". Use e.g. Sun 09:00-10:30 with end time after start time.",
+            ),
+          );
+        }
         return A.put(base(id), {
           name: val(m, "name").trim(),
           term: term,
           termStart: val(m, "termStart"),
           credits: parseInt(val(m, "credits"), 10) || 3,
           room: val(m, "room").trim(),
-          schedule: parseScheduleText(val(m, "schedule")),
+          schedule: parsedSched.schedule,
         }).then(function () {
           notify("Course updated.");
           refresh();
@@ -377,18 +419,34 @@
       esc(text) +
       "</textarea>";
     M.open("Set CLOs", body, function (m) {
+      var missingDesc = [];
       var clos = val(m, "clos")
         .split(/\r?\n/)
         .map(function (line) {
-          var i = line.indexOf(":");
-          return {
-            code: (i < 0 ? line : line.slice(0, i)).trim(),
-            text: i < 0 ? "" : line.slice(i + 1).trim(),
-          };
+          var trimmed = line.trim();
+          if (!trimmed) return null;
+          var i = trimmed.indexOf(":");
+          var code = (i < 0 ? trimmed : trimmed.slice(0, i)).trim();
+          var desc = i < 0 ? "" : trimmed.slice(i + 1).trim();
+          if (!code) return null;
+          if (!desc) {
+            missingDesc.push(code);
+            return null;
+          }
+          return { code: code, text: desc };
         })
-        .filter(function (x) {
-          return x.code;
-        });
+        .filter(Boolean);
+
+      if (missingDesc.length) {
+        return Promise.reject(
+          new Error(
+            "Add a description for: " +
+              missingDesc.join(", ") +
+              " (format: CLO1: Description).",
+          ),
+        );
+      }
+
       return A.put(base(id) + "/clos", { clos: clos }).then(function () {
         notify("CLOs saved.");
         refresh();
@@ -846,8 +904,9 @@
           title: title,
           text: text,
         }).then(function (r) {
+          var sent = Number(r && r.sent) || 0;
           notify(
-            "Sent to " + r.sent + " student" + (r.sent === 1 ? "" : "s") + ".",
+            "Sent to " + sent + " student" + (sent === 1 ? "" : "s") + ".",
           );
           loadAnnouncements();
         });
@@ -945,7 +1004,7 @@
                   ' <span class="text-[11px] text-onv">' +
                   esc(r.type) +
                   "</span></span>" +
-                  '<button data-delres="' +
+                  '<button type="button" data-delres="' +
                   esc(r.id) +
                   '" class="px-2 py-1 rounded-lg bg-errc text-err text-xs font-semibold">Delete</button></div>'
                 );
@@ -959,6 +1018,7 @@
     w.addEventListener("click", function (e) {
       var b = e.target.closest("[data-delres]");
       if (!b) return;
+      if (!window.confirm("Delete this resource?")) return;
       A.del(
         base(id) +
           "/resources/" +
@@ -1150,6 +1210,13 @@
           var b = e.target.closest("[data-delpost]");
           if (!b) return;
           var pid = b.getAttribute("data-delpost");
+          if (
+            !window.confirm(
+              "Delete this post? Answers under it will also be deleted.",
+            )
+          ) {
+            return;
+          }
           A.del(base(id) + "/community/" + encodeURIComponent(pid))
             .then(function () {
               posts = posts.filter(function (p) {

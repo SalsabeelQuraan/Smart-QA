@@ -61,6 +61,7 @@
   };
 
   var i18n = null;
+  var prefsSeq = 0;
   var state = {
     data: null,
     course: "all",
@@ -115,7 +116,7 @@
       state.local = {
         saved: p.saved || {},
         done: p.done || {},
-        recent: p.recent || [],
+        recent: Array.isArray(p.recent) ? p.recent : [],
       };
     } catch (e) {}
   }
@@ -818,6 +819,7 @@
     var r = findRes(id);
     if (!r) return;
 
+    r.views = (Number(r.views) || 0) + 1;
     state.local.recent = [r.id]
       .concat(
         state.local.recent.filter(function (x) {
@@ -831,7 +833,11 @@
     if (isSafeUrl(r.url)) window.open(r.url, "_blank", "noopener,noreferrer");
     else if (state.demo) {
       notify(t("resources.demoNoFileToast", { title: r.title }));
-    } else {
+    } else if (
+      window.api &&
+      window.api.student &&
+      typeof window.api.student.resourceDownload === "function"
+    ) {
       window.api.student.resourceDownload(r.id, r.title).catch(function (err) {
         if (err && err.status === 404) {
           notify(t("resources.errFileNotAvailable"));
@@ -839,6 +845,8 @@
           notify(t("resources.errDownloadFailed"));
         }
       });
+    } else {
+      notify(t("resources.errFileNotAvailable"));
     }
     renderRecent();
     renderList();
@@ -876,6 +884,27 @@
     renderList();
     renderReco();
     renderProgress();
+  }
+
+  function loadAndRender() {
+    return load()
+      .then(function (d) {
+        state.data = d;
+        var wanted = null;
+        try {
+          wanted = new URLSearchParams(window.location.search).get("course");
+        } catch (e) {}
+        if (wanted) {
+          var c = d.courses.filter(function (x) {
+            return String(x.id) === wanted || x.code === wanted;
+          })[0];
+          if (c) state.course = c.code;
+        }
+        renderAll();
+      })
+      .catch(function (err) {
+        window.api.showLoadError(err, loadAndRender);
+      });
   }
 
   async function init() {
@@ -940,30 +969,13 @@
 
     window.addEventListener("qa:prefs", async function (e) {
       var nextLang = e && e.detail && e.detail.lang;
-      if (nextLang && i18n && typeof i18n.setLang === "function") {
-        await i18n.setLang(nextLang);
-        if (state.data) renderAll();
-      }
+      if (!nextLang || !i18n || typeof i18n.setLang !== "function") return;
+      var seq = ++prefsSeq;
+      await i18n.setLang(nextLang);
+      if (seq === prefsSeq && state.data) renderAll();
     });
 
-    load()
-      .then(function (d) {
-        state.data = d;
-        var wanted = null;
-        try {
-          wanted = new URLSearchParams(window.location.search).get("course");
-        } catch (e) {}
-        if (wanted) {
-          var c = d.courses.filter(function (x) {
-            return String(x.id) === wanted || x.code === wanted;
-          })[0];
-          if (c) state.course = c.code;
-        }
-        renderAll();
-      })
-      .catch(function (err) {
-        window.api.showLoadError(err);
-      });
+    loadAndRender();
   }
 
   document.addEventListener("DOMContentLoaded", init);

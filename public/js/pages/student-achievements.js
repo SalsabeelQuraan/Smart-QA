@@ -72,6 +72,7 @@
   ];
 
   var i18n = null;
+  var prefsSeq = 0;
   var state = { data: null, tab: "all", demo: false };
 
   function $(id) {
@@ -501,10 +502,10 @@
     var s = streakStats();
     var xp = totalXp();
     var lbRows = leaderboardRows();
-    var computedRank =
-      lbRows.findIndex(function (r) {
-        return r.you;
-      }) + 1;
+    var idx = lbRows.findIndex(function (r) {
+      return r.you;
+    });
+    var computedRank = idx >= 0 ? idx + 1 : lbRows.length;
     var rankVal = state.data.rank != null ? state.data.rank : computedRank;
     var totalVal =
       state.data.totalStudents != null
@@ -677,12 +678,12 @@
         total: state.data.badges.length,
       });
     }
-    var sum_ = $("badgeSummary");
-    if (sum_) {
+    var summaryEl = $("badgeSummary");
+    if (summaryEl) {
       var progCount = state.data.badges.filter(function (b) {
         return statusOf(b) === "progress";
       }).length;
-      sum_.textContent = t("achievements.badgeSummary", {
+      summaryEl.textContent = t("achievements.badgeSummary", {
         earned: earned().length,
         progress: progCount,
       });
@@ -693,7 +694,7 @@
     var el = $("streakGrid");
     if (el) {
       var weeks = state.data.streak || [];
-      var weekCols = Math.max(CONFIG.weeks, weeks.length);
+      var weekCols = Math.max(1, CONFIG.weeks, weeks.length);
       var html = "<div></div>";
       for (var w = 1; w <= weekCols; w++) {
         html += '<div class="font-semibold text-onv">W' + w + "</div>";
@@ -706,7 +707,8 @@
           esc(dName) +
           "</div>";
         for (var i = 0; i < weekCols; i++) {
-          var v = weeks[i] ? weeks[i][d] : null;
+          var wk = Array.isArray(weeks[i]) ? weeks[i] : null;
+          var v = wk && d < wk.length ? wk[d] : null;
           var cls =
             v == null
               ? "bg-low opacity-40"
@@ -1054,10 +1056,10 @@
 
     window.addEventListener("qa:prefs", async function (e) {
       var nextLang = e && e.detail && e.detail.lang;
-      if (nextLang && i18n && typeof i18n.setLang === "function") {
-        await i18n.setLang(nextLang);
-        if (state.data) renderAll();
-      }
+      if (!nextLang || !i18n || typeof i18n.setLang !== "function") return;
+      var seq = ++prefsSeq;
+      await i18n.setLang(nextLang);
+      if (seq === prefsSeq && state.data) renderAll();
     });
 
     load()

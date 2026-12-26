@@ -484,7 +484,9 @@
         flags.push({
           sev: "medium",
           title: q.id + ": not found in the lecture slides",
-          text: msg("notInSlides", [q.slideMatch]),
+          text: q.slideMatch
+            ? msg("notInSlides", [q.slideMatch])
+            : "No matching slide reference was found.",
         });
       }
       if (nf.length) {
@@ -745,8 +747,8 @@
     var svg = $("scatter");
     if (!svg) return;
     var S = window.qa.size(svg, 800, 260);
-    var W = S.W;
-    var H = S.H;
+    var W = Math.max(80, num(S.W, 800));
+    var H = Math.max(80, num(S.H, 260));
     var padL = 20;
     var padR = 20;
     var padT = 24;
@@ -928,7 +930,7 @@
             viewDistLbl +
             '" aria-label="' +
             viewDistLbl +
-            '"><span class="material-symbols-outlined">fact_check</span></button></td></tr>'
+            '"><span class="material-symbols-outlined" aria-hidden="true">fact_check</span></button></td></tr>'
           );
         })
         .join("");
@@ -1032,11 +1034,11 @@
 
     var card = el.closest(".bg-card");
     if (!q || !q.distractors || !q.distractors.length) {
-      if (card) card.style.display = "none";
+      if (card) card.classList.add("hidden");
       el.innerHTML = "";
       return;
     }
-    if (card) card.style.display = "";
+    if (card) card.classList.remove("hidden");
 
     if (label) label.textContent = q.id + " — " + q.text;
 
@@ -1088,7 +1090,7 @@
           '<div class="flex gap-2 p-3 rounded-lg ' +
           (high ? "bg-errc text-err" : "bg-amber-100 text-amber-900") +
           ' text-sm">' +
-          '<span class="material-symbols-outlined">' +
+          '<span class="material-symbols-outlined" aria-hidden="true">' +
           (high ? "error" : "warning") +
           "</span>" +
           "<div><b>" +
@@ -1148,7 +1150,7 @@
       '<div class="flex justify-between text-[11px]"><span class="px-2 py-0.5 rounded-full bg-white/15 font-semibold">' +
       esc(lbl("recommendation")) +
       "</span>" +
-      '<span class="material-symbols-outlined">auto_awesome</span></div>' +
+      '<span class="material-symbols-outlined" aria-hidden="true">auto_awesome</span></div>' +
       '<div class="text-lg font-semibold">' +
       esc(title) +
       "</div>" +
@@ -1163,6 +1165,9 @@
   }
 
   function renderAll() {
+    var delBtn = $("deleteExam");
+    if (delBtn) delBtn.textContent = lbl("delete");
+
     var exam = currentExam();
     if (!exam) {
       renderSelect();
@@ -1334,15 +1339,17 @@
       window.api && typeof window.api.csvCell === "function"
         ? window.api.csvCell
         : fallbackCsvCell;
-    var csv = rows
-      .map(function (r) {
-        return r
-          .map(function (cell) {
-            return csvCell(cell);
-          })
-          .join(",");
-      })
-      .join("\n");
+    var csv =
+      "\uFEFF" +
+      rows
+        .map(function (r) {
+          return r
+            .map(function (cell) {
+              return csvCell(cell);
+            })
+            .join(",");
+        })
+        .join("\n");
 
     var blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
     var url = URL.createObjectURL(blob);
@@ -1391,13 +1398,17 @@
     });
 
     document.addEventListener("click", function (e) {
-      var qBtn = e.target.closest("[data-q]");
+      var qBtn = e.target.closest("#qRows [data-q]");
       if (!qBtn) return;
       state.distQ = qBtn.getAttribute("data-q");
       var exam = currentExam();
       if (exam) {
         renderTable(exam);
         renderDistractors(exam);
+        var distEl = $("distractors");
+        if (distEl && window.innerWidth < 1024) {
+          distEl.scrollIntoView({ behavior: "smooth", block: "nearest" });
+        }
       }
     });
   }

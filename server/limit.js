@@ -2,21 +2,31 @@
 const config = require('./config');
 
 function createLimit(max) {
-    const limit = Math.max(1, Number(max) || 1);
+    const num = Number(max);
+    const limit = Math.max(1, Number.isFinite(num) ? Math.floor(num) : 1);
+
     let active = 0;
     const queue = [];
+    let head = 0;
 
     const next = () => {
-        if (active >= limit || queue.length === 0) return;
-        active++;
-        const { task, resolve, reject } = queue.shift();
-        Promise.resolve()
-            .then(task)
-            .then(resolve, reject)
-            .finally(() => {
-                active--;
-                next();
-            });
+        while (active < limit && head < queue.length) {
+            const entry = queue[head++];
+            queue[head - 1] = undefined;
+            active++;
+
+            Promise.resolve()
+                .then(entry.task)
+                .then(entry.resolve, entry.reject)
+                .finally(() => {
+                    active--;
+                    if (head >= queue.length) {
+                        queue.length = 0;
+                        head = 0;
+                    }
+                    next();
+                });
+        }
     };
 
     return (task) => {

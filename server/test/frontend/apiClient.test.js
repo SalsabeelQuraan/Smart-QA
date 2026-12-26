@@ -27,23 +27,28 @@ function loadApi(opts) {
     };
     const status = opts.status || 200;
     const fetchStub = async (url, init) => {
-        calls.push({ url: url, init: init });
+        calls.push({ url, init });
         if (opts.failFetch) throw new Error('boom');
-        return { status: status, ok: status >= 200 && status < 300, headers: { get: () => null }, text: async () => opts.text || '{}' };
+        return {
+            status,
+            ok: status >= 200 && status < 300,
+            headers: { get: () => null },
+            text: async () => (opts.text !== undefined ? opts.text : '{}'),
+        };
     };
     const sandbox = {
         window: win,
         localStorage: local,
         sessionStorage: session,
-        URLSearchParams: URLSearchParams,
+        URLSearchParams,
         fetch: fetchStub,
         document: {},
-        setTimeout: setTimeout,
-        clearTimeout: clearTimeout,
+        setTimeout,
+        clearTimeout,
         AbortController: typeof AbortController !== 'undefined' ? AbortController : undefined,
     };
     vm.runInNewContext(SRC, sandbox, { filename: 'api.js' });
-    return { api: win.api, win: win, local: local, session: session, calls: calls };
+    return { api: win.api, win, local, session, calls };
 }
 
 test('csvCell quotes values and doubles inner quotes', () => {
@@ -63,7 +68,7 @@ test('csvCell blocks spreadsheet formula injection', () => {
 });
 
 test('setSession / getUser / updateUser / clearSession', () => {
-    const { api } = loadApi();
+    const { api, local, session } = loadApi();
     api.setSession({ user: { id: 1, role: 'student' } });
     assert.equal(api.getUser().role, 'student');
     assert.equal(api.isAuthed(), true);
@@ -75,6 +80,8 @@ test('setSession / getUser / updateUser / clearSession', () => {
     api.clearSession();
     assert.equal(api.getUser(), null);
     assert.equal(api.isAuthed(), false);
+    assert.equal(local.getItem('qa-user'), null);
+    assert.equal(session.getItem('qa-user'), null);
 });
 
 test('setSession(remember=false) uses sessionStorage only', () => {
@@ -83,6 +90,9 @@ test('setSession(remember=false) uses sessionStorage only', () => {
     assert.equal(local.getItem('qa-user'), null);
     assert.notEqual(session.getItem('qa-user'), null);
     assert.equal(api.getUser().id, 1);
+
+    api.clearSession();
+    assert.equal(session.getItem('qa-user'), null);
 });
 
 test('loginUrl and dashboardUrl depend on the folder', () => {

@@ -116,24 +116,29 @@ function pruneLastRefresh(now) {
 }
 
 function dayString(d) {
-    return typeof d === 'string' ? d.slice(0, 10) : new Date(d).toISOString().slice(0, 10);
+    if (!d) return '';
+    if (typeof d === 'string') return d.slice(0, 10);
+    const dt = d instanceof Date ? d : new Date(d);
+    return Number.isNaN(dt.getTime()) ? '' : dt.toISOString().slice(0, 10);
 }
 
 function longestRun(days) {
-    let best = 0,
-        run = 0,
-        prev = null;
-    days.forEach((d) => {
+    const uniqueSorted = Array.from(new Set((days || []).map(dayString).filter((s) => /^\d{4}-\d{2}-\d{2}$/.test(s)))).sort();
+    let best = 0;
+    let run = 0;
+    let prev = null;
+    for (const d of uniqueSorted) {
         const t = Date.parse(d + 'T00:00:00Z');
+        if (!Number.isFinite(t)) continue;
         run = prev !== null && t - prev === 86400000 ? run + 1 : 1;
         prev = t;
         if (run > best) best = run;
-    });
+    }
     return best;
 }
 
 function currentPct(components) {
-    const graded = (components || []).filter((x) => x.score != null);
+    const graded = (components || []).filter((x) => x.score != null && x.score !== '');
     const w = graded.reduce((s, x) => s + num(x.weight), 0);
     return w ? graded.reduce((s, x) => s + num(x.weight) * num(x.score), 0) / w : null;
 }
@@ -174,24 +179,24 @@ async function runRefresh(uid) {
         ),
     ]);
 
-    const t = tasks.rows[0];
-    const run = longestRun(days.rows.map((r) => dayString(r.day)));
-    const focusCount = num(focus.rows[0].n);
-    const pcts = enr.rows.map((e) => currentPct(e.components)).filter((p) => p != null);
+    const t = tasks.rows[0] || {};
+    const run = longestRun((days.rows || []).map((r) => r.day));
+    const focusCount = num(focus.rows[0] && focus.rows[0].n);
+    const pcts = (enr.rows || []).map((e) => currentPct(e.components)).filter((p) => p != null);
 
     const values = {
         'First Steps': num(t.study_done) + focusCount > 0 ? 1 : 0,
         'Planner Pro': num(t.planned),
         'Week Warrior': run,
-        'Top Scorer': num(exams.rows[0].n) > 0 ? 1 : 0,
+        'Top Scorer': num(exams.rows[0] && exams.rows[0].n) > 0 ? 1 : 0,
         'Early Bird': num(t.deadlines_done),
         'Month Master': run,
         'Straight A': pcts.filter((p) => p >= 90).length,
         'Focus Master': focusCount,
-        'Comeback Kid': Math.max(0, ...enr.rows.map((e) => Math.round(num(e.trend)))),
-        'Outcome Hunter': enr.rows.reduce((s, e) => s + (e.clos || []).filter((c) => num(c.pct) >= 80).length, 0),
-        'Study Buddy': num(community.rows[0].shares) > 0 ? 1 : 0,
-        'Helping Hand': num(community.rows[0].helped),
+        'Comeback Kid': Math.max(0, ...(enr.rows || []).map((e) => Math.round(num(e.trend)))),
+        'Outcome Hunter': (enr.rows || []).reduce((s, e) => s + (e.clos || []).filter((c) => num(c.pct) >= 80).length, 0),
+        'Study Buddy': num(community.rows[0] && community.rows[0].shares) > 0 ? 1 : 0,
+        'Helping Hand': num(community.rows[0] && community.rows[0].helped),
     };
 
     await pool.query(
@@ -211,10 +216,13 @@ async function refreshBadges(uid, force) {
     if (!force && now - (lastRefresh.get(uid) || 0) < REFRESH_TTL_MS) return;
     if (inflightRefresh.has(uid)) return inflightRefresh.get(uid);
 
-    lastRefresh.set(uid, now);
-    const promise = runRefresh(uid).finally(() => {
-        inflightRefresh.delete(uid);
-    });
+    const promise = runRefresh(uid)
+        .then(() => {
+            lastRefresh.set(uid, Date.now());
+        })
+        .finally(() => {
+            inflightRefresh.delete(uid);
+        });
     inflightRefresh.set(uid, promise);
     return promise;
 }

@@ -413,11 +413,12 @@ router.post(
             return fail(res, 400, 'Action must be "rotate" or "disable".', 'INVALID_ACTION');
         }
 
-        const owned = await one('SELECT id FROM courses WHERE id = $1 AND professor_id = $2', [courseId, req.user.id]);
+        const owned = await one('SELECT id, code FROM courses WHERE id = $1 AND professor_id = $2', [courseId, req.user.id]);
         if (!owned) return fail(res, 404, 'Course not found.', 'COURSE_NOT_FOUND');
 
         if (action === 'disable') {
             await pool.query('UPDATE courses SET join_code = NULL WHERE id = $1 AND professor_id = $2', [courseId, req.user.id]);
+            await audit(req, 'course.join_code_disable', owned.code);
             return res.json({ ok: true, joinCode: null, enabled: false });
         }
 
@@ -428,6 +429,7 @@ router.post(
                     'UPDATE courses SET join_code = $1 WHERE id = $2 AND professor_id = $3 RETURNING join_code',
                     [nextCode, courseId, req.user.id],
                 );
+                await audit(req, 'course.join_code_rotate', owned.code);
                 return res.json({ ok: true, joinCode: upd[0] ? upd[0].join_code : nextCode, enabled: true });
             } catch (err) {
                 if (err && err.code === '23505') continue;

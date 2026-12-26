@@ -64,7 +64,8 @@
     var seq = ++postSeq;
     if (!state.courseId) {
       state.posts = [];
-      return render();
+      render();
+      return Promise.resolve();
     }
     return A.get("/api/student/community", { courseId: state.courseId })
       .then(function (d) {
@@ -291,19 +292,21 @@
     var inp = postEl ? postEl.querySelector("[data-answer]") : null;
     var text = inp ? inp.value.trim() : "";
     if (!text) return;
+    var postId = btn.getAttribute("data-reply");
     btn.disabled = true;
     A.post(
-      "/api/student/community/" + btn.getAttribute("data-reply") + "/answers",
+      "/api/student/community/" + encodeURIComponent(postId) + "/answers",
       { body: text },
     )
       .then(function () {
-        btn.disabled = false;
         notify(t("community.answerPostedToast"));
         return loadPosts();
       })
       .catch(function (err) {
-        btn.disabled = false;
         notify((err && err.message) || t("community.answerPostFailed"));
+      })
+      .finally(function () {
+        btn.disabled = false;
       });
   }
 
@@ -335,7 +338,9 @@
               esc(t("community.deleteModalBody")) +
               "</p>",
             function () {
-              return A.del("/api/student/community/" + id).then(function () {
+              return A.del(
+                "/api/student/community/" + encodeURIComponent(id),
+              ).then(function () {
                 notify(t("community.deletedToast"));
                 return loadPosts();
               });
@@ -390,19 +395,29 @@
 
   function loadCourses() {
     var sel = $("courseSelect");
+    var prevCourseId = state.courseId;
     return A.student
       .courses()
       .then(function (d) {
         state.courses = (d.courses || []).filter(function (c) {
           return c.status === "active";
         });
+        var keepPrev = state.courses.some(function (c) {
+          return String(c.id) === String(prevCourseId);
+        });
         if (sel) {
           sel.innerHTML = state.courses
             .map(function (c) {
+              var selected =
+                keepPrev && String(c.id) === String(prevCourseId)
+                  ? " selected"
+                  : "";
               return (
                 '<option value="' +
                 esc(String(c.id)) +
-                '" data-user>' +
+                '"' +
+                selected +
+                " data-user>" +
                 esc(c.code + " — " + c.name) +
                 "</option>"
               );
@@ -410,9 +425,11 @@
             .join("");
           state.courseId = state.courses.length ? sel.value : "";
         } else {
-          state.courseId = state.courses.length
-            ? String(state.courses[0].id)
-            : "";
+          state.courseId = keepPrev
+            ? String(prevCourseId)
+            : state.courses.length
+              ? String(state.courses[0].id)
+              : "";
         }
         return loadPosts();
       })

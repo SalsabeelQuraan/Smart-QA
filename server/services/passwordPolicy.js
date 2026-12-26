@@ -28,13 +28,13 @@ function weakPasswordMsg() {
 }
 
 function clientPasswordPolicy() {
-    return {
+    return Object.freeze({
         minLength: PASSWORD_POLICY.minLength,
         maxLength: PASSWORD_POLICY.maxLength,
         maxBytes: PASSWORD_POLICY.maxBytes,
         requireLetter: true,
         requireDigit: true,
-    };
+    });
 }
 
 module.exports = {

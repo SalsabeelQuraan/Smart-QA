@@ -14,6 +14,7 @@
     userKey: "qa-user",
     themeKey: "qa-theme",
     langKey: "qa-lang",
+    requestTimeoutMs: 15000,
     redirect: {
       professor: "professor/dashboard.html",
       student: "student/dashboard.html",
@@ -33,6 +34,7 @@
   var EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
   var currentLang = "en";
   var isSubmitting = false;
+  var sessionController = null;
 
   function loadLocales() {
     if (localesPromise) return localesPromise;
@@ -104,15 +106,25 @@
     }, 2800);
   }
 
-  function applyTheme(theme) {
+  function applyTheme(theme, isManual) {
     var dark = theme === "dark";
     document.documentElement.classList.toggle("dark", dark);
+    if (isManual) {
+      document.documentElement.setAttribute("data-theme-manual", "1");
+    }
     var ic = $("themeIc");
     if (ic) ic.textContent = dark ? "light_mode" : "dark_mode";
   }
 
   function initTheme() {
-    applyTheme(read(CONFIG.themeKey) === "dark" ? "dark" : "light");
+    var saved = read(CONFIG.themeKey);
+    var prefersDark =
+      window.matchMedia &&
+      window.matchMedia("(prefers-color-scheme: dark)").matches;
+    applyTheme(
+      saved === "dark" || (saved == null && prefersDark) ? "dark" : "light",
+      saved === "dark" || saved === "light",
+    );
     var btn = $("theme");
     if (!btn) return;
     btn.addEventListener("click", function () {
@@ -120,7 +132,7 @@
         ? "light"
         : "dark";
       write(CONFIG.themeKey, next);
-      applyTheme(next);
+      applyTheme(next, true);
     });
   }
 
@@ -294,7 +306,9 @@
   }
 
   function goToDashboard(role) {
-    var target = CONFIG.redirect[role] || CONFIG.redirect.student;
+    var target = Object.prototype.hasOwnProperty.call(CONFIG.redirect, role)
+      ? CONFIG.redirect[role]
+      : CONFIG.redirect.student;
     window.location.href = target;
   }
 
@@ -305,6 +319,10 @@
     form.addEventListener("submit", function (e) {
       e.preventDefault();
       if (isSubmitting) return;
+      if (sessionController) {
+        sessionController.abort();
+        sessionController = null;
+      }
       setFormError("");
 
       var email = $("email").value.trim().toLowerCase();
@@ -315,16 +333,31 @@
 
       setLoading(true);
 
-      fetch(CONFIG.endpoint, {
+      var controller =
+        typeof AbortController === "function" ? new AbortController() : null;
+      var timer = null;
+      var fetchInit = {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: {
+          "Content-Type": "application/json",
+          Accept: "application/json",
+        },
         credentials: "same-origin",
         body: JSON.stringify({
           email: email,
           password: password,
           remember: remember,
         }),
-      })
+      };
+
+      if (controller) {
+        fetchInit.signal = controller.signal;
+        timer = setTimeout(function () {
+          controller.abort();
+        }, CONFIG.requestTimeoutMs);
+      }
+
+      fetch(CONFIG.endpoint, fetchInit)
         .then(function (res) {
           return res
             .json()
@@ -336,6 +369,7 @@
             });
         })
         .then(function (r) {
+          clearTimeout(timer);
           if (!r.ok) {
             var serverMsg = r.data && (r.data.message || r.data.error);
             var isAuthError =
@@ -356,8 +390,12 @@
           var user = (r.data && r.data.user) || {};
           goToDashboard(user.role);
         })
-        .catch(function () {
-          setFormError(t("msgNetwork"));
+        .catch(function (err) {
+          clearTimeout(timer);
+          var isTimeout = err && err.name === "AbortError";
+          setFormError(
+            isTimeout ? t("msgTimeout") || t("msgNetwork") : t("msgNetwork"),
+          );
           setLoading(false);
         });
     });
@@ -380,23 +418,33 @@
 
   function redirectIfSessionValid() {
     var user = getCachedUser();
-    if (!user || !user.role) return;
+    if (!user || !user.role || isSubmitting) return;
+
+    if (typeof AbortController === "function") {
+      sessionController = new AbortController();
+    }
 
     fetch(CONFIG.meEndpoint, {
       headers: { Accept: "application/json" },
       credentials: "same-origin",
+      signal: sessionController ? sessionController.signal : undefined,
     })
       .then(function (res) {
+        if (isSubmitting) return;
         if (res.status === 401 || res.status === 403) {
           clearCachedUser();
           return;
         }
         if (!res.ok) return;
         return res.json().then(function (d) {
+          if (isSubmitting) return;
           goToDashboard(((d && d.user) || user).role);
         });
       })
-      .catch(function () {});
+      .catch(function () {})
+      .then(function () {
+        sessionController = null;
+      });
   }
 
   function initVerifiedBanner() {
@@ -404,10 +452,10 @@
     try {
       params = new URLSearchParams(window.location.search);
     } catch (e) {
-      return;
+      return null;
     }
     var v = params.get("verified");
-    if (v !== "1" && v !== "0") return;
+    if (v !== "1" && v !== "0") return null;
 
     notify(v === "1" ? t("msgVerifiedOk") : t("msgVerifiedBad"));
 
@@ -420,13 +468,18 @@
         window.location.pathname + (qs ? "?" + qs : "") + window.location.hash,
       );
     }
+    return v;
   }
 
   document.addEventListener("DOMContentLoaded", function () {
     initTheme();
-    initLang().then(initVerifiedBanner);
     initPasswordToggle();
     initForm();
-    redirectIfSessionValid();
+    initLang().then(function () {
+      var verifiedStatus = initVerifiedBanner();
+      if (verifiedStatus !== "0") {
+        redirectIfSessionValid();
+      }
+    });
   });
 })();

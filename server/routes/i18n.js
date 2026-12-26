@@ -1,5 +1,5 @@
 /* Smart QA - server/routes/i18n.js
-   GET  /api/i18n/dictionary   -> cached Arabic translations from DB + ar.json fallback (auth required)
+   GET  /api/i18n/dictionary   -> cached Arabic translations from DB (auth required)
    POST /api/i18n/translate    body { strings: [...] } -> { translations: { english: arabic } } (auth required) */
 const express = require('express');
 const fs = require('fs');
@@ -12,6 +12,9 @@ const { requireAuth } = require('../middleware/auth');
 const { translateBatch } = require('../services/translator');
 
 const router = express.Router();
+
+const MAX_RAW_STRINGS = 200;
+const MAX_BATCH_STRINGS = 40;
 
 const translateLimiter = rateLimit({
     windowMs: 15 * 60 * 1000,
@@ -89,7 +92,7 @@ router.get('/dictionary', requireAuth, async (req, res) => {
 
 router.post('/translate', requireAuth, translateLimiter, async (req, res) => {
     try {
-        const raw = Array.isArray((req.body || {}).strings) ? req.body.strings : [];
+        const raw = Array.isArray((req.body || {}).strings) ? req.body.strings.slice(0, MAX_RAW_STRINGS) : [];
         const strings = Array.from(
             new Set(
                 raw
@@ -100,7 +103,7 @@ router.post('/translate', requireAuth, translateLimiter, async (req, res) => {
                     )
                     .filter((s) => !EN_STRINGS.has(s) && isAllowedDynamicString(s)),
             ),
-        ).slice(0, 40);
+        ).slice(0, MAX_BATCH_STRINGS);
 
         if (!strings.length) {
             return res.json({ translations: {} });
@@ -108,7 +111,7 @@ router.post('/translate', requireAuth, translateLimiter, async (req, res) => {
 
         const userId = req.user.id;
         try {
-            const translations = await translateBatch(() => translateBatch(strings, userId));
+            const translations = await aiLimit(() => translateBatch(strings, userId));
             return res.json({
                 translations: translations && typeof translations === 'object' ? translations : {},
             });

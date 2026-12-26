@@ -65,7 +65,9 @@
 
   var token = "";
   try {
-    token = new URLSearchParams(window.location.search).get("token") || "";
+    token = (
+      new URLSearchParams(window.location.search).get("token") || ""
+    ).trim();
   } catch (e) {}
 
   function applyTheme(theme) {
@@ -169,7 +171,10 @@
     var errBox = $("formError");
     var okBox = $("formOk");
     if (errText) errText.textContent = msg || "";
-    if (errBox) errBox.classList.toggle("hidden", !msg);
+    if (errBox) {
+      errBox.setAttribute("aria-live", "assertive");
+      errBox.classList.toggle("hidden", !msg);
+    }
     if (msg && okBox) okBox.classList.add("hidden");
   }
 
@@ -177,10 +182,18 @@
     var okBox = $("formOk");
     var errBox = $("formError");
     if (okBox) {
+      okBox.setAttribute("aria-live", "polite");
       okBox.textContent = msg || "";
       okBox.classList.toggle("hidden", !msg);
     }
     if (msg && errBox) errBox.classList.add("hidden");
+  }
+
+  function clearFeedback() {
+    var errBox = $("formError");
+    var okBox = $("formOk");
+    if (errBox) errBox.classList.add("hidden");
+    if (okBox) okBox.classList.add("hidden");
   }
 
   function busy(form, on) {
@@ -209,6 +222,11 @@
     }
     applyFieldTexts();
 
+    ["email", "password", "confirm"].forEach(function (id) {
+      var input = $(id);
+      if (input) input.addEventListener("input", clearFeedback);
+    });
+
     if (ask) {
       ask.addEventListener("submit", function (e) {
         e.preventDefault();
@@ -227,7 +245,7 @@
           .catch(function (err) {
             setError(formatError(err));
           })
-          .then(function () {
+          .finally(function () {
             busy(ask, false);
           });
       });
@@ -265,7 +283,7 @@
           .catch(function (err) {
             setError(formatError(err));
           })
-          .then(function () {
+          .finally(function () {
             if (!succeeded) busy(neu, false);
           });
       });

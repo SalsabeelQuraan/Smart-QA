@@ -37,7 +37,9 @@ test('Access control', async (t) => {
     });
 
     await t.test('student dashboard has the expected fields', async () => {
-        const d = (await call('GET', '/api/student/dashboard', { cookie: student })).data;
+        const res = await call('GET', '/api/student/dashboard', { cookie: student });
+        assert.equal(res.status, 200);
+        const d = res.data || {};
         assert.ok(Array.isArray(d.courses));
         assert.ok(Array.isArray(d.deadlines));
         assert.ok(Array.isArray(d.trend));
@@ -45,14 +47,18 @@ test('Access control', async (t) => {
     });
 
     await t.test('achievements: every catalog badge exists and the leaderboard contains "You"', async () => {
-        const d = (await call('GET', '/api/student/achievements', { cookie: student })).data;
+        const res = await call('GET', '/api/student/achievements', { cookie: student });
+        assert.equal(res.status, 200);
+        const d = res.data || {};
         assert.equal(d.badges.length, CATALOG.length);
         assert.equal(d.streak.length, 16);
         d.streak.forEach((w) => assert.equal(w.length, 7));
         assert.ok(d.leaderboard.some((l) => l.you === true));
     });
 
-    await t.test('student community: enrolled course works, unknown course is 404', async () => {
+    await t.test('student community: auth checks, enrolled course works, unknown course is 404', async () => {
+        assert.equal((await call('GET', '/api/student/community?course=CS301')).status, 401);
+        assert.equal((await call('GET', '/api/student/community?course=CS301', { cookie: prof })).status, 403);
         const ok = await call('GET', '/api/student/community?course=CS301', { cookie: student });
         assert.equal(ok.status, 200);
         assert.ok(Array.isArray(ok.data.posts));
@@ -60,18 +66,26 @@ test('Access control', async (t) => {
     });
 
     await t.test('professor lists have the expected fields', async () => {
-        const docs = (await call('GET', '/api/professor/documents?limit=1', { cookie: prof })).data;
+        const docsRes = await call('GET', '/api/professor/documents?limit=1', { cookie: prof });
+        assert.equal(docsRes.status, 200);
+        const docs = docsRes.data || {};
         assert.ok(docs.documents.length <= 1);
         assert.equal(typeof docs.total, 'number');
 
-        const rep = (await call('GET', '/api/professor/reports', { cookie: prof })).data;
+        const repRes = await call('GET', '/api/professor/reports', { cookie: prof });
+        assert.equal(repRes.status, 200);
+        const rep = repRes.data || {};
         ['reports', 'scheduled', 'readiness', 'courses', 'terms'].forEach((k) => assert.ok(k in rep, k));
 
-        const rec = (await call('GET', '/api/professor/recommendations', { cookie: prof })).data;
+        const recRes = await call('GET', '/api/professor/recommendations', { cookie: prof });
+        assert.equal(recRes.status, 200);
+        const rec = recRes.data || {};
         assert.ok(Array.isArray(rec.recommendations));
         ['peakWorkload', 'overloadWeeks', 'cloCoverage', 'atRisk'].forEach((k) => assert.equal(typeof rec.baseline[k], 'number', k));
 
-        const risk = (await call('GET', '/api/professor/risk', { cookie: prof })).data;
+        const riskRes = await call('GET', '/api/professor/risk', { cookie: prof });
+        assert.equal(riskRes.status, 200);
+        const risk = riskRes.data || {};
         assert.ok(Array.isArray(risk.students));
         assert.equal(risk.weeklyWorkload.length, 16);
     });

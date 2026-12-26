@@ -1,5 +1,15 @@
 /* Smart QA - public/css/report-print.css */
 
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+@page {
+  margin: 14mm;
+}
+
 body {
   font-family:
     "IBM Plex Sans",
@@ -20,6 +30,8 @@ h2 {
   font-family: "Manrope", "IBM Plex Sans Arabic", system-ui, sans-serif;
   color: #0f3d3e;
   font-weight: 700;
+  break-after: avoid;
+  page-break-after: avoid;
 }
 
 h1 {
@@ -45,6 +57,16 @@ table {
   width: 100%;
   font-size: 12px;
   font-variant-numeric: tabular-nums;
+  break-inside: auto;
+}
+
+thead {
+  display: table-header-group;
+}
+
+tr {
+  break-inside: avoid;
+  page-break-inside: avoid;
 }
 
 th,
@@ -53,12 +75,15 @@ td {
   padding: 6px 8px;
   text-align: start;
   vertical-align: top;
+  overflow-wrap: anywhere;
 }
 
 th {
   background: #edf2f2;
   color: #0f3d3e;
   font-weight: 600;
+  -webkit-print-color-adjust: exact;
+  print-color-adjust: exact;
 }
 
 h1,
@@ -73,4 +98,12 @@ td {
   color: #4a5f60;
   font-size: 12px;
   unicode-bidi: plaintext;
+}
+
+@media print {
+  body {
+    margin: 0;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
 }

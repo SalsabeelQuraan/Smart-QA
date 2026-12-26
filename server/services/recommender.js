@@ -7,7 +7,7 @@ const config = require('../config');
 const { computeAli } = require('./academicLoad');
 const { insightsFor } = require('./courseInsights');
 
-const C = config.lecture;
+const C = config.lecture || {};
 const HIGH_RISK = config.scoring.risk.highThreshold;
 const OVERLOAD_THRESHOLD = config.ali.overloadThreshold;
 const DAY = 86400000;
@@ -18,7 +18,7 @@ const inflightRun = new Map();
 
 const clamp = (n, lo, hi) => Math.max(lo, Math.min(hi, n));
 const slug = (s) =>
-    String(s)
+    String(s || '')
         .toLowerCase()
         .replace(/[^a-z0-9\u0600-\u06ff]+/g, '-')
         .slice(0, 40);
@@ -42,24 +42,36 @@ function pruneLastRun(now) {
 
 function moveRules(course, list) {
     const out = [];
+    const startMs = new Date(course.term_start).getTime();
+    if (!Number.isFinite(startMs)) return out;
+
     const before = computeAli(list, course.term_start);
     if (!before.overloadWeeks) return out;
-    const start = new Date(course.term_start);
-    const weekOf = (a) => Math.floor((new Date(a.due_at) - start) / (7 * DAY));
+
+    const weekOf = (a) => {
+        const dueMs = new Date(a && a.due_at).getTime();
+        return Number.isFinite(dueMs) ? Math.floor((dueMs - startMs) / (7 * DAY)) : -1;
+    };
 
     before.weeks.forEach((v, w) => {
         if (v < OVERLOAD_THRESHOLD || w + 1 >= 16) return;
-        const movable = list.filter((a) => weekOf(a) === w && a.type !== 'exam').sort((a, b) => Number(a.weight) - Number(b.weight));
+        const movable = list
+            .filter((a) => weekOf(a) === w && a.type !== 'exam' && Number.isFinite(new Date(a.due_at).getTime()))
+            .sort((a, b) => Number(a.weight) - Number(b.weight));
+
         for (const a of movable) {
-            const shifted = list.map((x) =>
-                x.id === a.id ? Object.assign({}, x, { due_at: new Date(new Date(x.due_at).getTime() + 7 * DAY) }) : x,
-            );
+            const nextDue = new Date(new Date(a.due_at).getTime() + 7 * DAY);
+            const shifted = list.map((x) => (x.id === a.id ? Object.assign({}, x, { due_at: nextDue }) : x));
             const after = computeAli(shifted, course.term_start);
             if (after.value >= before.value) continue;
+
             const drop = before.peak - after.peak;
             const effect = {};
             if (drop > 0) effect.peakWorkload = -drop;
-            if (before.overloadWeeks > after.overloadWeeks) effect.overloadWeeks = after.overloadWeeks - before.overloadWeeks;
+            if (before.overloadWeeks > after.overloadWeeks) {
+                effect.overloadWeeks = after.overloadWeeks - before.overloadWeeks;
+            }
+
             out.push({
                 key: 'rule:move:' + a.id,
                 title: 'Move ' + a.title + ' to Week ' + (w + 2),
@@ -78,7 +90,7 @@ function moveRules(course, list) {
                 impact: clamp(Math.round(40 + drop * 2 + (before.value - after.value) * 2), 0, 100),
                 effort: 'low',
                 course: course.code,
-                effect: effect,
+                effect,
                 action_type: 'move_assessment',
                 target_id: a.id,
             });
@@ -89,7 +101,7 @@ function moveRules(course, list) {
 }
 
 function cloRules(course) {
-    const clos = course.clos || [];
+    const clos = Array.isArray(course.clos) ? course.clos : [];
     return clos
         .filter((c) => Number(c.pct) < 50)
         .slice(0, 2)
@@ -108,86 +120,74 @@ function cloRules(course) {
             impact: clamp(Math.round(55 + (50 - Number(c.pct)) / 2), 0, 100),
             effort: 'medium',
             course: course.code,
-            effect: { cloCoverage: Math.max(1, Math.round((60 - Number(c.pct)) / clos.length)) },
+            effect: { cloCoverage: Math.max(1, Math.round((60 - Number(c.pct)) / (clos.length || 1))) },
         }));
 }
 
 function lectureRules(course, data) {
     const out = [];
-    const topics = data.topics || [];
-    topics
-        .filter((t) => t.status === 'missing')
-        .slice(0, 2)
-        .forEach((t) =>
-            out.push({
-                key: 'rule:topic:' + course.id + ':' + slug(t.name),
-                title: 'Cover missing topic: ' + t.name,
-                description:
-                    'The syllabus plans it for week ' + (t.week || '?') + ' but only ' + t.coverage + '% of it is found in the slides.',
-                category: 'content',
-                priority: 'medium',
-                impact: 62,
-                effort: 'high',
-                course: course.code,
-                effect: {},
-            }),
-        );
-    topics
-        .filter((t) => t.taughtWeek && t.week && Math.abs(t.taughtWeek - t.week) >= C.lateWeeks)
-        .slice(0, 1)
-        .forEach((t) =>
-            out.push({
-                key: 'rule:timing:' + course.id + ':' + slug(t.name),
-                title: 'Align timing of ' + t.name,
-                description: 'Planned for week ' + t.week + ' but the slides for it are labelled week ' + t.taughtWeek + '.',
-                category: 'content',
-                priority: 'low',
-                impact: 35,
-                effort: 'low',
-                course: course.code,
-                effect: {},
-            }),
-        );
-    (data.sections || [])
-        .filter((s) => s.density >= DENSE_WORDS)
-        .slice(0, 1)
-        .forEach((s) =>
-            out.push({
-                key: 'rule:dense:' + course.id + ':' + slug(s.title),
-                title: 'Split the dense section: ' + s.title,
-                description: 'Slides average ' + s.density + ' words each. Split them into more slides with worked examples.',
-                category: 'content',
-                priority: 'medium',
-                impact: 58,
-                effort: 'high',
-                course: course.code,
-                effect: { peakWorkload: -2 },
-            }),
-        );
-    (data.clos || [])
-        .filter((c) => c.slides > 0 && !c.assessed)
-        .slice(0, 1)
-        .forEach((c) =>
-            out.push({
-                key: 'rule:assess:' + course.id + ':' + c.code,
-                title: c.code + ' is taught but never assessed',
-                description: 'Add an exam or assignment item that measures ' + c.code + '.',
-                category: 'assessment',
-                priority: 'medium',
-                impact: 60,
-                effort: 'medium',
-                course: course.code,
-                effect: { cloCoverage: 5 },
-            }),
-        );
+    const topics = Array.isArray(data.topics) ? data.topics : [];
+    for (const t of topics.filter((x) => x.status === 'missing').slice(0, 2)) {
+        out.push({
+            key: 'rule:topic:' + course.id + ':' + slug(t.name),
+            title: 'Cover missing topic: ' + t.name,
+            description:
+                'The syllabus plans it for week ' + (t.week || '?') + ' but only ' + t.coverage + '% of it is found in the slides.',
+            category: 'content',
+            priority: 'medium',
+            impact: 62,
+            effort: 'high',
+            course: course.code,
+            effect: {},
+        });
+    }
+    for (const t of topics.filter((x) => x.taughtWeek && x.week && Math.abs(x.taughtWeek - x.week) >= (C.lateWeeks || 2)).slice(0, 1)) {
+        out.push({
+            key: 'rule:timing:' + course.id + ':' + slug(t.name),
+            title: 'Align timing of ' + t.name,
+            description: 'Planned for week ' + t.week + ' but the slides for it are labelled week ' + t.taughtWeek + '.',
+            category: 'content',
+            priority: 'low',
+            impact: 35,
+            effort: 'low',
+            course: course.code,
+            effect: {},
+        });
+    }
+    for (const s of (Array.isArray(data.sections) ? data.sections : []).filter((x) => Number(x.density) >= DENSE_WORDS).slice(0, 1)) {
+        out.push({
+            key: 'rule:dense:' + course.id + ':' + slug(s.title),
+            title: 'Split the dense section: ' + s.title,
+            description: 'Slides average ' + s.density + ' words each. Split them into more slides with worked examples.',
+            category: 'content',
+            priority: 'medium',
+            impact: 58,
+            effort: 'high',
+            course: course.code,
+            effect: { peakWorkload: -2 },
+        });
+    }
+    for (const c of (Array.isArray(data.clos) ? data.clos : []).filter((x) => Number(x.slides) > 0 && !x.assessed).slice(0, 1)) {
+        out.push({
+            key: 'rule:assess:' + course.id + ':' + c.code,
+            title: c.code + ' is taught but never assessed',
+            description: 'Add an exam or assignment item that measures ' + c.code + '.',
+            category: 'assessment',
+            priority: 'medium',
+            impact: 60,
+            effort: 'medium',
+            course: course.code,
+            effect: { cloCoverage: 5 },
+        });
+    }
     return out;
 }
 
 function examRules(course, exam) {
     const out = [];
-    const qs = (exam.data && exam.data.questions) || [];
+    const qs = (exam.data && Array.isArray(exam.data.questions) && exam.data.questions) || [];
     const poor = qs.filter((q) => Number(q.discrimination) < 0.15).map((q) => q.id);
-    const weak = qs.filter((q) => (q.distractors || []).some((d) => !d.correct && d.pct < 5)).map((q) => q.id);
+    const weak = qs.filter((q) => (q.distractors || []).some((d) => !d.correct && Number(d.pct) < 5)).map((q) => q.id);
     if (poor.length) {
         out.push({
             key: 'rule:exam:' + exam.id + ':poor',
@@ -247,7 +247,7 @@ async function runRecommendations(uid) {
     const riskByCourse = new Map(risk.map((x) => [x.course_id, x]));
 
     const items = [];
-    courses.forEach((c) => {
+    for (const c of courses) {
         const list = assessmentsByCourse.get(c.id) || [];
         items.push(...moveRules(c, list), ...cloRules(c));
 
@@ -287,7 +287,7 @@ async function runRecommendations(uid) {
                 title: 'Predicted failure risk is ' + p.pct + '% in ' + c.code,
                 description:
                     'Main factors: ' +
-                    (p.factors.join('; ') || 'overall plan') +
+                    ((Array.isArray(p.factors) && p.factors.join('; ')) || 'overall plan') +
                     '. Rebalance the assessments or add support before the next deadline.',
                 category: 'workload',
                 priority: p.pct >= 50 ? 'high' : 'medium',
@@ -297,9 +297,9 @@ async function runRecommendations(uid) {
                 effect: {},
             });
         }
-    });
+    }
 
-    const activeKeys = items.map((i) => i.key);
+    const activeKeys = Array.from(new Set(items.map((i) => i.key)));
 
     await pool.tx(async (client) => {
         if (items.length) {

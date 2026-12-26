@@ -196,11 +196,12 @@ app.use((err, req, res, next) => {
 });
 
 async function runWithConcurrency(items, limit, fn) {
-    const queue = items.slice();
-    const workers = Array.from({ length: Math.min(limit, queue.length) }, async () => {
-        while (queue.length) {
-            const item = queue.shift();
-            await fn(item);
+    let cursor = 0;
+    const workerCount = Math.min(limit, items.length);
+    const workers = Array.from({ length: workerCount }, async () => {
+        while (cursor < items.length) {
+            const idx = cursor++;
+            await fn(items[idx]);
         }
     });
     await Promise.all(workers);
@@ -250,6 +251,24 @@ async function pruneAiDailyQuotaBatch(batchSize = 500, retentionDays = 30) {
     return totalDeleted;
 }
 
+function computeNextScheduleRun(currentNextRun, frequency) {
+    const now = new Date();
+    const next = new Date(currentNextRun);
+    if (!Number.isFinite(next.getTime())) {
+        const fallback = new Date(now);
+        fallback.setDate(fallback.getDate() + 7);
+        return fallback;
+    }
+    let guard = 0;
+    do {
+        if (frequency === 'weekly') next.setDate(next.getDate() + 7);
+        else if (frequency === 'monthly') next.setMonth(next.getMonth() + 1);
+        else next.setMonth(next.getMonth() + 3);
+        guard++;
+    } while (next <= now && guard < 120);
+    return next;
+}
+
 async function runDueSchedules() {
     const dueJobs = [];
 
@@ -270,13 +289,7 @@ async function runDueSchedules() {
                 [s.professor_id, s.title, s.type, s.course, s.course_id, s.term, s.format, JSON.stringify(s.sections || [])],
             );
 
-            const next = new Date(s.next_run);
-            do {
-                if (s.frequency === 'weekly') next.setDate(next.getDate() + 7);
-                else if (s.frequency === 'monthly') next.setMonth(next.getMonth() + 1);
-                else next.setMonth(next.getMonth() + 3);
-            } while (next <= new Date());
-
+            const next = computeNextScheduleRun(s.next_run, s.frequency);
             await client.query('UPDATE report_schedules SET next_run = $1 WHERE id = $2', [next, s.id]);
 
             const emailEnabled = !(s.preferences && s.preferences.notifications && s.preferences.notifications.email === false);

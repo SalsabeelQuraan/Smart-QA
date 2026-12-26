@@ -14,6 +14,7 @@
      DELETE /account             { password }
      POST   /forgot              { email }
      POST   /reset               { token, password }
+     POST   /request-invite      { email }
 
    Requires: npm i express bcryptjs jsonwebtoken pg
    Env: JWT_SECRET (required in production)
@@ -31,6 +32,7 @@ const {
     clearAuthCookie,
     readToken,
     revokeToken,
+    invalidateUserCache,
     audit,
 } = require('../middleware/auth');
 const pool = require('../db');
@@ -42,7 +44,9 @@ const { PASSWORD_POLICY, strongEnough, weakPasswordMsg, clientPasswordPolicy } =
 
 const sha = (s) => crypto.createHash('sha256').update(s).digest('hex');
 const DUMMY_HASH = bcrypt.hashSync('not-a-real-password', PASSWORD_POLICY.bcryptRounds);
-const domain = config.invite.emailDomain;
+const domains = config.invite.emailDomains;
+const allowedEmail = (email) => !domains.length || domains.some((d) => email.endsWith('@' + d));
+const allowedDomainsText = () => domains.map((d) => '@' + d).join(', ');
 const router = express.Router();
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -176,8 +180,13 @@ router.post(
         if (!EMAIL_RE.test(email)) {
             return fail(res, 400, 'Please enter a valid email address.', 'INVALID_EMAIL');
         }
-        if (role === 'student' && domain && !email.endsWith('@' + domain)) {
-            return fail(res, 400, 'Please register with your university email (@' + domain + ').', 'UNIVERSITY_EMAIL_REQUIRED');
+        if (role === 'student' && !allowedEmail(email)) {
+            return fail(
+                res,
+                400,
+                'Please register with your university email (' + allowedDomainsText() + ').',
+                'UNIVERSITY_EMAIL_REQUIRED',
+            );
         }
         if (ROLES.indexOf(role) < 0) {
             return fail(res, 400, 'Invalid role.', 'INVALID_ROLE');
@@ -351,8 +360,8 @@ router.put(
         if (req.user.role === 'student' && !universityId) {
             return fail(res, 400, 'Please enter your university ID.', 'MISSING_UNIVERSITY_ID');
         }
-        if (req.user.role === 'student' && domain && email !== req.user.email && !email.endsWith('@' + domain)) {
-            return fail(res, 400, 'Please use your university email (@' + domain + ').', 'UNIVERSITY_EMAIL_REQUIRED');
+        if (req.user.role === 'student' && email !== req.user.email && !allowedEmail(email)) {
+            return fail(res, 400, 'Please use your university email (' + allowedDomainsText() + ').', 'UNIVERSITY_EMAIL_REQUIRED');
         }
         const taken = await pool.query('SELECT 1 FROM users WHERE email = $1 AND id <> $2', [email, req.user.id]);
         if (taken.rows.length) {
@@ -381,6 +390,7 @@ router.put(
             [name, email, department || null, universityId || null, req.user.id, emailChanged],
         );
         const updatedUser = rows[0];
+        if (typeof invalidateUserCache === 'function') invalidateUserCache(req.user.id);
         if (emailChanged) {
             audit(req, 'auth.email_change', email, req.user.id);
             sendVerificationMail(req, updatedUser).catch((err) => console.error('[mail]', err.message));
@@ -413,6 +423,8 @@ router.put(
 
         const hash = await bcrypt.hash(next, PASSWORD_POLICY.bcryptRounds);
         await pool.query('UPDATE users SET password_hash = $1, password_changed_at = NOW() WHERE id = $2', [hash, req.user.id]);
+        if (typeof invalidateUserCache === 'function') invalidateUserCache(req.user.id);
+        await revokeToken(readToken(req));
         audit(req, 'auth.password_change', req.user.email, req.user.id);
 
         setAuthCookie(res, signToken(req.user, false), false);
@@ -452,6 +464,7 @@ router.put(
           RETURNING preferences`,
             [JSON.stringify(prefs), req.user.id],
         );
+        if (typeof invalidateUserCache === 'function') invalidateUserCache(req.user.id);
         res.json({ preferences: (rows[0] && rows[0].preferences) || prefs });
     }),
 );
@@ -479,11 +492,12 @@ router.delete(
             [targetId],
         );
         const docs = await pool.query('SELECT file_path FROM documents WHERE professor_id = $1 AND file_path IS NOT NULL', [targetId]);
-        const resources = await pool.query('DELETE FROM resources WHERE professor_id = $1 RETURNING file_path', [targetId]);
-
         const affectedCourseIds = enrolledCourses.rows.map((r) => r.course_id).filter(Boolean);
 
+        let deletedResourceFiles = [];
         await pool.tx(async (client) => {
+            const resRows = await client.query('DELETE FROM resources WHERE professor_id = $1 RETURNING file_path', [targetId]);
+            deletedResourceFiles = resRows.rows;
             await client.query('DELETE FROM users WHERE id = $1', [targetId]);
             if (affectedCourseIds.length) {
                 await client.query(
@@ -497,11 +511,12 @@ router.delete(
 
         await runWithConcurrency(affectedCourseIds, 4, (cid) => recomputeCourse(cid).catch((err) => console.error('[courseLoad]', err)));
 
+        if (typeof invalidateUserCache === 'function') invalidateUserCache(targetId);
         await revokeToken(token);
         await audit(req, 'account.delete', targetEmail, null);
 
         const dir = path.join(__dirname, '..', 'uploads');
-        docs.rows.concat(resources.rows).forEach((r) => {
+        docs.rows.concat(deletedResourceFiles).forEach((r) => {
             if (r.file_path) fs.unlink(path.join(dir, path.basename(r.file_path)), () => {});
         });
 
@@ -569,6 +584,7 @@ router.post(
             await client.query('UPDATE users SET password_hash = $1, password_changed_at = NOW() WHERE id = $2', [hash, uid]);
             await client.query('DELETE FROM password_resets WHERE user_id = $1', [uid]);
         });
+        if (typeof invalidateUserCache === 'function') invalidateUserCache(uid);
         await audit(req, 'auth.password_reset', null, uid);
         res.json({ ok: true });
     }),

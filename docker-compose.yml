@@ -3,6 +3,7 @@ services:
     build: .
     init: true
     restart: unless-stopped
+    stop_grace_period: 30s
     env_file:
       - .env
     environment:
@@ -13,10 +14,10 @@ services:
       HOME: /tmp
       XDG_CONFIG_HOME: /tmp
     ports:
-      - "3000:3000"
+      - "127.0.0.1:3000:3000"
     shm_size: "512mb"
     tmpfs:
-      - /tmp:rw,size=256m
+      - /tmp:rw,size=512m,nosuid,nodev
     volumes:
       - uploads:/app/server/uploads
     healthcheck:

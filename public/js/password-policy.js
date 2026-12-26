@@ -4,17 +4,37 @@
 (function (global) {
   "use strict";
 
+  var UNICODE_LETTER_RE = (function () {
+    try {
+      return new RegExp("\\p{L}", "u");
+    } catch (e) {
+      return /[A-Za-z]/;
+    }
+  })();
+
   var PASSWORD_POLICY = Object.freeze({
     minLength: 10,
     maxBytes: 72,
-    hasLetter: /[A-Za-z]/,
+    hasLetter: UNICODE_LETTER_RE,
     hasDigit: /\d/,
   });
 
+  var utf8Encoder =
+    typeof TextEncoder !== "undefined" ? new TextEncoder() : null;
+
+  function charLength(str) {
+    if (typeof Array.from === "function") {
+      return Array.from(str).length;
+    }
+    return str.length;
+  }
+
   function utf8Bytes(str) {
     var val = typeof str === "string" ? str : "";
-    if (typeof TextEncoder !== "undefined") {
-      return new TextEncoder().encode(val).length;
+    if (utf8Encoder) {
+      try {
+        return utf8Encoder.encode(val).length;
+      } catch (e) {}
     }
     var bytes = 0;
     for (var i = 0; i < val.length; i++) {
@@ -31,23 +51,32 @@
 
   function evaluate(pw) {
     var val = typeof pw === "string" ? pw : "";
-    var minLengthOk = val.length >= PASSWORD_POLICY.minLength;
-    var maxBytesOk = utf8Bytes(val) <= PASSWORD_POLICY.maxBytes;
+    var length = charLength(val);
+    var byteLength = utf8Bytes(val);
+
+    var minLengthOk = length >= PASSWORD_POLICY.minLength;
+    var maxBytesOk = byteLength <= PASSWORD_POLICY.maxBytes;
     var hasLetterOk = PASSWORD_POLICY.hasLetter.test(val);
     var hasDigitOk = PASSWORD_POLICY.hasDigit.test(val);
-    var score =
-      (minLengthOk ? 1 : 0) +
-      (maxBytesOk ? 1 : 0) +
-      (hasLetterOk ? 1 : 0) +
-      (hasDigitOk ? 1 : 0);
+
+    var failedKeys = [];
+    if (!minLengthOk) failedKeys.push("minLength");
+    if (!maxBytesOk) failedKeys.push("maxBytes");
+    if (!hasLetterOk) failedKeys.push("hasLetter");
+    if (!hasDigitOk) failedKeys.push("hasDigit");
+
+    var score = 4 - failedKeys.length;
 
     return Object.freeze({
+      length: length,
+      byteLength: byteLength,
       minLength: minLengthOk,
       withinMaxBytes: maxBytesOk,
       hasLetter: hasLetterOk,
       hasDigit: hasDigitOk,
+      failedKeys: Object.freeze(failedKeys),
       score: score,
-      valid: minLengthOk && maxBytesOk && hasLetterOk && hasDigitOk,
+      valid: failedKeys.length === 0,
     });
   }
 

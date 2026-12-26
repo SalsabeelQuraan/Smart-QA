@@ -224,13 +224,14 @@
   }
 
   function typeInfo(typeKey) {
-    var meta = TYPES[typeKey] || {
-      fallbackLabel: typeKey,
+    var key = typeKey && TYPES[typeKey] ? typeKey : "course";
+    var meta = TYPES[key] || {
+      fallbackLabel: key,
       icon: "description",
       fallbackDesc: "",
       fallbackSections: [],
     };
-    var entry = lookupSection("types", typeKey);
+    var entry = lookupSection("types", key);
     var obj = entry && typeof entry === "object" ? entry : {};
     return {
       label: obj.label != null ? String(obj.label) : meta.fallbackLabel,
@@ -258,7 +259,7 @@
   function formatDate(d) {
     if (!d) return "—";
     var date = new Date(d);
-    if (isNaN(date.getTime())) return esc(d);
+    if (isNaN(date.getTime())) return String(d);
     return date.toLocaleDateString(currentLang() === "ar" ? "ar" : "en-GB", {
       day: "2-digit",
       month: "short",
@@ -462,11 +463,12 @@
       return r.status === "failed";
     }).length;
     var last = state.reports
-      .map(function (r) {
-        return r.generatedAt;
+      .filter(function (r) {
+        return r.generatedAt && !isNaN(new Date(r.generatedAt).getTime());
       })
-      .filter(Boolean)
-      .sort()
+      .sort(function (a, b) {
+        return new Date(a.generatedAt) - new Date(b.generatedAt);
+      })
       .pop();
     var avgReady = state.readiness.length
       ? Math.round(
@@ -495,7 +497,9 @@
         "event_repeat",
         lbl("scheduledKpi"),
         state.scheduled.length,
-        last ? lbl("lastReportDate", [formatDate(last)]) : lbl("noReportsYet"),
+        last
+          ? lbl("lastReportDate", [formatDate(last.generatedAt)])
+          : lbl("noReportsYet"),
         "",
       ) +
       kpi(
@@ -517,7 +521,7 @@
           '<button type="button" data-template="' +
           esc(k) +
           '" class="text-start p-4 rounded-xl bg-low hover:bg-high flex gap-3 transition-colors">' +
-          '<span class="material-symbols-outlined text-sec" style="font-size:28px">' +
+          '<span class="material-symbols-outlined text-sec" aria-hidden="true" style="font-size:28px">' +
           t.icon +
           "</span>" +
           '<span class="flex flex-col gap-0.5"><span class="font-semibold text-pri">' +
@@ -600,7 +604,7 @@
               dlLbl +
               '" aria-label="' +
               dlLbl +
-              '"><span class="material-symbols-outlined">download</span></button>';
+              '"><span class="material-symbols-outlined" aria-hidden="true">download</span></button>';
           }
           if (r.status === "failed") {
             actions +=
@@ -610,7 +614,7 @@
               rtLbl +
               '" aria-label="' +
               rtLbl +
-              '"><span class="material-symbols-outlined">refresh</span></button>';
+              '"><span class="material-symbols-outlined" aria-hidden="true">refresh</span></button>';
           }
           actions +=
             '<button type="button" data-del="' +
@@ -619,11 +623,11 @@
             delLbl +
             '" aria-label="' +
             delLbl +
-            '"><span class="material-symbols-outlined">delete</span></button>';
+            '"><span class="material-symbols-outlined" aria-hidden="true">delete</span></button>';
 
           return (
             '<tr class="hover:bg-low">' +
-            '<td class="p-3"><div class="flex items-center gap-2"><span class="material-symbols-outlined text-sec">' +
+            '<td class="p-3"><div class="flex items-center gap-2"><span class="material-symbols-outlined text-sec" aria-hidden="true">' +
             t.icon +
             '</span><span class="font-semibold text-pri">' +
             esc(r.title) +
@@ -635,9 +639,9 @@
             esc(r.course || "—") +
             "</td>" +
             '<td class="p-3 whitespace-nowrap">' +
-            formatDate(r.generatedAt) +
+            esc(formatDate(r.generatedAt)) +
             "</td>" +
-            '<td class="p-3"><span class="inline-flex items-center gap-1"><span class="material-symbols-outlined text-onv" style="font-size:18px">' +
+            '<td class="p-3"><span class="inline-flex items-center gap-1"><span class="material-symbols-outlined text-onv" aria-hidden="true" style="font-size:18px">' +
             fIcon +
             "</span>" +
             esc(fLbl) +
@@ -734,9 +738,18 @@
     }
   }
 
-  function renderSections() {
+  function renderSections(preserveSelection) {
     var el = $("repSections");
     if (!el) return;
+    var unchecked = {};
+    if (preserveSelection) {
+      Array.prototype.forEach.call(
+        el.querySelectorAll("[data-section]"),
+        function (cb) {
+          if (!cb.checked) unchecked[cb.getAttribute("data-section")] = true;
+        },
+      );
+    }
     var type = $("repType") ? $("repType").value : "course";
     var list = typeInfo(type).sections;
     var keys = (TYPES[type] || TYPES.course).fallbackSections;
@@ -746,10 +759,14 @@
       "</div>" +
       list
         .map(function (s, i) {
+          var key = keys[i];
+          var isChecked = !unchecked[key];
           return (
             '<label class="flex items-center gap-2 cursor-pointer"><input type="checkbox" data-section="' +
-            esc(keys[i]) +
-            '" class="w-4 h-4 accent-[rgb(var(--sec))]" checked/>' +
+            esc(key) +
+            '" class="w-4 h-4 accent-[rgb(var(--sec))]"' +
+            (isChecked ? " checked" : "") +
+            "/>" +
             "<span>" +
             esc(s) +
             "</span></label>"
@@ -776,7 +793,7 @@
       .map(function (s) {
         return (
           '<div class="flex items-center gap-2 p-3 rounded-lg bg-low text-sm">' +
-          '<span class="material-symbols-outlined text-sec">event_repeat</span>' +
+          '<span class="material-symbols-outlined text-sec" aria-hidden="true">event_repeat</span>' +
           '<div class="flex-1 min-w-0"><div class="font-semibold text-pri truncate">' +
           esc(s.title) +
           "</div>" +
@@ -793,7 +810,7 @@
           rmLbl +
           '" aria-label="' +
           rmLbl +
-          '"><span class="material-symbols-outlined">close</span></button></div>'
+          '"><span class="material-symbols-outlined" aria-hidden="true">close</span></button></div>'
         );
       })
       .join("");
@@ -897,10 +914,10 @@
       notify(msg("generatingReport"));
       setTimeout(function () {
         rep.status = "ready";
+        if (btn) btn.disabled = false;
         renderAll();
         notify(msg("reportReadyTitle", [rep.title]));
       }, CONFIG.demoGenDelayMs);
-      if (btn) btn.disabled = false;
       return;
     }
 
@@ -1032,7 +1049,7 @@
       state.reports = state.reports.filter(function (x) {
         return String(x.id) !== String(id);
       });
-      state.total = Math.max(0, state.total - 1);
+      if (state.total > 0) state.total--;
       renderAll();
       notify(msg("reportDeleted"));
     };
@@ -1093,7 +1110,7 @@
       "</h3>" +
       '<button type="button" data-x class="p-1 rounded-lg hover:bg-high" aria-label="' +
       esc(lbl("close")) +
-      '"><span class="material-symbols-outlined">close</span></button></div>' +
+      '"><span class="material-symbols-outlined" aria-hidden="true">close</span></button></div>' +
       '<p class="text-sm text-onv">' +
       esc(titleFor(cfg)) +
       " · " +
@@ -1174,7 +1191,7 @@
         var type = $("repType");
         if (type) {
           type.value = b.getAttribute("data-template");
-          renderSections();
+          renderSections(false);
           type.scrollIntoView({ behavior: "smooth", block: "center" });
           type.focus();
         }
@@ -1211,7 +1228,11 @@
     });
 
     var type = $("repType");
-    if (type) type.addEventListener("change", renderSections);
+    if (type) {
+      type.addEventListener("change", function () {
+        renderSections(false);
+      });
+    }
 
     var gen = $("generate");
     if (gen) gen.addEventListener("click", generate);
@@ -1232,7 +1253,7 @@
 
     window.addEventListener("qa:prefs", function () {
       loadLocales().then(function () {
-        renderSections();
+        renderSections(true);
         renderTemplates();
         renderBuilderOptions();
         renderAll();
@@ -1241,7 +1262,7 @@
 
     window.addEventListener("beforeunload", clearAllPolls);
 
-    renderSections();
+    renderSections(false);
     renderTemplates();
     load()
       .then(function () {

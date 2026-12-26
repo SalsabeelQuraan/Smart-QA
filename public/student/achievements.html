@@ -34,13 +34,17 @@
       class="fixed start-0 top-0 h-full w-72 bg-card border-e border-high z-50 flex flex-col justify-between overflow-y-auto"
     ></aside>
 
-    <div class="ps-72">
+    <div class="lg:ps-72">
       <header
         id="topbar"
-        class="fixed top-0 start-72 end-0 h-16 bg-surface/85 backdrop-blur-xl border-b border-high z-40 px-6 flex items-center justify-between gap-3"
+        class="fixed top-0 start-0 lg:start-72 end-0 h-16 bg-surface/85 backdrop-blur-xl border-b border-high z-40 px-6 flex items-center justify-between gap-3"
       ></header>
 
-      <main class="dash pt-16 min-h-screen bg-low px-6 pb-6">
+      <main
+        id="main"
+        tabindex="-1"
+        class="dash pt-16 min-h-screen bg-low px-6 pb-6"
+      >
         <div class="flex flex-col gap-6 pt-6">
           <section
             class="flex flex-col lg:flex-row lg:items-center justify-between gap-6 bg-card p-6 rounded-xl"
@@ -52,7 +56,11 @@
               ></div>
               <div>
                 <h1 class="text-3xl font-bold text-pri">My Achievements</h1>
-                <p id="meta" class="text-sm text-onv mt-1"></p>
+                <p
+                  id="meta"
+                  aria-live="polite"
+                  class="text-sm text-onv mt-1"
+                ></p>
               </div>
             </div>
             <div class="flex-1 max-w-xl">
@@ -79,6 +87,7 @@
 
           <section
             id="kpis"
+            aria-label="Key achievement metrics"
             class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3"
           ></section>
 
@@ -90,12 +99,18 @@
                     <h2
                       class="text-xl font-semibold text-pri flex items-center gap-1"
                     >
-                      <span class="material-symbols-outlined text-sec"
+                      <span
+                        class="material-symbols-outlined text-sec"
+                        aria-hidden="true"
                         >military_tech</span
                       >
                       <span>Badges</span>
                     </h2>
-                    <p id="badgeSummary" class="text-xs text-onv"></p>
+                    <p
+                      id="badgeSummary"
+                      aria-live="polite"
+                      class="text-xs text-onv"
+                    ></p>
                   </div>
                   <div class="flex flex-wrap gap-2">
                     <input
@@ -123,7 +138,11 @@
                   id="badgeGrid"
                   class="grid grid-cols-2 md:grid-cols-3 gap-3"
                 ></div>
-                <div id="tfoot" class="text-xs text-onv"></div>
+                <div
+                  id="tfoot"
+                  aria-live="polite"
+                  class="text-xs text-onv"
+                ></div>
               </section>
 
               <section class="bg-card p-6 rounded-xl flex flex-col gap-4">
@@ -131,7 +150,9 @@
                   <h2
                     class="text-xl font-semibold text-pri flex items-center gap-1"
                   >
-                    <span class="material-symbols-outlined text-sec"
+                    <span
+                      class="material-symbols-outlined text-sec"
+                      aria-hidden="true"
                       >local_fire_department</span
                     >
                     <span>Study Streak</span>
@@ -140,14 +161,25 @@
                     class="flex flex-wrap items-center gap-3 p-1 bg-low rounded-lg text-[11px] font-semibold"
                   >
                     <span class="flex items-center gap-1"
-                      ><i class="w-2.5 h-2.5 rounded-sm bg-high"></i>None</span
+                      ><i
+                        class="w-2.5 h-2.5 rounded-sm bg-high"
+                        aria-hidden="true"
+                      ></i
+                      >None</span
                     >
                     <span class="flex items-center gap-1"
-                      ><i class="w-2.5 h-2.5 rounded-sm bg-sec/30"></i
+                      ><i
+                        class="w-2.5 h-2.5 rounded-sm bg-sec/30"
+                        aria-hidden="true"
+                      ></i
                       >Some</span
                     >
                     <span class="flex items-center gap-1"
-                      ><i class="w-2.5 h-2.5 rounded-sm bg-sec"></i>Active</span
+                      ><i
+                        class="w-2.5 h-2.5 rounded-sm bg-sec"
+                        aria-hidden="true"
+                      ></i
+                      >Active</span
                     >
                   </div>
                 </div>
@@ -174,7 +206,9 @@
               <div class="bg-card p-5 rounded-xl flex flex-col gap-3">
                 <div class="flex justify-between items-center">
                   <h3 class="font-semibold text-pri flex items-center gap-1">
-                    <span class="material-symbols-outlined text-sec"
+                    <span
+                      class="material-symbols-outlined text-sec"
+                      aria-hidden="true"
                       >history</span
                     >
                     <span>Recent Achievements</span>
@@ -194,7 +228,9 @@
 
               <div class="bg-card p-5 rounded-xl flex flex-col gap-3">
                 <h3 class="font-semibold text-pri flex items-center gap-1">
-                  <span class="material-symbols-outlined text-sec"
+                  <span
+                    class="material-symbols-outlined text-sec"
+                    aria-hidden="true"
                     >donut_small</span
                   >
                   <span>Points by Category</span>
@@ -207,7 +243,7 @@
                       id="donut"
                       role="img"
                       aria-label="Points by category donut chart"
-                      class="w-full h-full -rotate-90"
+                      class="w-full h-full"
                       viewBox="0 0 36 36"
                     ></svg>
                     <div class="absolute text-center">
@@ -224,12 +260,18 @@
 
               <div class="bg-card p-5 rounded-xl flex flex-col gap-3">
                 <h3 class="font-semibold text-pri flex items-center gap-1">
-                  <span class="material-symbols-outlined text-sec"
+                  <span
+                    class="material-symbols-outlined text-sec"
+                    aria-hidden="true"
                     >leaderboard</span
                   >
                   <span>Leaderboard</span>
                 </h3>
-                <div id="leaderboard" class="flex flex-col gap-2"></div>
+                <div
+                  id="leaderboard"
+                  aria-live="polite"
+                  class="flex flex-col gap-2"
+                ></div>
               </div>
             </div>
           </div>

@@ -75,7 +75,13 @@
   };
   var localesPromise = null;
 
-  var state = { data: null, course: "all", demo: false, nextId: 900 };
+  var state = {
+    data: null,
+    course: "all",
+    demo: false,
+    nextId: 900,
+    busyInts: {},
+  };
 
   function $(id) {
     return document.getElementById(id);
@@ -468,8 +474,8 @@
     var svg = $("scatter");
     if (!svg) return;
     var S = window.qa.size(svg, 800, 260),
-      W = S.W,
-      H = S.H,
+      W = Math.max(100, S.W),
+      H = Math.max(80, S.H),
       padL = 20,
       padR = 20,
       padT = 26,
@@ -483,15 +489,20 @@
       return H - padB - window.qa.clamp(g / 100, 0, 1) * (H - padT - padB);
     }
 
+    var zoneX = x(CONFIG.heavyWorkload);
+    var zoneY = y(60);
+    var zoneW = Math.max(0, x(CONFIG.maxHours) - zoneX);
+    var zoneH = Math.max(0, y(0) - zoneY);
+
     var html =
       '<rect x="' +
-      x(CONFIG.heavyWorkload) +
+      zoneX +
       '" y="' +
-      y(60) +
+      zoneY +
       '" width="' +
-      (x(CONFIG.maxHours) - x(CONFIG.heavyWorkload)) +
+      zoneW +
       '" height="' +
-      (y(0) - y(60)) +
+      zoneH +
       '" fill="currentColor" class="text-err" opacity="0.08" rx="6"></rect>' +
       '<line x1="' +
       padL +
@@ -535,8 +546,8 @@
     var curve = state.data.weeklyWorkload;
     var n = Math.max(2, CONFIG.weeks);
     var S = window.qa.size(svg, 800, 200),
-      W = S.W,
-      H = S.H,
+      W = Math.max(80, S.W),
+      H = Math.max(60, S.H),
       pad = 14;
     var step = (W - pad * 2) / (n - 1);
 
@@ -632,14 +643,14 @@
   function trendCell(t) {
     if (t > 0) {
       return (
-        '<span class="inline-flex items-center gap-0.5 text-emerald-600 font-semibold"><span class="material-symbols-outlined" style="font-size:18px">trending_up</span>+' +
+        '<span class="inline-flex items-center gap-0.5 text-emerald-600 font-semibold"><span class="material-symbols-outlined" aria-hidden="true" style="font-size:18px">trending_up</span>+' +
         t +
         "</span>"
       );
     }
     if (t < 0) {
       return (
-        '<span class="inline-flex items-center gap-0.5 text-err font-semibold"><span class="material-symbols-outlined" style="font-size:18px">trending_down</span>' +
+        '<span class="inline-flex items-center gap-0.5 text-err font-semibold"><span class="material-symbols-outlined" aria-hidden="true" style="font-size:18px">trending_down</span>' +
         t +
         "</span>"
       );
@@ -726,7 +737,7 @@
             nTitle +
             '" aria-label="' +
             nTitle +
-            '"><span class="material-symbols-outlined">' +
+            '"><span class="material-symbols-outlined" aria-hidden="true">' +
             (s.notified ? "mark_email_read" : "mail") +
             "</span></button>" +
             '<button type="button" data-intervene="' +
@@ -735,7 +746,7 @@
             planLbl +
             '" aria-label="' +
             planLbl +
-            '"><span class="material-symbols-outlined">support_agent</span></button>' +
+            '"><span class="material-symbols-outlined" aria-hidden="true">support_agent</span></button>' +
             "</div></td></tr>"
           );
         })
@@ -833,7 +844,7 @@
           '<div class="flex gap-2 p-3 rounded-lg ' +
           (high ? "bg-errc text-err" : "bg-amber-100 text-amber-900") +
           ' text-sm">' +
-          '<span class="material-symbols-outlined">' +
+          '<span class="material-symbols-outlined" aria-hidden="true">' +
           (high ? "error" : "warning") +
           "</span>" +
           "<div><b>" +
@@ -863,11 +874,12 @@
     el.innerHTML = list
       .map(function (i) {
         var done = i.status === "done";
+        var busy = !!state.busyInts[String(i.id)];
         return (
           '<div class="flex items-center gap-2 p-3 rounded-lg bg-low text-sm">' +
           '<span class="material-symbols-outlined ' +
           (done ? "text-emerald-600" : "text-sec") +
-          '">' +
+          '" aria-hidden="true">' +
           (done ? "check_circle" : "schedule") +
           "</span>" +
           '<div class="flex-1 min-w-0"><div class="font-semibold text-pri truncate" data-user>' +
@@ -881,7 +893,9 @@
             ? ""
             : '<button type="button" data-int-done="' +
               esc(i.id) +
-              '" class="px-2 py-1 rounded-lg bg-high text-pri text-xs font-semibold hover:opacity-80">' +
+              '"' +
+              (busy ? " disabled" : "") +
+              ' class="px-2 py-1 rounded-lg bg-high text-pri text-xs font-semibold hover:opacity-80 disabled:opacity-50">' +
               doneBtnLbl +
               "</button>") +
           '<span class="px-2 py-0.5 rounded-md text-[11px] font-semibold ' +
@@ -934,7 +948,7 @@
       '<div class="flex justify-between text-[11px]"><span class="px-2 py-0.5 rounded-full bg-white/15 font-semibold">' +
       esc(lbl("recommendation")) +
       "</span>" +
-      '<span class="material-symbols-outlined">auto_awesome</span></div>' +
+      '<span class="material-symbols-outlined" aria-hidden="true">auto_awesome</span></div>' +
       '<div class="text-lg font-semibold">' +
       esc(title) +
       "</div>" +
@@ -998,12 +1012,18 @@
       .then(function (res) {
         var sent = res && typeof res.notified === "number" ? res.notified : 0;
         if (!sent) throw new Error(msg("noEmailSent"));
-        return load().then(function () {
-          if (res.failed && res.failed.length) {
-            notify(msg("couldNotEmail", [res.failed.join(", ")]));
-          }
-          return sent;
-        });
+        return load()
+          .then(function () {
+            mark();
+            if (res.failed && res.failed.length) {
+              notify(msg("couldNotEmail", [res.failed.join(", ")]));
+            }
+            return sent;
+          })
+          .catch(function () {
+            mark();
+            return sent;
+          });
       });
   }
 
@@ -1058,7 +1078,7 @@
       "</h3>" +
       '<button type="button" data-x class="p-1 rounded-lg hover:bg-high" aria-label="' +
       esc(lbl("close")) +
-      '"><span class="material-symbols-outlined">close</span></button></div>' +
+      '"><span class="material-symbols-outlined" aria-hidden="true">close</span></button></div>' +
       '<p class="text-sm text-onv"><span data-user>' +
       esc(student.name) +
       "</span> · " +
@@ -1090,24 +1110,28 @@
 
     wrap.addEventListener("click", function (e) {
       if (e.target === wrap || e.target.closest("[data-x]")) return close();
-      if (!e.target.closest("[data-ok]")) return;
+      var okBtn = e.target.closest("[data-ok]");
+      if (!okBtn || okBtn.disabled) return;
+      okBtn.disabled = true;
 
       var type = wrap.querySelector("[data-type]").value;
+      var fallbackItem = {
+        id: state.nextId++,
+        student: student.name,
+        type: type,
+        status: "planned",
+        date: new Date().toISOString(),
+      };
       var added = function (i) {
-        state.data.interventions.unshift(i);
+        var item = Object.assign({}, fallbackItem, i || {});
+        state.data.interventions.unshift(item);
         renderAll();
         notify(msg("interventionSaved"));
         close();
       };
 
       if (state.demo) {
-        return added({
-          id: state.nextId++,
-          student: student.name,
-          type: type,
-          status: "planned",
-          date: new Date().toISOString(),
-        });
+        return added(fallbackItem);
       }
       window.api
         .request(CONFIG.base + "/interventions", {
@@ -1119,6 +1143,7 @@
           added((res && (res.intervention || res)) || {});
         })
         .catch(function () {
+          okBtn.disabled = false;
           notify(msg("saveInterventionFailed"));
         });
     });
@@ -1126,14 +1151,20 @@
   }
 
   function markInterventionDone(id) {
+    var key = String(id);
+    if (state.busyInts[key]) return;
     var list = (state.data && state.data.interventions) || [];
     var item = list.filter(function (x) {
-      return String(x.id) === String(id);
+      return String(x.id) === key;
     })[0];
     if (!item) return;
 
+    state.busyInts[key] = true;
+    renderInterventions();
+
     var finish = function () {
       item.status = "done";
+      delete state.busyInts[key];
       renderInterventions();
       notify(msg("interventionMarkedDone"));
     };
@@ -1148,6 +1179,8 @@
       })
       .then(finish)
       .catch(function () {
+        delete state.busyInts[key];
+        renderInterventions();
         notify(msg("updateInterventionFailed"));
       });
   }

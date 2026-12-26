@@ -10,18 +10,21 @@ test('Server basics', async (t) => {
     await t.test('GET /api/health -> { ok: true }', async () => {
         const r = await call('GET', '/api/health');
         assert.equal(r.status, 200);
+        assert.ok(r.data && typeof r.data === 'object');
         assert.equal(r.data.ok, true);
     });
 
     await t.test('unknown /api route -> JSON 404', async () => {
         const r = await call('GET', '/api/does-not-exist');
         assert.equal(r.status, 404);
+        assert.ok(r.data && typeof r.data === 'object');
         assert.equal(r.data.message, 'Not found.');
     });
 
     await t.test('broken JSON body -> 400 with a clear message', async () => {
         const r = await call('POST', '/api/auth/login', { body: '{bad json' });
         assert.equal(r.status, 400);
+        assert.ok(r.data && typeof r.data === 'object');
         assert.equal(r.data.message, 'Invalid JSON body.');
     });
 
@@ -34,17 +37,18 @@ test('Server basics', async (t) => {
     await t.test('static pages are served and unknown pages fall back to the home page with 404', async () => {
         const page = await call('GET', '/login.html');
         assert.equal(page.status, 200);
-        assert.match(page.headers.get('content-type'), /text\/html/);
-        assert.ok(page.text.indexOf('Smart QA') >= 0);
+        assert.match(page.headers.get('content-type') || '', /text\/html/);
+        assert.ok((page.text || '').includes('Smart QA'));
 
         const missing = await call('GET', '/no-such-page');
         assert.equal(missing.status, 404);
-        assert.match(missing.headers.get('content-type'), /text\/html/);
+        assert.match(missing.headers.get('content-type') || '', /text\/html/);
     });
 
     await t.test('the server does not announce that it is Express', async () => {
         const r = await call('GET', '/api/health');
         assert.equal(r.headers.get('x-powered-by'), null);
+        assert.equal(r.headers.get('x-content-type-options'), 'nosniff');
     });
 
     await t.test('a Content-Security-Policy header is sent', async () => {

@@ -6,6 +6,14 @@ const mammoth = require('mammoth');
 
 let handled = false;
 
+function normalizeExt(ext) {
+    const clean = String(ext || '')
+        .trim()
+        .toLowerCase();
+    if (!clean) return '';
+    return clean.startsWith('.') ? clean : '.' + clean;
+}
+
 function replyAndExit(payload, exitCode) {
     if (typeof process.send !== 'function') {
         process.exit(exitCode);
@@ -24,34 +32,48 @@ process.on('message', async function (job) {
     handled = true;
 
     try {
-        if (!job || !job.file || !job.ext) {
+        const ext = normalizeExt(job && job.ext);
+        if (!job || !job.file || !ext) {
             throw new Error('Invalid parse job payload.');
+        }
+        if (!fs.existsSync(job.file)) {
+            throw new Error('File not found.');
         }
 
         let text = '';
         let pages = 0;
         let units = [];
 
-        if (job.ext === '.pdf') {
+        if (ext === '.pdf') {
             const pagesText = [];
             const buf = fs.readFileSync(job.file);
             const d = await pdfParse(buf, {
                 pagerender: (page) =>
                     page.getTextContent().then((tc) => {
-                        const t = tc.items.map((i) => i.str).join(' ');
+                        const items = (tc && tc.items) || [];
+                        const t = items
+                            .map((i) => (i && typeof i.str === 'string' ? i.str : ''))
+                            .filter(Boolean)
+                            .join(' ');
                         pagesText.push(t);
                         return t;
                     }),
             });
-            text = d.text || '';
-            pages = d.numpages || 0;
+            text = (d && d.text) || '';
+            pages = (d && d.numpages) || pagesText.length || 0;
             units = pagesText;
-        } else if (job.ext === '.docx') {
+        } else if (ext === '.docx') {
             const res = await mammoth.extractRawText({ path: job.file });
             text = (res && res.value) || '';
+            units = text
+                .split(/\r?\n+/)
+                .map((s) => s.trim())
+                .filter(Boolean);
+        } else {
+            throw new Error(`Unsupported file extension: ${ext}`);
         }
 
-        replyAndExit({ ok: true, text: text, pages: pages, units: units }, 0);
+        replyAndExit({ ok: true, text, pages, units }, 0);
     } catch (e) {
         replyAndExit({ ok: false, error: (e && e.message) || 'Failed to parse file.' }, 1);
     }

@@ -119,6 +119,7 @@
     baseline: {},
     tab: "all",
     selected: {},
+    busy: {},
     demo: false,
     term: "",
   };
@@ -630,6 +631,7 @@
           var catText = categoryLabel(r.category);
           var hasAct = hasActionType(r);
           var checked = hasAct && state.selected[r.id] ? " checked" : "";
+          var disabled = state.busy[String(r.id)] ? " disabled" : "";
           var actionLabel = isMoveAssessment(r)
             ? lbl("apply")
             : lbl("markAsDone");
@@ -649,7 +651,7 @@
                 "/>"
               : "") +
             '<div class="flex-1 min-w-0"><div class="flex flex-wrap items-center gap-2">' +
-            '<span class="material-symbols-outlined text-sec">' +
+            '<span class="material-symbols-outlined text-sec" aria-hidden="true">' +
             catIcon +
             "</span>" +
             '<h3 class="font-semibold text-pri">' +
@@ -675,18 +677,24 @@
             (state.tab === "dismissed"
               ? '<div class="flex gap-2"><button type="button" data-restore="' +
                 esc(r.id) +
-                '" class="px-3 py-1.5 rounded-lg bg-pri text-onpri text-sm font-semibold hover:opacity-90">' +
+                '"' +
+                disabled +
+                ' class="px-3 py-1.5 rounded-lg bg-pri text-onpri text-sm font-semibold hover:opacity-90 disabled:opacity-50">' +
                 esc(lbl("restore")) +
                 "</button></div>"
               : '<div class="flex gap-2">' +
                 '<button type="button" data-dismiss="' +
                 esc(r.id) +
-                '" class="px-3 py-1.5 rounded-lg bg-high text-pri text-sm font-semibold hover:opacity-80">' +
+                '"' +
+                disabled +
+                ' class="px-3 py-1.5 rounded-lg bg-high text-pri text-sm font-semibold hover:opacity-80 disabled:opacity-50">' +
                 esc(lbl("dismiss")) +
                 "</button>" +
                 '<button type="button" data-apply="' +
                 esc(r.id) +
-                '" class="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-pri text-onpri text-sm font-semibold hover:opacity-90"><span class="material-symbols-outlined" style="font-size:18px">check</span>' +
+                '"' +
+                disabled +
+                ' class="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-pri text-onpri text-sm font-semibold hover:opacity-90 disabled:opacity-50"><span class="material-symbols-outlined" aria-hidden="true" style="font-size:18px">check</span>' +
                 esc(actionLabel) +
                 "</button>" +
                 "</div>") +
@@ -709,11 +717,11 @@
       el.closest("section, .card, [data-projected-impact]") || el.parentElement;
 
     if (!activeRecs.length) {
-      if (section && section.style) section.style.display = "none";
+      if (section && section.classList) section.classList.add("hidden");
       return;
     }
 
-    if (section && section.style) section.style.display = "";
+    if (section && section.classList) section.classList.remove("hidden");
 
     var after = projected();
     var base = state.baseline || {};
@@ -764,6 +772,9 @@
     });
 
     if (svg) {
+      if (!svg.getAttribute("viewBox")) {
+        svg.setAttribute("viewBox", "0 0 36 36");
+      }
       var acc = 0;
       var html =
         '<circle cx="18" cy="18" r="15.915" fill="none" stroke="currentColor" class="text-high" stroke-width="4"></circle>';
@@ -833,9 +844,10 @@
 
     el.innerHTML = list
       .map(function (r) {
+        var disabled = state.busy[String(r.id)] ? " disabled" : "";
         return (
           '<div class="flex items-center gap-2 p-3 rounded-lg bg-low text-sm">' +
-          '<span class="material-symbols-outlined text-sec">check_circle</span>' +
+          '<span class="material-symbols-outlined text-sec" aria-hidden="true">check_circle</span>' +
           '<div class="flex-1 min-w-0"><div class="font-semibold text-pri truncate">' +
           esc(r.title) +
           "</div>" +
@@ -845,7 +857,9 @@
           "</div></div>" +
           '<button type="button" data-undo="' +
           esc(r.id) +
-          '" class="px-2 py-1 rounded-lg bg-high text-pri text-xs font-semibold hover:opacity-80">' +
+          '"' +
+          disabled +
+          ' class="px-2 py-1 rounded-lg bg-high text-pri text-xs font-semibold hover:opacity-80 disabled:opacity-50">' +
           esc(lbl("undo")) +
           "</button></div>"
         );
@@ -896,6 +910,12 @@
   }
 
   function run(id, action, message) {
+    var key = String(id);
+    if (state.busy[key]) return;
+    state.busy[key] = true;
+    renderList();
+    renderHistory();
+
     act(id, action)
       .then(function () {
         notify(message);
@@ -904,7 +924,10 @@
       .catch(function () {
         notify(msg("actionFailed"));
       })
-      .then(renderAll);
+      .finally(function () {
+        delete state.busy[key];
+        renderAll();
+      });
   }
 
   function applyAllHigh() {
@@ -930,25 +953,38 @@
 
     var btn = $("applyAll");
     if (btn) btn.disabled = true;
+    var ok = 0;
+    var fail = 0;
+
     targets
       .reduce(function (p, r) {
         return p.then(function () {
-          return act(r.id, "apply");
+          return act(r.id, "apply").then(
+            function () {
+              ok++;
+            },
+            function () {
+              fail++;
+            },
+          );
         });
       }, Promise.resolve())
       .then(function () {
-        notify(
-          msg(
-            targets.length > 1 ? "updatedCountPlural" : "updatedCountSingular",
-            [targets.length],
-          ),
-        );
+        if (fail) {
+          notify(msg("someActionsFailed"));
+        } else {
+          notify(
+            msg(
+              targets.length > 1
+                ? "updatedCountPlural"
+                : "updatedCountSingular",
+              [ok],
+            ),
+          );
+        }
         return load(true);
       })
-      .catch(function () {
-        notify(msg("someActionsFailed"));
-      })
-      .then(function () {
+      .finally(function () {
         if (btn) btn.disabled = false;
         renderAll();
       });
@@ -960,11 +996,12 @@
       list.addEventListener("click", function (e) {
         var a = e.target.closest("[data-apply]");
         if (a) {
-          var rec = byId(a.getAttribute("data-apply"));
+          var id = a.getAttribute("data-apply");
+          var rec = byId(id);
           var doneMsg = isMoveAssessment(rec)
             ? msg("applied")
             : msg("markedDone");
-          return run(a.getAttribute("data-apply"), "apply", doneMsg);
+          return run(id, "apply", doneMsg);
         }
         var d = e.target.closest("[data-dismiss]");
         if (d) {

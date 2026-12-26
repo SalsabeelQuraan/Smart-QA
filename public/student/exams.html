@@ -35,20 +35,24 @@
       class="fixed start-0 top-0 h-full w-72 bg-card border-e border-high z-50 flex flex-col justify-between overflow-y-auto"
     ></aside>
 
-    <div class="ps-72">
+    <div class="lg:ps-72">
       <header
         id="topbar"
-        class="fixed top-0 start-72 end-0 h-16 bg-surface/85 backdrop-blur-xl border-b border-high z-40 px-6 flex items-center justify-between gap-3"
+        class="fixed top-0 start-0 lg:start-72 end-0 h-16 bg-surface/85 backdrop-blur-xl border-b border-high z-40 px-6 flex items-center justify-between gap-3"
       ></header>
 
-      <main class="dash pt-16 min-h-screen bg-low px-6 pb-6">
+      <main
+        id="main"
+        tabindex="-1"
+        class="dash pt-16 min-h-screen bg-low px-6 pb-6"
+      >
         <div class="flex flex-col gap-6 pt-6">
           <section
             class="flex flex-col lg:flex-row lg:items-center justify-between gap-4 bg-card p-6 rounded-xl"
           >
             <div>
               <h1 class="text-3xl font-bold text-pri">My Exams</h1>
-              <p id="meta" class="text-sm text-onv mt-1"></p>
+              <p id="meta" aria-live="polite" class="text-sm text-onv mt-1"></p>
             </div>
             <div class="flex flex-wrap gap-2">
               <select
@@ -61,14 +65,16 @@
                 id="export"
                 class="inline-flex items-center gap-1 px-4 py-2 rounded-lg bg-high text-pri text-sm font-semibold hover:opacity-80"
               >
-                <span class="material-symbols-outlined">download</span
+                <span class="material-symbols-outlined" aria-hidden="true"
+                  >download</span
                 ><span>Export Schedule</span>
               </button>
               <a
                 href="planner.html"
                 class="inline-flex items-center gap-1 px-4 py-2 rounded-lg bg-pri text-onpri text-sm font-semibold hover:opacity-90"
               >
-                <span class="material-symbols-outlined">event_note</span
+                <span class="material-symbols-outlined" aria-hidden="true"
+                  >event_note</span
                 ><span>Plan Study Time</span>
               </a>
             </div>
@@ -76,6 +82,7 @@
 
           <section
             id="kpis"
+            aria-label="Key exam metrics"
             class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3"
           ></section>
 
@@ -89,7 +96,9 @@
                     <h2
                       class="text-xl font-semibold text-pri flex items-center gap-1"
                     >
-                      <span class="material-symbols-outlined text-sec"
+                      <span
+                        class="material-symbols-outlined text-sec"
+                        aria-hidden="true"
                         >event_upcoming</span
                       >
                       <span>Upcoming Exams &amp; Quizzes</span>
@@ -100,7 +109,11 @@
                   </div>
                   <div id="examTabs" class="flex flex-wrap gap-2"></div>
                 </div>
-                <div id="upcomingList" class="flex flex-col gap-3"></div>
+                <div
+                  id="upcomingList"
+                  aria-live="polite"
+                  class="flex flex-col gap-3"
+                ></div>
               </section>
 
               <section class="bg-card p-6 rounded-xl flex flex-col gap-4">
@@ -108,7 +121,9 @@
                   <h2
                     class="text-xl font-semibold text-pri flex items-center gap-1"
                   >
-                    <span class="material-symbols-outlined text-sec"
+                    <span
+                      class="material-symbols-outlined text-sec"
+                      aria-hidden="true"
                       >history</span
                     >
                     <span>Past Results</span>
@@ -139,14 +154,20 @@
                     <tbody id="pastRows" class="divide-y divide-high"></tbody>
                   </table>
                 </div>
-                <div id="tfoot" class="text-xs text-onv"></div>
+                <div
+                  id="tfoot"
+                  aria-live="polite"
+                  class="text-xs text-onv"
+                ></div>
               </section>
 
               <div class="bg-card p-6 rounded-xl flex flex-col gap-4">
                 <h2
                   class="text-xl font-semibold text-pri flex items-center gap-1"
                 >
-                  <span class="material-symbols-outlined text-sec"
+                  <span
+                    class="material-symbols-outlined text-sec"
+                    aria-hidden="true"
                     >show_chart</span
                   >
                   <span>Score Trend vs. Class Average</span>
@@ -176,7 +197,9 @@
 
               <div class="bg-card p-5 rounded-xl flex flex-col gap-3">
                 <h3 class="font-semibold text-pri flex items-center gap-1">
-                  <span class="material-symbols-outlined text-sec"
+                  <span
+                    class="material-symbols-outlined text-sec"
+                    aria-hidden="true"
                     >insights</span
                   >
                   <span>Strengths &amp; Weak Topics</span>
@@ -186,7 +209,9 @@
 
               <div class="bg-card p-5 rounded-xl flex flex-col gap-3">
                 <h3 class="font-semibold text-pri flex items-center gap-1">
-                  <span class="material-symbols-outlined text-sec"
+                  <span
+                    class="material-symbols-outlined text-sec"
+                    aria-hidden="true"
                     >checklist_rtl</span
                   >
                   <span>Learning Outcomes Performance</span>
@@ -197,7 +222,9 @@
               <div class="bg-card p-5 rounded-xl flex flex-col gap-3">
                 <div class="flex justify-between items-center">
                   <h3 class="font-semibold text-pri flex items-center gap-1">
-                    <span class="material-symbols-outlined text-sec"
+                    <span
+                      class="material-symbols-outlined text-sec"
+                      aria-hidden="true"
                       >lightbulb</span
                     >
                     <span>Study Tips</span>
@@ -208,7 +235,11 @@
                     class="px-2 py-0.5 rounded bg-high text-onv text-[11px] font-bold"
                   ></span>
                 </div>
-                <div id="tips" class="flex flex-col gap-2"></div>
+                <div
+                  id="tips"
+                  aria-live="polite"
+                  class="flex flex-col gap-2"
+                ></div>
               </div>
             </div>
           </div>

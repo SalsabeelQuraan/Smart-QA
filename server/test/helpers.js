@@ -6,6 +6,7 @@ require('dotenv').config({ path: path.join(__dirname, '..', '.env') });
 const BASE = process.env.TEST_BASE_URL || 'http://localhost:3000';
 const OFFICIAL_EMAIL_DOMAIN = process.env.OFFICIAL_EMAIL_DOMAIN || 'gmail.com';
 const TEST_EMAIL_DOMAIN = process.env.TEST_EMAIL_DOMAIN || 'smartqa.test';
+const DEFAULT_PASSWORD = process.env.TEST_USER_PASSWORD || 'Password123';
 
 function testEmail(prefix = 'user') {
     const clean = String(prefix || 'user')
@@ -19,23 +20,24 @@ function testEmail(prefix = 'user') {
 
 async function serverUp() {
     try {
-        return (await fetch(BASE + '/api/health')).ok;
-    } catch (e) {
+        const res = await fetch(`${BASE}/api/health`, { signal: AbortSignal.timeout(3000) });
+        return res.ok;
+    } catch {
         return false;
     }
 }
 
 async function needServer(t) {
     if (await serverUp()) return true;
-    if (process.env.CI) throw new Error('Server is not running on ' + BASE);
-    t.skip('server is not running on ' + BASE + ' (start it with: npm start)');
+    if (process.env.CI) throw new Error(`Server is not running on ${BASE}`);
+    t.skip(`server is not running on ${BASE} (start it with: npm start)`);
     return false;
 }
 
-async function call(method, pathName, opts) {
-    opts = opts || {};
+async function call(method, pathName, opts = {}) {
     const headers = {};
     if (opts.cookie) headers.Cookie = opts.cookie;
+
     let body;
     if (opts.body !== undefined) {
         headers['Content-Type'] = 'application/json';
@@ -43,25 +45,27 @@ async function call(method, pathName, opts) {
     }
     Object.assign(headers, opts.headers || {});
 
-    const res = await fetch(BASE + pathName, { method: method, headers: headers, body: body });
+    const res = await fetch(`${BASE}${pathName}`, { method, headers, body });
     const text = await res.text();
     let data = null;
     try {
         data = text ? JSON.parse(text) : null;
-    } catch (e) {
+    } catch {
         data = text;
     }
-    if (res.status === 429) {
-        throw new Error('Rate limited (429) on ' + method + ' ' + pathName + '. Wait 15 minutes or restart the server.');
+
+    if (res.status === 429 && !opts.allowRateLimit) {
+        throw new Error(`Rate limited (429) on ${method} ${pathName}. Wait 15 minutes or restart the server.`);
     }
 
-    const setCookies = res.headers.getSetCookie ? res.headers.getSetCookie() : [];
-    const raw = setCookies.find((c) => c.indexOf('qa_session=') === 0);
+    const setCookies = typeof res.headers.getSetCookie === 'function' ? res.headers.getSetCookie() : [];
+    const raw = setCookies.find((c) => c.startsWith('qa_session='));
     const value = raw ? raw.split(';')[0] : null;
+
     return {
         status: res.status,
-        data: data,
-        text: text,
+        data,
+        text,
         headers: res.headers,
         cookie: value && value !== 'qa_session=' ? value : null,
     };
@@ -69,10 +73,10 @@ async function call(method, pathName, opts) {
 
 async function login(email, password) {
     const r = await call('POST', '/api/auth/login', {
-        body: { email: email, password: password || 'Password123', remember: false },
+        body: { email, password: password || DEFAULT_PASSWORD, remember: false },
     });
     if (r.status !== 200 || !r.cookie) {
-        throw new Error('Login failed for ' + email + ' (status ' + r.status + '). Did you run "npm run seed"?');
+        throw new Error(`Login failed for ${email} (status ${r.status}). Did you run "npm run seed"?`);
     }
     return r.cookie;
 }

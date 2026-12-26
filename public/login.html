@@ -31,7 +31,10 @@
         class="hidden lg:flex flex-col justify-between p-12 bg-gradient-to-br from-slate-900 to-slate-700 text-white"
       >
         <a href="index.html" class="flex items-center gap-2">
-          <span class="material-symbols-outlined" style="font-size: 32px"
+          <span
+            class="material-symbols-outlined"
+            aria-hidden="true"
+            style="font-size: 32px"
             >verified</span
           >
           <span class="font-bold text-lg font-display">Smart QA</span>
@@ -49,15 +52,18 @@
           </p>
           <ul class="flex flex-col gap-2 text-sm text-slate-200">
             <li class="flex gap-2">
-              <span class="material-symbols-outlined">check_circle</span
+              <span class="material-symbols-outlined" aria-hidden="true"
+                >check_circle</span
               ><span data-i18n="b1">Workload heatmaps and early warnings</span>
             </li>
             <li class="flex gap-2">
-              <span class="material-symbols-outlined">check_circle</span
+              <span class="material-symbols-outlined" aria-hidden="true"
+                >check_circle</span
               ><span data-i18n="b2">CLO alignment and exam analysis</span>
             </li>
             <li class="flex gap-2">
-              <span class="material-symbols-outlined">check_circle</span
+              <span class="material-symbols-outlined" aria-hidden="true"
+                >check_circle</span
               ><span data-i18n="b3"
                 >Study planner, grades and achievements</span
               >
@@ -69,13 +75,14 @@
         </p>
       </aside>
 
-      <main class="flex flex-col bg-low">
+      <main id="main" tabindex="-1" class="flex flex-col bg-low">
         <div class="flex justify-between items-center p-6">
           <a
             href="index.html"
             class="flex items-center gap-1 text-sm font-semibold text-onv hover:text-pri"
           >
-            <span class="material-symbols-outlined flip-rtl">arrow_back</span
+            <span class="material-symbols-outlined flip-rtl" aria-hidden="true"
+              >arrow_back</span
             ><span data-i18n="back">Back to home</span>
           </a>
           <div class="flex items-center gap-2">
@@ -84,7 +91,8 @@
               id="lang"
               class="flex items-center gap-1 px-3 py-1.5 rounded-lg bg-card hover:bg-high text-sm font-semibold"
             >
-              <span class="material-symbols-outlined">translate</span
+              <span class="material-symbols-outlined" aria-hidden="true"
+                >translate</span
               ><span id="langTxt">العربية / RTL</span>
             </button>
             <button
@@ -93,7 +101,10 @@
               class="p-1.5 rounded-lg bg-card hover:bg-high"
               aria-label="Toggle theme"
             >
-              <span id="themeIc" class="material-symbols-outlined"
+              <span
+                id="themeIc"
+                class="material-symbols-outlined"
+                aria-hidden="true"
                 >dark_mode</span
               >
             </button>
@@ -122,7 +133,9 @@
               role="alert"
               aria-live="assertive"
             >
-              <span class="material-symbols-outlined">error</span>
+              <span class="material-symbols-outlined" aria-hidden="true"
+                >error</span
+              >
               <span id="formErrorText"></span>
             </div>
 
@@ -137,7 +150,11 @@
                 <div
                   class="flex items-center gap-2 px-3 py-2.5 bg-low rounded-lg focus-within:ring-1 focus-within:ring-sec"
                 >
-                  <span class="material-symbols-outlined text-out">mail</span>
+                  <span
+                    class="material-symbols-outlined text-out"
+                    aria-hidden="true"
+                    >mail</span
+                  >
                   <input
                     id="email"
                     name="email"
@@ -175,7 +192,11 @@
                 <div
                   class="flex items-center gap-2 px-3 py-2.5 bg-low rounded-lg focus-within:ring-1 focus-within:ring-sec"
                 >
-                  <span class="material-symbols-outlined text-out">lock</span>
+                  <span
+                    class="material-symbols-outlined text-out"
+                    aria-hidden="true"
+                    >lock</span
+                  >
                   <input
                     id="password"
                     name="password"
@@ -196,6 +217,7 @@
                     <span
                       id="togglePwIc"
                       class="material-symbols-outlined text-out"
+                      aria-hidden="true"
                       >visibility</span
                     >
                   </button>
@@ -225,6 +247,7 @@
               >
                 <span
                   id="submitSpin"
+                  aria-hidden="true"
                   class="hidden material-symbols-outlined animate-spin"
                   >progress_activity</span
                 >

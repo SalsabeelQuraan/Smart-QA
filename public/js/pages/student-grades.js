@@ -87,7 +87,7 @@
   }
 
   function scaleOf(pct) {
-    if (pct == null || !Number.isFinite(pct)) return null;
+    if (pct == null || !Number.isFinite(pct) || !SCALE.length) return null;
     for (var i = 0; i < SCALE.length; i++)
       if (pct >= SCALE[i].min) return SCALE[i];
     return SCALE[SCALE.length - 1];
@@ -106,9 +106,13 @@
     return "text-err";
   }
 
+  function isGradedScore(score) {
+    return score != null && Number.isFinite(score);
+  }
+
   function currentPct(c) {
     var graded = c.components.filter(function (x) {
-      return x.score != null && Number.isFinite(x.score);
+      return isGradedScore(x.score);
     });
     var w = sum(
       graded.map(function (x) {
@@ -129,7 +133,7 @@
     return sum(
       c.components
         .filter(function (x) {
-          return x.score != null && Number.isFinite(x.score);
+          return isGradedScore(x.score);
         })
         .map(function (x) {
           return (x.weight * x.score) / 100;
@@ -141,7 +145,7 @@
     return sum(
       c.components
         .filter(function (x) {
-          return x.score != null && Number.isFinite(x.score);
+          return isGradedScore(x.score);
         })
         .map(function (x) {
           return x.weight;
@@ -153,7 +157,7 @@
     return sum(
       c.components
         .filter(function (x) {
-          return x.score == null;
+          return !isGradedScore(x.score);
         })
         .map(function (x) {
           return x.weight;
@@ -174,7 +178,8 @@
     return (
       sum(
         rated.map(function (c) {
-          return scaleOf(currentPct(c)).points * c.credits;
+          var sc = scaleOf(currentPct(c));
+          return (sc ? sc.points : 0) * c.credits;
         }),
       ) / credits
     );
@@ -674,7 +679,7 @@
 
     body.innerHTML = c.components
       .map(function (x) {
-        var graded = x.score != null;
+        var graded = isGradedScore(x.score);
         var contrib = graded
           ? window.qa.round((x.weight * x.score) / 100, 1)
           : null;
@@ -756,8 +761,8 @@
 
     if (svg) {
       var S = window.qa.size(svg, 800, 200),
-        W = S.W,
-        H = S.H,
+        W = Math.max(80, S.W),
+        H = Math.max(60, S.H),
         padX = 40,
         padY = 22;
       if (!points.length) {
@@ -1163,6 +1168,12 @@
       return;
     }
 
+    if (!c.components || !c.components.length) {
+      el.className = "p-3 rounded-lg bg-low text-sm text-onv";
+      el.textContent = t("grades.noComponents");
+      return;
+    }
+
     var rem = remainingWeight(c);
     var earned = earnedPoints(c);
     var total =
@@ -1184,7 +1195,7 @@
       var needed = (((target * total) / 100 - earned) / rem) * 100;
       var pending = c.components
         .filter(function (x) {
-          return x.score == null;
+          return !isGradedScore(x.score);
         })
         .map(function (x) {
           return x.name;
@@ -1248,6 +1259,7 @@
     ];
     cs.forEach(function (c) {
       var p = currentPct(c);
+      var sc = scaleOf(p);
       lines.push(
         [
           state.term,
@@ -1256,7 +1268,7 @@
           c.credits,
           p != null ? window.qa.round(p, 1) : "",
           letter(p),
-          p != null ? scaleOf(p).points : "",
+          sc ? sc.points : "",
           c.classAvg != null ? c.classAvg : "",
         ]
           .map(q)
@@ -1333,7 +1345,9 @@
     if (termSel) {
       termSel.addEventListener("change", function () {
         fetchAndRender(termSel.value).catch(function (err) {
-          window.api.showLoadError(err);
+          window.api.showLoadError(err, function () {
+            fetchAndRender(termSel.value);
+          });
         });
       });
     }
@@ -1392,14 +1406,16 @@
 
     window.addEventListener("qa:prefs", async function (e) {
       var nextLang = e && e.detail && e.detail.lang;
-      if (nextLang && i18n && typeof i18n.setLang === "function") {
-        await i18n.setLang(nextLang);
-        if (state.data) renderAll();
-      }
+      if (!nextLang || !i18n || typeof i18n.setLang !== "function") return;
+      var seq = ++termSeq;
+      await i18n.setLang(nextLang);
+      if (seq === termSeq && state.data) renderAll();
     });
 
     fetchAndRender("", requestedCourse).catch(function (err) {
-      window.api.showLoadError(err);
+      window.api.showLoadError(err, function () {
+        fetchAndRender("", requestedCourse);
+      });
     });
   }
 

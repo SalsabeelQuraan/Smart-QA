@@ -34,13 +34,17 @@
       class="fixed start-0 top-0 h-full w-72 bg-card border-e border-high z-50 flex flex-col justify-between overflow-y-auto"
     ></aside>
 
-    <div class="ps-72">
+    <div class="lg:ps-72">
       <header
         id="topbar"
-        class="fixed top-0 start-72 end-0 h-16 bg-surface/85 backdrop-blur-xl border-b border-high z-40 px-6 flex items-center justify-between gap-3"
+        class="fixed top-0 start-0 lg:start-72 end-0 h-16 bg-surface/85 backdrop-blur-xl border-b border-high z-40 px-6 flex items-center justify-between gap-3"
       ></header>
 
-      <main class="dash pt-16 min-h-screen bg-low px-6 pb-6">
+      <main
+        id="main"
+        tabindex="-1"
+        class="dash pt-16 min-h-screen bg-low px-6 pb-6"
+      >
         <div class="flex flex-col gap-6 pt-6">
           <section
             class="flex flex-col lg:flex-row lg:items-center justify-between gap-4 bg-card p-6 rounded-xl"
@@ -55,12 +59,17 @@
                 >
                   <span
                     class="material-symbols-outlined"
+                    aria-hidden="true"
                     style="font-size: 14px"
                     >auto_awesome</span
                   >Rule-Based Engine
                 </span>
               </div>
-              <div id="meta" class="text-sm text-onv mt-1"></div>
+              <div
+                id="meta"
+                aria-live="polite"
+                class="text-sm text-onv mt-1"
+              ></div>
             </div>
             <div class="flex flex-wrap gap-2">
               <button
@@ -68,7 +77,8 @@
                 id="export"
                 class="inline-flex items-center gap-1 px-4 py-2 rounded-lg bg-high text-pri text-sm font-semibold hover:opacity-80"
               >
-                <span class="material-symbols-outlined">download</span
+                <span class="material-symbols-outlined" aria-hidden="true"
+                  >download</span
                 ><span>Print / Save as PDF</span>
               </button>
               <button
@@ -76,7 +86,8 @@
                 id="applyAll"
                 class="inline-flex items-center gap-1 px-4 py-2 rounded-lg bg-pri text-onpri text-sm font-semibold hover:opacity-90"
               >
-                <span class="material-symbols-outlined">done_all</span
+                <span class="material-symbols-outlined" aria-hidden="true"
+                  >done_all</span
                 ><span>Apply All High Priority</span>
               </button>
             </div>
@@ -84,6 +95,7 @@
 
           <section
             id="kpis"
+            aria-label="Key recommendation metrics"
             class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3"
           ></section>
 
@@ -94,7 +106,9 @@
                   <h2
                     class="text-xl font-semibold text-pri flex items-center gap-1"
                   >
-                    <span class="material-symbols-outlined text-sec"
+                    <span
+                      class="material-symbols-outlined text-sec"
+                      aria-hidden="true"
                       >lightbulb</span
                     >
                     <span>Recommended Actions</span>
@@ -120,15 +134,25 @@
 
                 <div id="recTabs" class="flex flex-wrap gap-2"></div>
 
-                <div id="recList" class="flex flex-col gap-3"></div>
-                <div id="tfoot" class="text-xs text-onv"></div>
+                <div
+                  id="recList"
+                  aria-live="polite"
+                  class="flex flex-col gap-3"
+                ></div>
+                <div
+                  id="tfoot"
+                  aria-live="polite"
+                  class="text-xs text-onv"
+                ></div>
               </section>
             </div>
 
             <div class="xl:col-span-4 flex flex-col gap-6">
               <div class="bg-card p-5 rounded-xl flex flex-col gap-3">
                 <h3 class="font-semibold text-pri flex items-center gap-1">
-                  <span class="material-symbols-outlined text-sec"
+                  <span
+                    class="material-symbols-outlined text-sec"
+                    aria-hidden="true"
                     >trending_down</span
                   >
                   <span>Projected Impact</span>
@@ -141,7 +165,9 @@
 
               <div class="bg-card p-5 rounded-xl flex flex-col gap-3">
                 <h3 class="font-semibold text-pri flex items-center gap-1">
-                  <span class="material-symbols-outlined text-sec"
+                  <span
+                    class="material-symbols-outlined text-sec"
+                    aria-hidden="true"
                     >donut_small</span
                   >
                   <span>By Category</span>
@@ -154,7 +180,7 @@
                       id="donut"
                       role="img"
                       aria-label="Recommendations by category donut chart"
-                      class="w-full h-full -rotate-90"
+                      class="w-full h-full"
                       viewBox="0 0 36 36"
                     ></svg>
                     <div class="absolute text-center">
@@ -172,7 +198,9 @@
               <div class="bg-card p-5 rounded-xl flex flex-col gap-3">
                 <div class="flex justify-between items-center">
                   <h3 class="font-semibold text-pri flex items-center gap-1">
-                    <span class="material-symbols-outlined text-sec"
+                    <span
+                      class="material-symbols-outlined text-sec"
+                      aria-hidden="true"
                       >history</span
                     >
                     <span>Applied Changes</span>

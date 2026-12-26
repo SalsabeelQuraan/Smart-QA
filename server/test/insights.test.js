@@ -23,8 +23,13 @@ test('harder assessments raise the index', () => {
     assert.ok(computeAli(hard, start).value > computeAli(easy, start).value);
 });
 
+test('empty assessment list gives a finite baseline ALI', () => {
+    const empty = computeAli([], start);
+    assert.ok(Number.isFinite(empty.value) && empty.value >= 0);
+});
+
 test('fail risk grows with load and level', () => {
     const base = { level: 2, avgDifficulty: 3, ali: 40, meanGrade: null, atRiskShare: null, passRate: null };
-    assert.ok(predictFailRisk(Object.assign({}, base, { ali: 80 })).pct > predictFailRisk(base).pct);
-    assert.ok(predictFailRisk(Object.assign({}, base, { level: 4 })).pct > predictFailRisk(base).pct);
+    assert.ok(predictFailRisk({ ...base, ali: 80 }).pct > predictFailRisk(base).pct);
+    assert.ok(predictFailRisk({ ...base, level: 4 }).pct > predictFailRisk(base).pct);
 });

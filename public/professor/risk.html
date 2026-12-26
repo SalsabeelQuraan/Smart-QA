@@ -34,13 +34,17 @@
       class="fixed start-0 top-0 h-full w-72 bg-card border-e border-high z-50 flex flex-col justify-between overflow-y-auto"
     ></aside>
 
-    <div class="ps-72">
+    <div class="lg:ps-72">
       <header
         id="topbar"
-        class="fixed top-0 start-72 end-0 h-16 bg-surface/85 backdrop-blur-xl border-b border-high z-40 px-6 flex items-center justify-between gap-3"
+        class="fixed top-0 start-0 lg:start-72 end-0 h-16 bg-surface/85 backdrop-blur-xl border-b border-high z-40 px-6 flex items-center justify-between gap-3"
       ></header>
 
-      <main class="dash pt-16 min-h-screen bg-low px-6 pb-6">
+      <main
+        id="main"
+        tabindex="-1"
+        class="dash pt-16 min-h-screen bg-low px-6 pb-6"
+      >
         <div class="flex flex-col gap-6 pt-6">
           <section
             class="flex flex-col lg:flex-row lg:items-center justify-between gap-4 bg-card p-6 rounded-xl"
@@ -53,11 +57,18 @@
                 <span
                   class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-high text-onv text-[11px] font-semibold"
                 >
-                  <span class="w-2 h-2 rounded-full bg-err"></span>Early Warning
-                  Active
+                  <span
+                    class="w-2 h-2 rounded-full bg-err"
+                    aria-hidden="true"
+                  ></span
+                  >Early Warning Active
                 </span>
               </div>
-              <div id="meta" class="text-sm text-onv mt-1"></div>
+              <div
+                id="meta"
+                aria-live="polite"
+                class="text-sm text-onv mt-1"
+              ></div>
             </div>
             <div class="flex flex-wrap gap-2">
               <select
@@ -70,7 +81,8 @@
                 id="export"
                 class="inline-flex items-center gap-1 px-4 py-2 rounded-lg bg-high text-pri text-sm font-semibold hover:opacity-80"
               >
-                <span class="material-symbols-outlined">download</span
+                <span class="material-symbols-outlined" aria-hidden="true"
+                  >download</span
                 ><span>Export Risk Report</span>
               </button>
               <button
@@ -78,7 +90,8 @@
                 id="notifyAll"
                 class="inline-flex items-center gap-1 px-4 py-2 rounded-lg bg-pri text-onpri text-sm font-semibold hover:opacity-90"
               >
-                <span class="material-symbols-outlined">campaign</span
+                <span class="material-symbols-outlined" aria-hidden="true"
+                  >campaign</span
                 ><span>Notify High-Risk</span>
               </button>
             </div>
@@ -86,6 +99,7 @@
 
           <section
             id="kpis"
+            aria-label="Key risk metrics"
             class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3"
           ></section>
 
@@ -97,7 +111,9 @@
                     <h2
                       class="text-xl font-semibold text-pri flex items-center gap-1"
                     >
-                      <span class="material-symbols-outlined text-sec"
+                      <span
+                        class="material-symbols-outlined text-sec"
+                        aria-hidden="true"
                         >scatter_plot</span
                       >
                       <span>Workload vs. Performance</span>
@@ -111,15 +127,25 @@
                     class="flex flex-wrap items-center gap-3 p-1 bg-low rounded-lg text-[11px] font-semibold"
                   >
                     <span class="flex items-center gap-1"
-                      ><i class="w-2.5 h-2.5 rounded-full bg-emerald-500"></i
+                      ><i
+                        class="w-2.5 h-2.5 rounded-full bg-emerald-500"
+                        aria-hidden="true"
+                      ></i
                       >Low</span
                     >
                     <span class="flex items-center gap-1"
-                      ><i class="w-2.5 h-2.5 rounded-full bg-amber-400"></i
+                      ><i
+                        class="w-2.5 h-2.5 rounded-full bg-amber-400"
+                        aria-hidden="true"
+                      ></i
                       >Medium</span
                     >
                     <span class="flex items-center gap-1"
-                      ><i class="w-2.5 h-2.5 rounded-full bg-err"></i>High</span
+                      ><i
+                        class="w-2.5 h-2.5 rounded-full bg-err"
+                        aria-hidden="true"
+                      ></i
+                      >High</span
                     >
                   </div>
                 </div>
@@ -148,7 +174,9 @@
                 <h2
                   class="text-xl font-semibold text-pri flex items-center gap-1"
                 >
-                  <span class="material-symbols-outlined text-sec"
+                  <span
+                    class="material-symbols-outlined text-sec"
+                    aria-hidden="true"
                     >show_chart</span
                   >
                   <span>Average Student Workload (Weeks 1–16)</span>
@@ -189,7 +217,9 @@
                   <h2
                     class="text-xl font-semibold text-pri flex items-center gap-1"
                   >
-                    <span class="material-symbols-outlined text-sec"
+                    <span
+                      class="material-symbols-outlined text-sec"
+                      aria-hidden="true"
                       >groups</span
                     >
                     <span>At-Risk Students</span>
@@ -232,7 +262,11 @@
                     <tbody id="stRows" class="divide-y divide-high"></tbody>
                   </table>
                 </div>
-                <div id="tfoot" class="text-xs text-onv"></div>
+                <div
+                  id="tfoot"
+                  aria-live="polite"
+                  class="text-xs text-onv"
+                ></div>
               </section>
             </div>
 
@@ -244,7 +278,9 @@
 
               <div class="bg-card p-5 rounded-xl flex flex-col gap-3">
                 <h3 class="font-semibold text-pri flex items-center gap-1">
-                  <span class="material-symbols-outlined text-sec"
+                  <span
+                    class="material-symbols-outlined text-sec"
+                    aria-hidden="true"
                     >donut_small</span
                   >
                   <span>Risk Distribution</span>
@@ -257,7 +293,7 @@
                       id="donut"
                       role="img"
                       aria-label="Student risk distribution donut chart"
-                      class="w-full h-full -rotate-90"
+                      class="w-full h-full"
                       viewBox="0 0 36 36"
                     ></svg>
                     <div class="absolute text-center">
@@ -274,7 +310,9 @@
 
               <div class="bg-card p-5 rounded-xl flex flex-col gap-3">
                 <h3 class="font-semibold text-pri flex items-center gap-1">
-                  <span class="material-symbols-outlined text-sec"
+                  <span
+                    class="material-symbols-outlined text-sec"
+                    aria-hidden="true"
                     >analytics</span
                   >
                   <span>Top Risk Factors</span>
@@ -285,7 +323,9 @@
               <div class="bg-card p-5 rounded-xl flex flex-col gap-3">
                 <div class="flex justify-between items-center">
                   <h3 class="font-semibold text-pri flex items-center gap-1">
-                    <span class="material-symbols-outlined text-err"
+                    <span
+                      class="material-symbols-outlined text-err"
+                      aria-hidden="true"
                       >crisis_alert</span
                     >
                     <span>Early Warning Alerts</span>
@@ -296,13 +336,19 @@
                     class="px-2 py-0.5 rounded bg-errc text-err text-[11px] font-bold"
                   ></span>
                 </div>
-                <div id="alerts" class="flex flex-col gap-2"></div>
+                <div
+                  id="alerts"
+                  aria-live="polite"
+                  class="flex flex-col gap-2"
+                ></div>
               </div>
 
               <div class="bg-card p-5 rounded-xl flex flex-col gap-3">
                 <div class="flex justify-between items-center">
                   <h3 class="font-semibold text-pri flex items-center gap-1">
-                    <span class="material-symbols-outlined text-sec"
+                    <span
+                      class="material-symbols-outlined text-sec"
+                      aria-hidden="true"
                       >support_agent</span
                     >
                     <span>Interventions</span>
@@ -313,7 +359,11 @@
                     class="px-2 py-0.5 rounded bg-high text-onv text-[11px] font-bold"
                   ></span>
                 </div>
-                <div id="interventions" class="flex flex-col gap-2"></div>
+                <div
+                  id="interventions"
+                  aria-live="polite"
+                  class="flex flex-col gap-2"
+                ></div>
               </div>
             </div>
           </div>

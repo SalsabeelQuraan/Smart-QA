@@ -51,9 +51,10 @@ router.get(
     wrap(async (req, res) => {
         const uid = req.user.id;
         const courses = await myCourses(uid);
+        const hasCourseFilter = !!(req.query.course && req.query.course !== 'all' && isId(req.query.course));
         const params = [uid];
         let where = 'r.professor_id = $1';
-        if (req.query.course && req.query.course !== 'all' && isId(req.query.course)) {
+        if (hasCourseFilter) {
             params.push(req.query.course);
             where += ' AND r.course_id = $2';
         }
@@ -74,7 +75,7 @@ router.get(
             { label: 'Low grade average', pct: pct((s) => s.grade < config.grading.passMark) },
         ].sort((a, b) => b.pct - a.pct);
 
-        const scoped = courses.filter((c) => !req.query.course || req.query.course === 'all' || String(c.id) === String(req.query.course));
+        const scoped = courses.filter((c) => !hasCourseFilter || String(c.id) === String(req.query.course));
         const weeklyWorkload = avgCurve(scoped);
         const alerts = [];
         const peak = Math.max.apply(null, weeklyWorkload.concat([0]));
@@ -92,16 +93,24 @@ router.get(
                 text: lowAtt + ' student' + (lowAtt > 1 ? 's have' : ' has') + ' attendance below 65%.',
             });
 
+        const interventionParams = [uid];
+        let interventionWhere = 'i.professor_id = $1';
+        if (hasCourseFilter) {
+            interventionParams.push(req.query.course);
+            interventionWhere += ' AND s.course_id = $2';
+        }
+
         const interventions = await rows(
             `SELECT i.id, s.name AS student, i.type, i.status, i.created_at AS date
          FROM interventions i JOIN risk_students s ON s.id = i.student_id
-         WHERE i.professor_id = $1 ORDER BY i.created_at DESC LIMIT 20`,
-            [uid],
+         WHERE ${interventionWhere} ORDER BY i.created_at DESC LIMIT 20`,
+            interventionParams,
         );
 
         res.json({
             courses: courses.map((c) => ({ id: c.id, code: c.code, name: c.name })),
             students: list,
+            highRiskCount: list.filter((s) => s.risk >= HIGH_RISK).length,
             weeklyWorkload: weeklyWorkload,
             factors: factors,
             alerts: alerts,
@@ -113,7 +122,8 @@ router.get(
 router.post(
     '/risk/notify',
     wrap(async (req, res) => {
-        const ids = Array.isArray(req.body.studentIds) ? Array.from(new Set(req.body.studentIds.map(Number).filter(Number.isInteger))) : [];
+        const rawIds = req.body && req.body.studentIds;
+        const ids = Array.isArray(rawIds) ? Array.from(new Set(rawIds.map(Number).filter(Number.isInteger))) : [];
         if (!ids.length) return fail(res, 400, 'No students selected.', 'NO_STUDENTS_SELECTED');
 
         const list = await rows(
@@ -182,9 +192,11 @@ router.post(
 router.post(
     '/risk/interventions',
     wrap(async (req, res) => {
-        const type = String(req.body.type || '');
+        const body = req.body || {};
+        const type = String(body.type || '');
         if (INTERVENTIONS.indexOf(type) < 0) return fail(res, 400, 'Invalid intervention type.', 'INVALID_INTERVENTION_TYPE');
-        const s = await one('SELECT id, name FROM risk_students WHERE id = $1 AND professor_id = $2', [req.body.studentId, req.user.id]);
+        if (!isId(body.studentId)) return fail(res, 400, 'Invalid student ID.', 'INVALID_STUDENT_ID');
+        const s = await one('SELECT id, name FROM risk_students WHERE id = $1 AND professor_id = $2', [body.studentId, req.user.id]);
         if (!s) return fail(res, 404, 'Student not found.', 'STUDENT_NOT_FOUND');
         const i = await one(
             `INSERT INTO interventions (professor_id, student_id, type, status) VALUES ($1, $2, $3, 'planned') RETURNING id, type, status, created_at`,

@@ -35,13 +35,17 @@
       class="fixed start-0 top-0 h-full w-72 bg-card border-e border-high z-50 flex flex-col justify-between overflow-y-auto"
     ></aside>
 
-    <div class="ps-72">
+    <div class="lg:ps-72">
       <header
         id="topbar"
-        class="fixed top-0 start-72 end-0 h-16 bg-surface/85 backdrop-blur-xl border-b border-high z-40 px-6 flex items-center justify-between gap-3"
+        class="fixed top-0 start-0 lg:start-72 end-0 h-16 bg-surface/85 backdrop-blur-xl border-b border-high z-40 px-6 flex items-center justify-between gap-3"
       ></header>
 
-      <main class="dash pt-16 min-h-screen bg-low px-6 pb-6">
+      <main
+        id="main"
+        tabindex="-1"
+        class="dash pt-16 min-h-screen bg-low px-6 pb-6"
+      >
         <div class="flex flex-col gap-6 pt-6">
           <section
             class="flex flex-col lg:flex-row lg:items-center justify-between gap-4 bg-card p-6 rounded-xl"
@@ -54,14 +58,19 @@
                   class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-high text-onv text-[11px] font-semibold"
                 ></span>
               </div>
-              <div id="meta" class="text-sm text-onv mt-1"></div>
+              <div
+                id="meta"
+                aria-live="polite"
+                class="text-sm text-onv mt-1"
+              ></div>
             </div>
             <div class="flex flex-wrap gap-2">
               <a
                 href="planner.html"
                 class="inline-flex items-center gap-1 px-4 py-2 rounded-lg bg-high text-pri text-sm font-semibold hover:opacity-80"
               >
-                <span class="material-symbols-outlined">event_note</span
+                <span class="material-symbols-outlined" aria-hidden="true"
+                  >event_note</span
                 ><span>Open Planner</span>
               </a>
               <button
@@ -69,7 +78,8 @@
                 id="syncBtn"
                 class="inline-flex items-center gap-1 px-4 py-2 rounded-lg bg-pri text-onpri text-sm font-semibold hover:opacity-90"
               >
-                <span class="material-symbols-outlined">sync</span
+                <span class="material-symbols-outlined" aria-hidden="true"
+                  >sync</span
                 ><span>Refresh Data</span>
               </button>
             </div>
@@ -77,6 +87,7 @@
 
           <section
             id="kpis"
+            aria-label="Key metrics"
             class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3"
           ></section>
 
@@ -88,7 +99,9 @@
                     <h2
                       class="text-xl font-semibold text-pri flex items-center gap-1"
                     >
-                      <span class="material-symbols-outlined text-sec"
+                      <span
+                        class="material-symbols-outlined text-sec"
+                        aria-hidden="true"
                         >calendar_view_week</span
                       >
                       <span>My Workload (Weeks 1–16)</span>
@@ -101,20 +114,32 @@
                     class="flex flex-wrap items-center gap-3 p-1 bg-low rounded-lg text-[11px] font-semibold"
                   >
                     <span class="flex items-center gap-1"
-                      ><i class="w-2.5 h-2.5 rounded-sm bg-high"></i>less than
-                      3h</span
+                      ><i
+                        class="w-2.5 h-2.5 rounded-sm bg-high"
+                        aria-hidden="true"
+                      ></i
+                      >less than 3h</span
                     >
                     <span class="flex items-center gap-1"
-                      ><i class="w-2.5 h-2.5 rounded-sm bg-sec/30"></i
+                      ><i
+                        class="w-2.5 h-2.5 rounded-sm bg-sec/30"
+                        aria-hidden="true"
+                      ></i
                       >3–6h</span
                     >
                     <span class="flex items-center gap-1"
-                      ><i class="w-2.5 h-2.5 rounded-sm bg-amber-400"></i
+                      ><i
+                        class="w-2.5 h-2.5 rounded-sm bg-amber-400"
+                        aria-hidden="true"
+                      ></i
                       >6–9h</span
                     >
                     <span class="flex items-center gap-1"
-                      ><i class="w-2.5 h-2.5 rounded-sm bg-err"></i>greater than
-                      9h</span
+                      ><i
+                        class="w-2.5 h-2.5 rounded-sm bg-err"
+                        aria-hidden="true"
+                      ></i
+                      >greater than 9h</span
                     >
                   </div>
                 </div>
@@ -125,14 +150,16 @@
                     style="grid-template-columns: 48px repeat(16, 1fr)"
                   ></div>
                 </div>
-                <div id="heatWarn"></div>
+                <div id="heatWarn" aria-live="polite"></div>
               </div>
 
               <div class="bg-card p-6 rounded-xl flex flex-col gap-4">
                 <h2
                   class="text-xl font-semibold text-pri flex items-center gap-1"
                 >
-                  <span class="material-symbols-outlined text-sec"
+                  <span
+                    class="material-symbols-outlined text-sec"
+                    aria-hidden="true"
                     >show_chart</span
                   >
                   <span>Performance Trend</span>
@@ -173,7 +200,9 @@
                   <h2
                     class="text-xl font-semibold text-pri flex items-center gap-1"
                   >
-                    <span class="material-symbols-outlined text-sec"
+                    <span
+                      class="material-symbols-outlined text-sec"
+                      aria-hidden="true"
                       >menu_book</span
                     >
                     <span>Course Progress</span>
@@ -200,7 +229,9 @@
               <div class="bg-card p-5 rounded-xl flex flex-col gap-3">
                 <div class="flex justify-between items-center">
                   <h3 class="font-semibold text-pri flex items-center gap-1">
-                    <span class="material-symbols-outlined text-err"
+                    <span
+                      class="material-symbols-outlined text-err"
+                      aria-hidden="true"
                       >event_upcoming</span
                     >
                     <span>Upcoming Deadlines</span>
@@ -220,7 +251,11 @@
 
               <div class="bg-card p-5 rounded-xl flex flex-col gap-3">
                 <h3 class="font-semibold text-pri flex items-center gap-1">
-                  <span class="material-symbols-outlined text-sec">grade</span>
+                  <span
+                    class="material-symbols-outlined text-sec"
+                    aria-hidden="true"
+                    >grade</span
+                  >
                   <span>Current Grades</span>
                 </h3>
                 <div id="gradeBars" class="flex flex-col gap-3"></div>
@@ -228,7 +263,9 @@
 
               <div class="bg-card p-5 rounded-xl flex flex-col gap-3">
                 <h3 class="font-semibold text-pri flex items-center gap-1">
-                  <span class="material-symbols-outlined text-sec"
+                  <span
+                    class="material-symbols-outlined text-sec"
+                    aria-hidden="true"
                     >donut_small</span
                   >
                   <span>Study Time by Course</span>
@@ -241,7 +278,7 @@
                       id="donut"
                       role="img"
                       aria-label="Study time by course donut chart"
-                      class="w-full h-full -rotate-90"
+                      class="w-full h-full"
                       viewBox="0 0 36 36"
                     ></svg>
                     <div class="absolute text-center">
@@ -261,7 +298,9 @@
               <div class="bg-card p-5 rounded-xl flex flex-col gap-3">
                 <div class="flex justify-between items-center">
                   <h3 class="font-semibold text-pri flex items-center gap-1">
-                    <span class="material-symbols-outlined text-sec"
+                    <span
+                      class="material-symbols-outlined text-sec"
+                      aria-hidden="true"
                       >military_tech</span
                     >
                     <span>Latest Achievements</span>
@@ -272,7 +311,11 @@
                     >View all →</a
                   >
                 </div>
-                <div id="achievements" class="flex flex-col gap-2"></div>
+                <div
+                  id="achievements"
+                  aria-live="polite"
+                  class="flex flex-col gap-2"
+                ></div>
               </div>
             </div>
           </div>

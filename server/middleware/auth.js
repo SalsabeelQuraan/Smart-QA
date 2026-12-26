@@ -85,13 +85,23 @@ function getCachedUser(cacheKey, now) {
     return entry.user;
 }
 
-function setCachedUser(cacheKey, user, now) {
+function setCachedUser(cacheKey, user, now, expMs) {
     if (authCache.size > 5000) {
         for (const [k, v] of authCache.entries()) {
             if (v.expiresAt <= now) authCache.delete(k);
         }
     }
-    authCache.set(cacheKey, { user, expiresAt: now + AUTH_CACHE_TTL_MS });
+    const expiresAt = Math.min(now + AUTH_CACHE_TTL_MS, expMs || now + AUTH_CACHE_TTL_MS);
+    if (expiresAt > now) {
+        authCache.set(cacheKey, { user, expiresAt });
+    }
+}
+
+function invalidateUserCache(userId) {
+    const prefix = `${userId}:`;
+    for (const key of authCache.keys()) {
+        if (key.startsWith(prefix)) authCache.delete(key);
+    }
 }
 
 async function loadUser(token) {
@@ -114,11 +124,12 @@ async function loadUser(token) {
     }
     delete user.revoked;
     if (user.password_changed_at && payload.iat < Math.floor(new Date(user.password_changed_at).getTime() / 1000)) {
+        invalidateUserCache(user.id);
         const err = new Error('stale token');
         err.name = 'JsonWebTokenError';
         throw err;
     }
-    setCachedUser(cacheKey, user, now);
+    setCachedUser(cacheKey, user, now, payload.exp ? payload.exp * 1000 : undefined);
     return user;
 }
 
@@ -175,6 +186,10 @@ async function optionalAuth(req, res, next) {
 
 function sameOriginOnly(req, res, next) {
     if (req.method === 'GET' || req.method === 'HEAD' || req.method === 'OPTIONS') return next();
+    const fetchSite = req.headers['sec-fetch-site'];
+    if (fetchSite === 'cross-site') {
+        return fail(res, 403, 'Cross-site request blocked.', 'CSRF_BLOCKED');
+    }
     const source = req.headers.origin || req.headers.referer;
     if (!source) return next();
     let host;
@@ -193,15 +208,17 @@ function sameOriginOnly(req, res, next) {
 async function revokeToken(token) {
     if (!token) return;
     try {
-        const p = jwt.verify(token, JWT_SECRET, { algorithms: [JWT_ALG] });
+        const p = jwt.verify(token, JWT_SECRET, { algorithms: [JWT_ALG], ignoreExpiration: true });
         if (p.jti) {
             for (const key of authCache.keys()) {
                 if (key.endsWith(`:${p.jti}`)) authCache.delete(key);
             }
-            await pool.query('INSERT INTO revoked_tokens (jti, expires_at) VALUES ($1, to_timestamp($2)) ON CONFLICT DO NOTHING', [
-                p.jti,
-                p.exp,
-            ]);
+            if (p.exp) {
+                await pool.query('INSERT INTO revoked_tokens (jti, expires_at) VALUES ($1, to_timestamp($2)) ON CONFLICT DO NOTHING', [
+                    p.jti,
+                    p.exp,
+                ]);
+            }
         }
     } catch (e) {}
 }
@@ -226,6 +243,7 @@ module.exports = {
     signToken,
     readToken,
     revokeToken,
+    invalidateUserCache,
     setAuthCookie,
     clearAuthCookie,
     sameOriginOnly,

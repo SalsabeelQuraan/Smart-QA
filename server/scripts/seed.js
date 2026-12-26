@@ -11,32 +11,38 @@ const pool = require('../db');
 
 const file = path.join(__dirname, '..', 'db', 'seed.sql');
 
+function printErrorContext(err, sqlText) {
+    if (!err || !err.where) return;
+    console.error('Where :', err.where);
+    const m = /line (\d+)/.exec(err.where);
+    if (!m) return;
+
+    const lines = sqlText.split(/\r?\n/);
+    const doIdx = lines.findIndex((l) => l.includes('DO $seed$'));
+    const lineNum = doIdx >= 0 ? doIdx + 1 + Number(m[1]) - 1 : Number(m[1]);
+    if (lineNum < 1 || lineNum > lines.length) return;
+
+    console.error(`\nseed.sql, line ${lineNum} and the next ones:`);
+    lines.slice(lineNum - 1, lineNum + 3).forEach((l, i) => {
+        console.error(`  ${lineNum + i}: ${l.slice(0, 170)}`);
+    });
+}
+
 (async () => {
     if (!fs.existsSync(file)) {
         throw new Error(`Seed file not found: ${file}`);
     }
     const sql = fs.readFileSync(file, 'utf8');
-    await pool.query(sql);
-    console.log('Seed done. prof@smartqa.test / student@smartqa.test  (Password123)');
-})()
-    .catch((err) => {
+    try {
+        await pool.query(sql);
+        console.log('Seed done. prof@smartqa.test / student@smartqa.test  (Password123)');
+    } catch (err) {
         console.error('Seed failed:', err.message);
-        if (err.where) {
-            console.error('Where :', err.where);
-            const m = /line (\d+)/.exec(err.where);
-            if (m) {
-                const lines = fs.readFileSync(file, 'utf8').split(/\r?\n/);
-                const doLine = lines.findIndex((l) => l.includes('DO $seed$')) + 1;
-                const n = doLine + Number(m[1]) - 1;
-                console.error('\nseed.sql, line ' + n + ' and the next ones:');
-                lines.slice(n - 1, n + 3).forEach((l, i) => console.error('  ' + (n + i) + ': ' + l.slice(0, 170)));
-            }
-        }
+        printErrorContext(err, sql);
         if (err.detail) console.error('Detail:', err.detail);
         if (err.hint) console.error('Hint  :', err.hint);
         process.exitCode = 1;
-    })
-    .finally(async () => {
+    } finally {
         await pool.end().catch(() => {});
-        if (process.exitCode) process.exit(process.exitCode);
-    });
+    }
+})();

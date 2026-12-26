@@ -1,8 +1,9 @@
 FROM node:24-slim
 
-# Do not let Puppeteer download its own Chrome; we use the system Chromium
-ENV PUPPETEER_SKIP_DOWNLOAD=true \
+ENV NODE_ENV=production \
+    PUPPETEER_SKIP_DOWNLOAD=true \
     PUPPETEER_SKIP_CHROMIUM_DOWNLOAD=true \
+    PUPPETEER_EXECUTABLE_PATH=/usr/bin/chromium \
     CHROME_PATH=/usr/bin/chromium \
     SOFFICE_PATH=/usr/bin/soffice \
     HOME=/tmp \
@@ -21,12 +22,12 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 WORKDIR /app/server
 
 # Install dependencies first (cached unless package files change)
-COPY server/package*.json ./
-RUN npm ci --omit=dev
+COPY --chown=node:node server/package*.json ./
+RUN npm ci --omit=dev && npm cache clean --force
 
 # Copy the app code
-COPY server/ /app/server/
-COPY public/ /app/public/
+COPY --chown=node:node server/ /app/server/
+COPY --chown=node:node public/ /app/public/
 
 # Uploads folder must be writable by the "node" user
 RUN mkdir -p /app/server/uploads && chown -R node:node /app/server/uploads

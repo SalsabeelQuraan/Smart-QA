@@ -301,7 +301,7 @@
     return (
       '<div class="bg-card p-4 rounded-xl flex flex-col gap-1">' +
       '<div class="flex items-center gap-1 text-[11px] uppercase tracking-wider text-onv font-semibold">' +
-      '<span class="material-symbols-outlined text-sec" style="font-size:18px">' +
+      '<span class="material-symbols-outlined text-sec" aria-hidden="true" style="font-size:18px">' +
       icon +
       "</span>" +
       esc(label) +
@@ -379,7 +379,7 @@
     } else {
       body.innerHTML = list
         .map(function (d) {
-          var t = typeInfo(d.type);
+          var info = typeInfo(d.type);
           var sel = String(state.selected) === String(d.id) ? " bg-low" : "";
           var analyzeLbl = esc(labelText("analyze"));
           var downloadLbl = esc(labelText("download"));
@@ -390,8 +390,8 @@
             '" data-id="' +
             esc(d.id) +
             '">' +
-            '<td class="p-3"><div class="flex items-center gap-2"><span class="material-symbols-outlined text-sec">' +
-            t.icon +
+            '<td class="p-3"><div class="flex items-center gap-2"><span class="material-symbols-outlined text-sec" aria-hidden="true">' +
+            info.icon +
             "</span>" +
             '<div><div class="font-semibold text-pri" data-user>' +
             esc(d.name) +
@@ -399,7 +399,7 @@
             formatSize(d.size) +
             "</div></div></div></td>" +
             '<td class="p-3">' +
-            esc(t.label) +
+            esc(info.label) +
             "</td>" +
             '<td class="p-3">' +
             esc(courseLabel(d)) +
@@ -418,7 +418,7 @@
                 analyzeLbl +
                 '" aria-label="' +
                 analyzeLbl +
-                '"><span class="material-symbols-outlined">auto_awesome</span></button>'
+                '"><span class="material-symbols-outlined" aria-hidden="true">auto_awesome</span></button>'
               : "") +
             '<button type="button" data-act="download" data-id="' +
             esc(d.id) +
@@ -426,14 +426,14 @@
             downloadLbl +
             '" aria-label="' +
             downloadLbl +
-            '"><span class="material-symbols-outlined">download</span></button>' +
+            '"><span class="material-symbols-outlined" aria-hidden="true">download</span></button>' +
             '<button type="button" data-act="delete" data-id="' +
             esc(d.id) +
             '" class="p-1.5 rounded-lg hover:bg-high text-err" title="' +
             deleteLbl +
             '" aria-label="' +
             deleteLbl +
-            '"><span class="material-symbols-outlined">delete</span></button>' +
+            '"><span class="material-symbols-outlined" aria-hidden="true">delete</span></button>' +
             "</div></td></tr>"
           );
         })
@@ -441,8 +441,10 @@
     }
     var foot = $("tfoot");
     if (foot) {
-      foot.textContent =
-        "Showing " + list.length + " of " + state.total + " documents";
+      var rawShowing = lookupSection("messages", "showingDocs");
+      foot.textContent = rawShowing
+        ? msg("showingDocs", [list.length, state.total])
+        : "Showing " + list.length + " of " + state.total + " documents";
     }
     renderMore();
   }
@@ -494,7 +496,7 @@
         '<p class="text-onv text-sm">' + esc(msg("selectDocHint")) + "</p>";
       return;
     }
-    var t = typeInfo(d.type);
+    var info = typeInfo(d.type);
     var s = d.summary;
     var row = function (k, v) {
       return (
@@ -509,7 +511,7 @@
       '<div class="font-semibold text-pri break-words" data-user>' +
       esc(d.name) +
       "</div>" +
-      row(esc(labelText("type")), esc(t.label)) +
+      row(esc(labelText("type")), esc(info.label)) +
       row(esc(labelText("course")), esc(courseLabel(d))) +
       row(esc(labelText("uploaded")), formatDate(d.uploadedAt)) +
       row(esc(labelText("status")), statusBadge(d.status)) +
@@ -531,7 +533,7 @@
       (d.status === "pending"
         ? '<button type="button" data-act="analyze" data-id="' +
           esc(d.id) +
-          '" class="inline-flex items-center justify-center gap-1 px-4 py-2 rounded-lg bg-pri text-onpri text-sm font-semibold hover:opacity-90"><span class="material-symbols-outlined">auto_awesome</span>' +
+          '" class="inline-flex items-center justify-center gap-1 px-4 py-2 rounded-lg bg-pri text-onpri text-sm font-semibold hover:opacity-90"><span class="material-symbols-outlined" aria-hidden="true">auto_awesome</span>' +
           esc(msg("analyzeNow")) +
           "</button>"
         : "");
@@ -585,7 +587,7 @@
           '<div class="flex gap-2 p-3 rounded-lg ' +
           (high ? "bg-errc text-err" : "bg-amber-100 text-amber-900") +
           ' text-sm">' +
-          '<span class="material-symbols-outlined">' +
+          '<span class="material-symbols-outlined" aria-hidden="true">' +
           (high ? "error" : "warning") +
           "</span>" +
           '<div><b class="break-all" data-user>' +
@@ -600,8 +602,9 @@
 
   function renderCourseSelect() {
     var sel = $("uploadCourse");
-    if (!sel || sel.dataset.ready) return;
-    sel.innerHTML = state.courses
+    if (!sel) return;
+    var prev = sel.value;
+    var nextHtml = state.courses
       .map(function (c) {
         return (
           '<option value="' +
@@ -612,10 +615,17 @@
         );
       })
       .join("");
-    sel.dataset.ready = "1";
+    if (sel.dataset.optionsHtml !== nextHtml) {
+      sel.innerHTML = nextHtml;
+      sel.dataset.optionsHtml = nextHtml;
+      if (prev) sel.value = prev;
+    }
   }
 
   function renderAll() {
+    if (state.selected != null && !findDoc(state.selected)) {
+      state.selected = null;
+    }
     renderCourseSelect();
     renderStats();
     renderTable();
@@ -774,8 +784,10 @@
     var ui = queueItem(file);
     var type = $("uploadType") ? $("uploadType").value : "syllabus";
     var courseId = $("uploadCourse") ? $("uploadCourse").value : "";
-    var week =
+    var rawWeek =
       type === "lecture" && $("uploadWeek") ? $("uploadWeek").value : "";
+    var weekNum = parseInt(rawWeek, 10);
+    var week = weekNum >= 1 && weekNum <= 16 ? String(weekNum) : "";
 
     if (CONFIG.allowed.indexOf(extOf(file.name)) < 0) {
       ui.status(msg("unsupportedType"), true);
@@ -922,7 +934,9 @@
     });
 
     document.addEventListener("click", function (e) {
-      var actBtn = e.target.closest("[data-act]");
+      var actBtn = e.target.closest(
+        "#docRows [data-act], #docDetails [data-act]",
+      );
       if (actBtn) {
         e.stopPropagation();
         var id = actBtn.getAttribute("data-id");
