@@ -607,7 +607,7 @@ router.post(
             await audit(req, 'auth.invite_request', result.email, null);
         }
 
-        res.json({ ok: true });
+        res.json({ ok: true, sent: !!result.sent, reason: result.sent ? undefined : result.reason });
     }),
 );
 
