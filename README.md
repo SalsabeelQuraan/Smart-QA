@@ -8,15 +8,15 @@
 
 🔗 **Live demo:** [smart-qa-uinw.onrender.com](https://smart-qa-uinw.onrender.com/)
 
-[![test](https://github.com/SalsabeelQuraan/Smart-QA/actions/workflows/test.yml/badge.svg)](https://github.com/SalsabeelQuraan/Smart-QA/actions/workflows/test.yml)
+[![Tests](https://github.com/SalsabeelQuraan/Smart-QA/actions/workflows/test.yml/badge.svg)](https://github.com/SalsabeelQuraan/Smart-QA/actions/workflows/test.yml)
 ![Node.js](https://img.shields.io/badge/Node.js-%E2%89%A5%2022.12-339933?logo=nodedotjs&logoColor=white)
 ![Express](https://img.shields.io/badge/Express-4-000000?logo=express&logoColor=white)
 ![PostgreSQL](https://img.shields.io/badge/PostgreSQL-16-4169E1?logo=postgresql&logoColor=white)
 ![Tailwind CSS](https://img.shields.io/badge/Tailwind_CSS-3-06B6D4?logo=tailwindcss&logoColor=white)
-![Docker](https://img.shields.io/badge/Docker-ready-2496ED?logo=docker&logoColor=white)
-![Neon](https://img.shields.io/badge/DB-Neon-00E599?logo=postgresql&logoColor=white)
+![Docker](https://img.shields.io/badge/Docker-Ready-2496ED?logo=docker&logoColor=white)
+![Neon](https://img.shields.io/badge/Database-Neon-00E599?logo=postgresql&logoColor=white)
 ![Render](https://img.shields.io/badge/Deployed_on-Render-46E3B7?logo=render&logoColor=white)
-![i18n](https://img.shields.io/badge/EN%20%7C%20AR-RTL%20ready-orange)
+![i18n](https://img.shields.io/badge/EN%20%7C%20AR-RTL%20Ready-orange)
 
 [Features](#-features) • [Quick start](#-quick-start) • [Docker](#-run-with-docker) • [Deployment](#-deployment-render--neon) • [Configuration](#%EF%B8%8F-configuration) • [Testing](#-testing) • [Security](#-security)
 
