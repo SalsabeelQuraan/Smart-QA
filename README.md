@@ -14,9 +14,9 @@
 ![PostgreSQL](https://img.shields.io/badge/PostgreSQL-16-4169E1?logo=postgresql&logoColor=white)
 ![Tailwind CSS](https://img.shields.io/badge/Tailwind_CSS-3-06B6D4?logo=tailwindcss&logoColor=white)
 ![Docker](https://img.shields.io/badge/Docker-Ready-2496ED?logo=docker&logoColor=white)
-![Neon](https://img.shields.io/badge/Database-Neon-00E599?logo=postgresql&logoColor=white)
+![Neon](https://img.shields.io/badge/DB-Neon-00E599?logo=postgresql&logoColor=white)
 ![Render](https://img.shields.io/badge/Deployed_on-Render-46E3B7?logo=render&logoColor=white)
-![i18n](https://img.shields.io/badge/EN%20%7C%20AR-RTL%20Ready-orange)
+![i18n](https://img.shields.io/badge/EN%20%7C%20AR-RTL%20ready-orange)
 
 [Features](#-features) • [Quick start](#-quick-start) • [Docker](#-run-with-docker) • [Deployment](#-deployment-render--neon) • [Configuration](#%EF%B8%8F-configuration) • [Testing](#-testing) • [Security](#-security)
 
